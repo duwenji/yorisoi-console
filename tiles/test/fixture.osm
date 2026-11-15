@@ -7,6 +7,7 @@
     <tag k="name:ja" v="神社"/>
     <tag k="amenity" v="place_of_worship"/>
     <tag k="religion" v="shinto"/>
+    <tag k="wikidata" v="Q1146088"/>
   </node>
   <!-- A spot without a name: left out. -->
   <node id="2" version="1" lat="35.3191" lon="139.5507">
@@ -19,7 +20,7 @@
   <node id="6" version="1" lat="35.3171" lon="139.5531"><tag k="amenity" v="vending_machine"/><tag k="vending" v="parking_tickets"/></node>
   <node id="7" version="1" lat="35.3172" lon="139.5532"><tag k="amenity" v="bench"/><tag k="historic" v="yes"/><tag k="name" v="Old bench"/></node>
   <!-- Shops: a cafe, a chain cafe (left out), a convenience store (an amenity). -->
-  <node id="8" version="1" lat="35.3175" lon="139.5520"><tag k="amenity" v="cafe"/><tag k="name" v="Kissa"/></node>
+  <node id="8" version="1" lat="35.3175" lon="139.5520"><tag k="amenity" v="cafe"/><tag k="name" v="Kissa"/><tag k="wikidata" v="Q77"/></node>
   <node id="9" version="1" lat="35.3176" lon="139.5521"><tag k="amenity" v="cafe"/><tag k="name" v="Chain"/><tag k="brand" v="Chain"/></node>
   <node id="10" version="1" lat="35.3177" lon="139.5522"><tag k="shop" v="convenience"/><tag k="name" v="Konbini"/></node>
   <!-- A traffic signal. -->
@@ -35,6 +36,8 @@
     <nd ref="100"/><nd ref="101"/><nd ref="102"/><nd ref="103"/><nd ref="104"/><nd ref="100"/>
     <tag k="name" v="Park"/>
     <tag k="leisure" v="park"/>
+    <!-- Tagged with the city's item by mistake: not used (REQ-WIKIDATA D-6). -->
+    <tag k="wikidata" v="Q5"/>
   </way>
   <!-- An old wall, an open way. -->
   <way id="201" version="1">

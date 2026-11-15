@@ -35,7 +35,8 @@ rm japan.osm.pbf
 
 echo '{"event":"make"}'
 rm -rf out
-python /app/make_tiles.py filtered.osm.pbf japan.poly out --timestamp "$timestamp"
+# The spots' Wikidata values are fetched while the extract is read (platform REQ-WIKIDATA F-7b).
+python /app/make_tiles.py filtered.osm.pbf japan.poly out --timestamp "$timestamp"   --wikidata-state "s3://$BUCKET/_state/wikidata.json.gz"
 
 echo '{"event":"publish"}'
 # shellcheck disable=SC2086

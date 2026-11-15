@@ -6,11 +6,11 @@
 
 | 部品 | 内容 |
 |---|---|
-| S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`（gzip）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`。公開しない |
+| S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`（gzip）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`、前回取った Wikidata の項目 `_state/wikidata.json.gz`。`_state/` は配信しない |
 | CloudFront | バケットを OAC で配る。アクセスログは取らない（S-12）。範囲外のタイルは 404（バケットの一覧を許している）。根は `LICENSE.txt` |
-| ECS Fargate のタスク（`tiles/`） | Geofabrik の日本の抽出を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。4 vCPU・16GB・ディスク 40GB |
+| ECS Fargate のタスク（`tiles/`） | Geofabrik の日本の抽出を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。4 vCPU・16GB・ディスク 40GB |
 | EventBridge Scheduler | 毎週水曜 3:00（日本時間）にタスクを動かす |
-| EventBridge のルール → SNS（メール） | タスクがエラーで止まったとき。タイルが前回より 1 割を超えて減ったときも、上げずに止まる（終了コード 2） |
+| EventBridge のルール → SNS（メール） | タスクがエラーで止まったとき。タイルが前回より 1 割を超えて減ったときも、上げずに止まる（終了コード 2）。Wikidata の項目の 1 割を超えて取れなかったときは、前の週の Wikidata の値でタイルを上げてから知らせる（終了コード 3） |
 
 設定は `infra/lib/tiles-config.ts` にある。VPC は公開サブネットだけで、NAT ゲートウェイは置かない（タスクに公開 IP を付ける）。
 
@@ -46,7 +46,7 @@ aws ecs run-task --launch-type FARGATE \
   --network-configuration "awsvpcConfiguration={subnets=[$(out Subnets)],securityGroups=[$(out SecurityGroup)],assignPublicIp=ENABLED}"
 ```
 
-進み具合はロググループ（`BatchLogs`）で見る。`download` → `filter` → `make` → `publish` の順に出て、最後に `{"event":"published", "uploaded":…, "tiles":…}` が出れば終わり。
+進み具合はロググループ（`BatchLogs`）で見る。`download` → `filter` → `make` → `publish` の順に出て、最後に `{"event":"published", "uploaded":…, "tiles":…}` が出れば終わり。`make` の終わりの行の `wikidata` に、項目の数・取り直した数・取れなかった数・値を入れたスポットの数が出る。Wikidata が混んでいると `{"event":"wikidata_lag", …}` が出て待つ。
 
 確かめる:
 
@@ -68,6 +68,12 @@ aws ecs run-task ...（上と同じ） \
   --overrides '{"containerOverrides":[{"name":"make","environment":[{"name":"PUBLISH_ARGS","value":"--force"}]}]}'
 ```
 
+## Wikidata が取れなかったと知らせが来たとき
+
+`{"event":"wikidata_stale", …}` で終わったときは、タイルは上がっていて、Wikidata の値だけが前の週のまま。Wikidata が長く止まっていた・混んでいたことが多い。次の週に取り直されるので、何もしなくてよい。続くときは、ログの `wikidata_lag` と、`failed` の数を見る。
+
+`_state/wikidata.json.gz` を消すと、次の回に全項目を取り直す（30〜50 分ほど延びる）。
+
 ## 抜き出しの条件を変えるとき
 
 条件は API-SPOT-TILES「抜き出しの条件」が正本で、kit-geo の `OverpassClient.query` と同じに保つ。変えるときは、契約・`OverpassClient`・`tiles/build.sh`（`osmium tags-filter` の式）・`tiles/make_tiles.py`（`classify`）を一緒に変え、`tiles/test` を足す。
@@ -78,6 +84,13 @@ aws ecs run-task ...（上と同じ） \
 cd tiles
 python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt pytest jsonschema
 PYTHONPATH=. .venv/Scripts/python -m pytest -q test
+```
+
+Windows で pyosmium が読み込めないときは、バッチのイメージの中で動かす（yorisoi-platform を隣に置く）。
+
+```sh
+docker build -t yorisoi-tiles-test tiles
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD/tiles:/r/yorisoi-console/tiles" -v "$PWD/../yorisoi-platform:/r/yorisoi-platform:ro"   -w /r/yorisoi-console/tiles -e PYTHONPATH=. yorisoi-tiles-test sh -c "pip install -q pytest jsonschema && python -m pytest -q test"
 ```
 
 `test_tiles_match_the_schema` は、隣に yorisoi-platform があれば（または `SPOT_TILE_SCHEMA` で）契約の JSON Schema で確かめる。

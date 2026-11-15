@@ -5,7 +5,9 @@
 Only the tiles whose content changed are uploaded, so the others keep their ETag (ST-5). Tiles no
 longer made are deleted. Stops without changing anything when the tiles or the elements in them
 dropped by more than a tenth since last time (platform API-SPOT-TILES S-6): the previous week's
-tiles stay. `--force` publishes anyway.
+tiles stay. `--force` publishes anyway. Exits with 3 after publishing when the Wikidata values
+were last week's because too few items could be fetched (platform REQ-WIKIDATA F-8), so the
+operator is told.
 """
 
 from __future__ import annotations
@@ -34,6 +36,9 @@ Attribution: © OpenStreetMap contributors (https://www.openstreetmap.org/copyri
 
 Source: Geofabrik's extract of Japan (https://download.geofabrik.de/asia/japan.html)
 OpenStreetMap data as of: {timestamp}
+
+The spots' `wikidata` values come from Wikidata (https://www.wikidata.org/), whose data is
+available under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 Format: https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-SPOT-TILES.md
 """
 
@@ -107,6 +112,9 @@ def main(argv: list[str]) -> int:
             InvalidationBatch={"Paths": {"Quantity": 2, "Items": ["/v1/*", "/LICENSE.txt"]}, "CallerReference": str(time.time())},
         )
     print(json.dumps({"event": "published", "uploaded": len(upload), "deleted": len(delete), "tiles": len(new["tiles"]), **new["counts"]}), flush=True)
+    if new.get("wikidata", {}).get("stale"):
+        print(json.dumps({"event": "wikidata_stale", **new["wikidata"]}), flush=True)
+        return 3
     return 0
 
 
