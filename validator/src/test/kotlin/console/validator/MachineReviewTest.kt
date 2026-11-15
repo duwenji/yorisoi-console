@@ -91,8 +91,10 @@ class MachineReviewTest {
         assertEquals(MachineReview.VALIDATOR, samples.getString("generatedBy"))
         // The review policy's scenes (2.7), as the app would render them; this channel doesn't talk on rest.
         val ids = (0 until samples.getJSONArray("scenarios").length()).map { samples.getJSONArray("scenarios").getJSONObject(it).getString("id") }
-        // SanpoGuide's scenes, with one of each way the calendar is told (prompts 4.7.0, platform REQ-KOYOMI F-19).
-        assertEquals(17, ids.size)
+        // SanpoGuide's scenes, with one of each way the calendar is told (platform REQ-KOYOMI F-19) and a spot
+        // whose facts are Wikidata's only (prompts 4.8.0, platform REQ-WIKIDATA F-18).
+        assertEquals(18, ids.size)
+        assertTrue("guide-wikidata" in ids)
         assertEquals(listOf("calendar-sekki", "calendar-rokuyou", "calendar-kinenbi", "calendar-regional", "calendar-lunar"), ids.filter { it.startsWith("calendar-") })
         assertTrue("rest" !in ids)
         assertTrue(samples.getJSONArray("scenarios").getJSONObject(0).getString("system").contains("守ること"))
