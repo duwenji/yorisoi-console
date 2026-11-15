@@ -325,7 +325,7 @@ sequenceDiagram
 
 ```json
 {
-  "generatedBy": "core-format 2.15.0, sanpoguide prompts 4.2.0, cycleguide prompts 0.1.0",
+  "generatedBy": "core-format 2.33.0, sanpoguide prompts 4.7.0, cycleguide prompts 0.5.0",
   "scenarios": [
     { "id": "start-morning-sunny", "label": "散歩の開始（朝・晴れ）", "system": "…", "user": "…" },
     { "id": "guide-temple", "label": "初めてのスポットの解説（寺社）", "system": "…", "user": "…" }

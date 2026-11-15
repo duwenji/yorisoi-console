@@ -72,6 +72,16 @@ class MachineReviewTest {
     }
 
     @Test
+    fun `the validator's name gives the versions it is built with, so a sample says what rendered it`() {
+        val build = java.io.File("build.gradle.kts").readText()
+        val used = Regex(""""io\.github\.duwenji\.yorisoi(?:\.(\w+))?:(core-format|prompts):([\d.]+)"""").findAll(build)
+            .map { m -> (if (m.groupValues[2] == "prompts") "${m.groupValues[1]} prompts" else m.groupValues[2]) + " " + m.groupValues[3] }
+            .toList()
+        assertEquals(3, used.size)
+        assertEquals(used.joinToString(", "), MachineReview.VALIDATOR)
+    }
+
+    @Test
     fun `a signed package by the publisher, newer than the approved one, passes with its samples`() {
         val outcome = MachineReview.review(upload, pkg(), png())
         assertTrue("$outcome", outcome is Outcome.Passed)
@@ -81,7 +91,9 @@ class MachineReviewTest {
         assertEquals(MachineReview.VALIDATOR, samples.getString("generatedBy"))
         // The review policy's scenes (2.7), as the app would render them; this channel doesn't talk on rest.
         val ids = (0 until samples.getJSONArray("scenarios").length()).map { samples.getJSONArray("scenarios").getJSONObject(it).getString("id") }
-        assertEquals(12, ids.size)
+        // SanpoGuide's scenes, with one of each way the calendar is told (prompts 4.7.0, platform REQ-KOYOMI F-19).
+        assertEquals(17, ids.size)
+        assertEquals(listOf("calendar-sekki", "calendar-rokuyou", "calendar-kinenbi", "calendar-regional", "calendar-lunar"), ids.filter { it.startsWith("calendar-") })
         assertTrue("rest" !in ids)
         assertTrue(samples.getJSONArray("scenarios").getJSONObject(0).getString("system").contains("守ること"))
     }
