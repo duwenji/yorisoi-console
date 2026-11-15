@@ -2,7 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { check, forbiddenText } from '../src/editor/check';
 import {
-  blankChannel, blankCollection, fileText, fromPackage, getIn, packageZip, packDraft, resourcesOf, setIn, unpackDraft, withFileText, withList, withManifest, withResources,
+  CHANNEL_FORM_KEYS, blankChannel, blankCollection, fileText, fromPackage, getIn, packageZip, packDraft, resourcesOf, setIn, unpackDraft, withFileText, withList, withManifest, withResources,
   type Draft,
 } from '../src/editor/draft';
 
@@ -53,6 +53,10 @@ describe('the draft', () => {
     d = withResources(d, []);
     expect(d.files).toEqual({});
     expect(withList(d, 'cues', []).manifest.cues).toBeUndefined();
+  });
+
+  it('leaves the fields the forms edit, calendar among them, out of the box of other fields', () => {
+    expect(CHANNEL_FORM_KEYS).toEqual(expect.arrayContaining(['talk', 'spots', 'calendar']));
   });
 
   it('starts a channel with the calendar on, as the other optional events', () => {
