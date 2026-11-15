@@ -1,6 +1,7 @@
 package console.validator
 
 import io.github.duwenji.yorisoi.core.format.Activity
+import io.github.duwenji.yorisoi.core.format.CalendarKind
 import io.github.duwenji.yorisoi.core.format.CueEvent
 import io.github.duwenji.yorisoi.core.format.Feature
 import io.github.duwenji.yorisoi.core.format.Genre
@@ -37,6 +38,11 @@ class VocabularyTest {
         assertEquals(TalkLevel.entries.map { it.json }, list("talkLevels"))
         assertEquals(TalkEventKind.entries.map { it.json }, list("talkEvents"))
         assertEquals(TalkEventKind.entries.filter { !it.required }.map { it.json }, list("talkEventsOptional"))
+        // The calendar kinds, and the screen's order as core-format's (org.json doesn't keep an object's order, so it's read off the text).
+        assertEquals(CalendarKind.entries.map { it.json }.sorted(), map("calendarKinds").keys.sorted())
+        val text = File("../packages/protocol/src/vocabulary.json").readText()
+        val at = CalendarKind.entries.map { text.indexOf("\"${it.json}\": ") }
+        assertEquals(at.sorted(), at)
         assertEquals(GuideLength.entries.map { it.json }, list("guideLengths"))
         assertEquals(SoundChoice.entries.map { it.json }, list("sounds"))
         assertEquals(CueEvent.entries.map { it.json }, list("cueEvents"))
