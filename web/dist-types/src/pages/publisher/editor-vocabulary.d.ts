@@ -36,6 +36,18 @@ export declare const VOCABULARY: {
     talkLevels: string[];
     talkEvents: string[];
     talkEventsOptional: string[];
+    calendarKinds: {
+        sekki: string;
+        kou: string;
+        zassetsu: string;
+        sekku: string;
+        lunar: string;
+        holiday: string;
+        moon: string;
+        rokuyou: string;
+        kinenbi: string;
+        regional: string;
+    };
     guideLengths: string[];
     sounds: string[];
     slots: {

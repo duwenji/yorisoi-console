@@ -293,7 +293,7 @@ function channel(out: Problem[], d: Draft) {
   oneOf(out, '話し方: 話す頻度', getIn(m, ['talk', 'level']), V.talkLevels);
   for (const e of V.talkEvents) {
     const on = getIn(m, ['talk', 'events', e]);
-    // preview・chat・song may be left out: they are on then (platform REQ-NEARBY-TALK F-29).
+    // preview・chat・song・calendar may be left out: they are on then (platform REQ-NEARBY-TALK F-29, REQ-KOYOMI F-20).
     if (on === undefined && V.talkEventsOptional.includes(e)) continue;
     if (typeof on !== 'boolean') out.push({ where: `話し方: 出来事 ${e}`, message: '話すかどうかを選んでください' });
   }
@@ -302,6 +302,21 @@ function channel(out: Problem[], d: Draft) {
   list(out, '話し方: 話題にしないスポット', getIn(m, ['spots', 'skip']), kinds, 0, kinds.length);
   const both = strings(getIn(m, ['spots', 'prefer'])).filter((k) => strings(getIn(m, ['spots', 'skip'])).includes(k));
   if (both.length) out.push({ where: '話し方: スポット', message: `優先と話題にしないを重ねられません: ${both.join('・')}` });
+  // calendar (platform REQ-KOYOMI F-21〜F-23): optional; each 0–10 kinds, none in both.
+  const calendar = getIn(m, ['calendar']);
+  if (calendar !== undefined) {
+    if (typeof calendar !== 'object' || calendar === null || Array.isArray(calendar)) {
+      out.push({ where: '話し方: 暦', message: '暦の設定の形が違います' });
+    } else {
+      const calendarKinds = Object.keys(V.calendarKinds);
+      const prefer = getIn(m, ['calendar', 'prefer']);
+      const skip = getIn(m, ['calendar', 'skip']);
+      if (prefer !== undefined) list(out, '話し方: 先に話す暦', prefer, calendarKinds, 0, 10);
+      if (skip !== undefined) list(out, '話し方: 話さない暦', skip, calendarKinds, 0, 10);
+      const bothCalendar = strings(prefer).filter((k) => strings(skip).includes(k));
+      if (bothCalendar.length) out.push({ where: '話し方: 暦', message: `先に話すと話さないを重ねられません: ${bothCalendar.join('・')}` });
+    }
+  }
   oneOf(out, '話し方: 解説の長さ', getIn(m, ['guide', 'length']), V.guideLengths);
   if (typeof getIn(m, ['mood', 'tone']) !== 'boolean') out.push({ where: '話し方: 雰囲気', message: '合わせるかどうかを選んでください' });
   oneOf(out, '話し方: 背景音', getIn(m, ['mood', 'sound']), V.sounds);

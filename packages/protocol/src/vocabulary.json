@@ -13,8 +13,20 @@
     "shop": "専門店"
   },
   "talkLevels": ["quiet", "normal", "chatty"],
-  "talkEvents": ["spot", "revisit", "milestone", "rest", "start", "finish", "preview", "chat", "song"],
-  "talkEventsOptional": ["preview", "chat", "song"],
+  "talkEvents": ["spot", "revisit", "milestone", "rest", "start", "finish", "preview", "chat", "song", "calendar"],
+  "talkEventsOptional": ["preview", "chat", "song", "calendar"],
+  "calendarKinds": {
+    "sekki": "二十四節気",
+    "kou": "七十二候",
+    "zassetsu": "雑節",
+    "sekku": "五節句・年中行事",
+    "lunar": "旧暦の行事",
+    "holiday": "国民の祝日",
+    "moon": "月の満ち欠け",
+    "rokuyou": "六曜",
+    "kinenbi": "記念日",
+    "regional": "地域ごとの行事"
+  },
   "guideLengths": ["short", "normal", "long"],
   "sounds": ["auto", "rain", "waves", "wind", "birds", "insects", "temple"],
   "slots": {

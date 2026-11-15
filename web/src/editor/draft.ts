@@ -87,13 +87,16 @@ export function packageZip(d: Draft): Uint8Array {
   return zipSync({ [MANIFEST[d.kind]]: text(d.manifest), ...d.files }, { level: 6 });
 }
 
+/** The fields of a channel the screen's forms edit; the rest show in the box of other fields (DES-014 R-11). */
+export const CHANNEL_FORM_KEYS = ['format', 'id', 'version', 'publisher', 'name', 'summary', 'lang', 'activities', 'genres', 'requires', 'greeting', 'talk', 'spots', 'calendar', 'guide', 'mood', 'resources', 'collections', 'cues'] as const;
+
 /** A new channel with every required field (platform API-CHANNEL-PACKAGE `channel.json`). */
 export function blankChannel(id: string, publisher: string, version: number): Draft {
   return {
     kind: 'channel',
     manifest: {
       format: 1, id, version, publisher, name: '', summary: '', lang: 'ja', activities: ['walk'], genres: [], greeting: '',
-      talk: { level: 'normal', events: { spot: true, revisit: true, milestone: true, rest: true, start: true, finish: true, preview: true, chat: true, song: true } },
+      talk: { level: 'normal', events: { spot: true, revisit: true, milestone: true, rest: true, start: true, finish: true, preview: true, chat: true, song: true, calendar: true } },
       spots: { prefer: [], skip: [] }, guide: { length: 'normal' }, mood: { tone: true, sound: 'auto' },
     },
     files: {},

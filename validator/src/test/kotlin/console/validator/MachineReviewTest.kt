@@ -1,6 +1,7 @@
 package console.validator
 
 import io.github.duwenji.yorisoi.core.format.AccountIds
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -137,6 +138,15 @@ class MachineReviewTest {
         assertEquals(listOf("bad_value"), codes(MachineReview.review(upload, pkg(forActivities("drive")), png())))
         assertEquals(listOf("bad_manifest"), codes(MachineReview.review(upload, pkg(manifest().apply { remove("activities") }), png())))
         assertEquals(listOf("unsupported_format"), codes(MachineReview.review(upload, pkg(manifest().put("format", 2)), png())))
+    }
+
+    @Test
+    fun `calendar kinds are core-format 2_33's - a kind both preferred and skipped is turned away (API-CHANNEL-PACKAGE V-28)`() {
+        val both = manifest().put("calendar", JSONObject().put("prefer", JSONArray(listOf("kou"))).put("skip", JSONArray(listOf("kou"))))
+        assertEquals(listOf("bad_value"), codes(MachineReview.review(upload, pkg(both), png())))
+        val fine = manifest().put("calendar", JSONObject().put("prefer", JSONArray(listOf("kou"))).put("skip", JSONArray(listOf("rokuyou"))))
+        val outcome = MachineReview.review(upload, pkg(fine), png())
+        assertTrue("$outcome", outcome is Outcome.Passed)
     }
 
     private fun scenarioIds(outcome: Outcome): List<String> {

@@ -79,10 +79,10 @@ const FEATURE: Record<string, string> = {
 const TALK_LEVEL: Record<string, string> = { quiet: '控えめ', normal: 'ふつう', chatty: 'おしゃべり' };
 const TALK_EVENT: Record<string, string> = {
   spot: '初めてのスポットの解説', revisit: '再訪の一言', milestone: '距離・時間の区切り', rest: '休憩', start: '開始のあいさつ', finish: '終了の振り返り',
-  preview: '少し先の見どころの予告', chat: '話すことがないときの雑談', song: '季節の歌（雑談の話題の 1 つ）',
+  preview: '少し先の見どころの予告', chat: '話すことがないときの雑談', song: '季節の歌（雑談の話題の 1 つ）', calendar: '暦（雑談の話題の 1 つ）',
 };
 
-/** An event left out of `talk.events` is on when it may be left out (preview・chat・song). */
+/** An event left out of `talk.events` is on when it may be left out (preview・chat・song・calendar). */
 const talksOn = (m: Json, e: string) => {
   const on = getIn(m, ['talk', 'events', e]);
   return on === true || (on === undefined && V.talkEventsOptional.includes(e));
@@ -151,6 +151,17 @@ export function ChannelTalk({ d, edit }: { d: Draft; edit: Edit }) {
     if (as === 'skip') s.push(kind);
     edit(withManifest(d, ['spots'], { ...(m.spots as Json | undefined), prefer: p, skip: s }));
   };
+  const calendarPrefer = strs(getIn(m, ['calendar', 'prefer']));
+  const calendarSkip = strs(getIn(m, ['calendar', 'skip']));
+  const setCalendarKind = (kind: string, as: '' | 'prefer' | 'skip') => {
+    const p = calendarPrefer.filter((k) => k !== kind);
+    const s = calendarSkip.filter((k) => k !== kind);
+    if (as === 'prefer') p.push(kind);
+    if (as === 'skip') s.push(kind);
+    // No empty calendar: a channel that changes nothing writes nothing (REQ-KOYOMI F-24).
+    const next = { ...(p.length ? { prefer: p } : {}), ...(s.length ? { skip: s } : {}) };
+    edit(withManifest(d, ['calendar'], Object.keys(next).length ? next : undefined));
+  };
   return (
     <div className="form-grid">
       <Select label="話す頻度" value={str(getIn(m, ['talk', 'level']))} options={V.talkLevels} labels={TALK_LEVEL} onChange={(v) => edit(withManifest(d, ['talk', 'level'], v))} />
@@ -158,7 +169,7 @@ export function ChannelTalk({ d, edit }: { d: Draft; edit: Edit }) {
         <legend>話す出来事（天気の急変・日の入り・施設の案内は、どのチャンネルでも話します）</legend>
         {V.talkEvents.map((e) => (
           <label key={e} className="check">
-            <input type="checkbox" checked={talksOn(m, e)} disabled={e === 'song' && !talksOn(m, 'chat')} onChange={(x) => edit(withManifest(d, ['talk', 'events', e], x.target.checked))} />
+            <input type="checkbox" checked={talksOn(m, e)} disabled={(e === 'song' || e === 'calendar') && !talksOn(m, 'chat')} onChange={(x) => edit(withManifest(d, ['talk', 'events', e], x.target.checked))} />
             {TALK_EVENT[e]}
           </label>
         ))}
@@ -175,6 +186,25 @@ export function ChannelTalk({ d, edit }: { d: Draft; edit: Edit }) {
                     <option value="">ふつう</option>
                     <option value="prefer">優先する</option>
                     <option value="skip">話題にしない</option>
+                  </select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </fieldset>
+      <fieldset disabled={!talksOn(m, 'chat') || !talksOn(m, 'calendar')}>
+        <legend>暦の好み（雑談の話題の 1 つ。先に話す・話さない種類を、それぞれ 10 個まで）</legend>
+        <table className="compact">
+          <tbody>
+            {Object.entries(V.calendarKinds).map(([kind, label]) => (
+              <tr key={kind}>
+                <td>{label} <code className="small">{kind}</code></td>
+                <td>
+                  <select value={calendarPrefer.includes(kind) ? 'prefer' : calendarSkip.includes(kind) ? 'skip' : ''} onChange={(e) => setCalendarKind(kind, e.target.value as '' | 'prefer' | 'skip')}>
+                    <option value="">ふつう</option>
+                    <option value="prefer">先に話す</option>
+                    <option value="skip">話さない</option>
                   </select>
                 </td>
               </tr>

@@ -31,6 +31,8 @@ export declare function fromPackage(zip: Uint8Array, kind: Kind, extra?: {
 }): Draft;
 /** The package to sign, export or show the AI: the manifest and the files, unsigned. */
 export declare function packageZip(d: Draft): Uint8Array;
+/** The fields of a channel the screen's forms edit; the rest show in the box of other fields (DES-014 R-11). */
+export declare const CHANNEL_FORM_KEYS: readonly ['format', 'id', 'version', 'publisher', 'name', 'summary', 'lang', 'activities', 'genres', 'requires', 'greeting', 'talk', 'spots', 'calendar', 'guide', 'mood', 'resources', 'collections', 'cues'];
 /** A new channel with every required field (platform API-CHANNEL-PACKAGE `channel.json`). */
 export declare function blankChannel(id: string, publisher: string, version: number): Draft;
 /** A new collection (platform API-MATERIALS「素材集の形式」). */

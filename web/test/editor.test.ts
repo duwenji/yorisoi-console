@@ -2,7 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { check, forbiddenText } from '../src/editor/check';
 import {
-  blankChannel, blankCollection, fileText, fromPackage, getIn, packageZip, packDraft, resourcesOf, setIn, unpackDraft, withFileText, withList, withManifest, withResources,
+  CHANNEL_FORM_KEYS, blankChannel, blankCollection, fileText, fromPackage, getIn, packageZip, packDraft, resourcesOf, setIn, unpackDraft, withFileText, withList, withManifest, withResources,
   type Draft,
 } from '../src/editor/draft';
 
@@ -55,6 +55,14 @@ describe('the draft', () => {
     expect(withList(d, 'cues', []).manifest.cues).toBeUndefined();
   });
 
+  it('leaves the fields the forms edit, calendar among them, out of the box of other fields', () => {
+    expect(CHANNEL_FORM_KEYS).toEqual(expect.arrayContaining(['talk', 'spots', 'calendar']));
+  });
+
+  it('starts a channel with the calendar on, as the other optional events', () => {
+    expect(getIn(blankChannel('kamakura-history', ACCOUNT, 1).manifest, ['talk', 'events', 'calendar'])).toBe(true);
+  });
+
   it('sets and reads nested fields without touching the others', () => {
     const m = { talk: { level: 'normal', events: { spot: true } }, keep: 1 };
     const next = setIn(m, ['talk', 'events', 'rest'], false);
@@ -79,6 +87,15 @@ describe('the screen’s checks (R-9)', () => {
     expect(where(withManifest(good(), ['activities'], ['run']))).toEqual(['基本: 過ごし方']);
     expect(where(withFileText(good(), 'prompts/guide/persona.md', 'あ'.repeat(601)))).toEqual(['プロンプト prompts/guide/persona.md']);
     expect(where(withFileText(good(), 'notes.txt', 'x'))).toEqual(['ファイル']);
+  });
+
+  it('take the calendar kinds a channel puts first or leaves out, and find their problems (REQ-KOYOMI F-23)', () => {
+    expect(check(withManifest(good(), ['calendar'], { prefer: ['kou'], skip: ['rokuyou'] }), ctx)).toEqual([]);
+    expect(check(withManifest(good(), ['calendar'], { skip: ['rokuyou'] }), ctx)).toEqual([]);
+    expect(where(withManifest(good(), ['calendar'], { prefer: ['kou'], skip: ['kou'] }))).toEqual(['話し方: 暦']);
+    expect(where(withManifest(good(), ['calendar'], { skip: ['horoscope'] }))).toEqual(['話し方: 話さない暦']);
+    expect(where(withManifest(good(), ['calendar'], { prefer: 'kou' }))).toEqual(['話し方: 先に話す暦']);
+    expect(where(withManifest(good(), ['calendar'], 'kou'))).toEqual(['話し方: 暦']);
   });
 
   it('know the slots’ forbidden text (API-CHANNEL-PACKAGE F-2)', () => {

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link, useParams } from 'react-router';
 import { describe, ifMatch } from '../../api';
 import { check, imageFormat } from '../../editor/check';
-import { blankChannel, blankCollection, fromPackage, packageZip, packDraft, unpackDraft, type Draft, type Kind, type Listing } from '../../editor/draft';
+import { CHANNEL_FORM_KEYS, blankChannel, blankCollection, fromPackage, packageZip, packDraft, unpackDraft, type Draft, type Kind, type Listing } from '../../editor/draft';
 import { deleteDraft, download, loadDraft, saveDraft } from '../../editor/draft-api';
 import { useSession } from '../../main';
 import { openKeyFile, signCollectionPackage, signPackage } from '../../publisher-crypto';
@@ -19,7 +19,6 @@ import { Resources } from './editor-resources';
 // (R-4); it is checked here as it is typed (R-9), by the machine review once saved (R-16), and
 // signed and submitted from here as before (R-1).
 
-const CHANNEL_KEYS = ['format', 'id', 'version', 'publisher', 'name', 'summary', 'lang', 'activities', 'genres', 'requires', 'greeting', 'talk', 'spots', 'guide', 'mood', 'resources', 'collections', 'cues'] as const;
 const COLLECTION_KEYS = ['format', 'id', 'version', 'producer', 'name', 'summary', 'lang', 'grants', 'resources'] as const;
 const CHECK_POLL_MS = 5000;
 
@@ -177,7 +176,7 @@ function Editor({ kind }: { kind: Kind }) {
             </>
           )}
           <h2 id="そのほか">そのほかの項目</h2>
-          <OtherFields d={draft} edit={edit} formKeys={kind === 'channel' ? CHANNEL_KEYS : COLLECTION_KEYS} />
+          <OtherFields d={draft} edit={edit} formKeys={kind === 'channel' ? CHANNEL_FORM_KEYS : COLLECTION_KEYS} />
 
           <h2 id="確かめる">確かめる</h2>
           <Problems problems={problems} />
