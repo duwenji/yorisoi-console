@@ -7,10 +7,25 @@ from pathlib import Path
 import pytest
 
 import make_tiles
+import wikidata as wd
 
 HERE = Path(__file__).parent
 # A small square around the fixture: tiles xn70z and its neighbours.
 POLY = "test\n1\n 139.54 35.31\n 139.57 35.31\n 139.57 35.335\n 139.54 35.335\n 139.54 35.31\nEND\nEND\n"
+
+
+ASKED: list[set[str]] = []
+
+
+def fetch(ids):
+    """Stands in for wikidata.Fetcher.refresh: a shrine's item, and a city's item on the park (wrongly)."""
+    ASKED.append(ids)
+    shrine = wd.compact({
+        "id": "Q1146088", "lastrevid": 1, "descriptions": {"ja": {"value": "鎌倉の神社"}}, "sitelinks": {"jawiki": {"title": "鶴岡八幡宮"}},
+        "claims": {"P1435": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": {"id": "Q11"}}}}]},
+    })
+    city = wd.compact({"id": "Q5", "claims": {"P31": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": {"id": "Q494721"}}}}]}, "descriptions": {"ja": {"value": "市"}}})
+    return wd.State({"Q1146088": shrine, "Q5": city}, {"Q11": "史跡"}), wd.Report(items=len(ids), fetched=2)
 
 
 @pytest.fixture(scope="module")
@@ -18,7 +33,9 @@ def made(tmp_path_factory):
     out = tmp_path_factory.mktemp("tiles")
     poly = out / "area.poly"
     poly.write_text(POLY, encoding="utf-8")
-    manifest = make_tiles.make(HERE / "fixture.osm", poly, out / "site", "2026-10-28T00:00:00Z")
+    ASKED.clear()
+    manifest = make_tiles.make(HERE / "fixture.osm", poly, out / "site", "2026-10-28T00:00:00Z", fetch)
+    manifest["asked"] = list(ASKED)
     return out / "site", manifest
 
 
@@ -95,7 +112,7 @@ def test_the_hash_leaves_the_times_out(made, tmp_path):
     site, manifest = made
     poly = tmp_path / "area.poly"
     poly.write_text(POLY, encoding="utf-8")
-    again = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-11-04T00:00:00Z")
+    again = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-11-04T00:00:00Z", fetch)
     assert again["tiles"] == manifest["tiles"]
     assert manifest["counts"] == {"spots": 4, "facilities": 4, "shops": 1, "signals": 1}
 
@@ -103,7 +120,7 @@ def test_the_hash_leaves_the_times_out(made, tmp_path):
 def test_tiles_match_the_schema(made):
     """The JSON Schema of API-SPOT-TILES, from yorisoi-platform (SPOT_TILE_SCHEMA, or the folder beside this one)."""
     jsonschema = pytest.importorskip("jsonschema")
-    path = Path(os.environ.get("SPOT_TILE_SCHEMA", HERE.parents[2] / "yorisoi-platform" / "docs" / "api" / "spot-tile.schema.json"))
+    path = Path(os.environ.get("SPOT_TILE_SCHEMA", HERE.parents[2] / "yorisoi-platform" / "docs" / "contracts" / "api" / "spot-tile.schema.json"))
     if not path.is_file():
         pytest.skip(f"no schema at {path}")
     validator = jsonschema.Draft202012Validator(json.loads(path.read_text(encoding="utf-8")))
@@ -111,6 +128,19 @@ def test_tiles_match_the_schema(made):
     for f in (site / "v1").rglob("*.json"):
         errors = [e.message for e in validator.iter_errors(json.loads(f.read_text(encoding="utf-8")))]
         assert errors == [], f
+
+
+def test_spots_get_their_wikidata_values(made):
+    site, manifest = made
+    # Only the spots' items are fetched, not the shops'.
+    assert manifest["asked"] == [{"Q1146088", "Q5"}]
+    spots = by_id(tile(site, "base", "xn70z")["spots"])
+    assert spots["node/1"]["wikidata"] == {"id": "Q1146088", "description": "鎌倉の神社", "heritage": ["史跡"], "jawiki": "鶴岡八幡宮"}
+    assert spots["node/1"]["tags"]["wikidata"] == "Q1146088"
+    # The park's item is a city: left out.
+    assert "wikidata" not in spots["way/200"]
+    assert manifest["wikidata"]["spots"] == 1 and not manifest["wikidata"]["stale"]
+    assert all("wikidata" not in s for s in tile(site, "shops", "xn70z")["shops"])
 
 
 def test_stations_bridges_slopes_libraries_and_theatres_are_spots():

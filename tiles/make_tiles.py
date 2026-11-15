@@ -6,6 +6,10 @@ The extract is the one `build.sh` cuts out with `osmium tags-filter` (the member
 kept). Writes `v1/base/<geohash>.json` and `v1/shops/<geohash>.json` for every geohash of 5
 characters that the area's polygon reaches, even empty ones (API-SPOT-TILES ST-3), and
 `manifest.json`: each tile's content hash (without its times) and the counts, for `publish.py`.
+
+With `--wikidata-state` (a file, or `s3://<bucket>/<key>`), the spots also get their Wikidata
+values (platform REQ-WIKIDATA, `wikidata.py`), fetched while the extract is read; what was fetched
+is kept there for next week.
 """
 
 from __future__ import annotations
@@ -17,14 +21,18 @@ import math
 import re
 import sys
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 import osmium
 import shapely
 from shapely.geometry import LineString, MultiPolygon, Polygon, box
 from shapely.prepared import prep
+
+import wikidata as wd
 
 PRECISION = 5
 BASE32 = "0123456789bcdefghjkmnpqrstuvwxyz"
@@ -291,7 +299,27 @@ def read(pbf: Path) -> tuple[list[Wanted], list[tuple[float, float]]]:
 # ---- writing ----
 
 
-def element(w: Wanted) -> dict:
+def scan_ids(pbf: Path) -> set[str]:
+    """The Wikidata items of the spots, read without positions (quick, so they can be fetched while `read` runs)."""
+    ids: set[str] = set()
+    kinds = {osmium.osm.NODE: "node", osmium.osm.WAY: "way", osmium.osm.RELATION: "relation"}
+    for o in osmium.FileProcessor(str(pbf), osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION):
+        if len(o.tags) == 0 or "wikidata" not in o.tags:
+            continue
+        t = tags_of(o)
+        osm_type = "node" if o.is_node() else "way" if o.is_way() else "relation"
+        if classify(t, osm_type) == ("spot", None) and (i := wd.wikidata_id(t)):
+            ids.add(i)
+    return ids
+
+
+def extent(w: Wanted) -> tuple[float, float, float, float]:
+    """South, west, north, east of the spot's outline, or its point."""
+    points = [p for line in w.lines for p in line] or [(w.lat, w.lon)]
+    return min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)
+
+
+def element(w: Wanted, state: wd.State | None = None) -> dict:
     out = {"id": f"{w.type}/{w.id}", "lat": round(w.lat, 5), "lon": round(w.lon, 5)}
     kind = w.what[0]
     if kind == "facility":
@@ -311,6 +339,9 @@ def element(w: Wanted) -> dict:
             else:
                 area = w.tags.get("type") in ("multipolygon", "boundary") and w.tags.get("area") != "no"
             out["shape"] = {"area": area, "lines": lines}
+    if kind == "spot" and state is not None and (i := wd.wikidata_id(w.tags)):
+        if values := wd.values(state.items.get(i), state.labels, extent(w)):
+            out["wikidata"] = values
     return out
 
 
@@ -319,18 +350,29 @@ def order(e: dict) -> tuple[int, int]:
     return ({"node": 0, "way": 1, "relation": 2}[kind], int(number))
 
 
-def make(pbf: Path, poly: Path, out: Path, timestamp: str) -> dict:
-    found, signals = read(pbf)
+def make(pbf: Path, poly: Path, out: Path, timestamp: str, wikidata: "Callable[[set[str]], tuple[wd.State, wd.Report]] | None" = None) -> dict:
+    """The tiles; [wikidata] brings the items of the spots' ids up to date (REQ-WIKIDATA F-7b: while `read` runs)."""
+    state, report = None, None
+    with ThreadPoolExecutor(1) as pool:
+        fetching = pool.submit(lambda: wikidata(scan_ids(pbf))) if wikidata else None
+        found, signals = read(pbf)
+        if fetching:
+            state, report = fetching.result()
     tiles: dict[str, dict[str, list]] = defaultdict(lambda: {"spots": [], "facilities": [], "shops": [], "signals": []})
+    with_wikidata = 0
     for w in found:
         bucket = {"facility": "facilities", "spot": "spots", "shop": "shops"}[w.what[0]]
-        tiles[encode(w.lat, w.lon)][bucket].append(element(w))
+        e = element(w, state)
+        with_wikidata += "wikidata" in e
+        tiles[encode(w.lat, w.lon)][bucket].append(e)
     for lat, lon in sorted(signals):
         tiles[encode(lat, lon)]["signals"].append((round(lat, 5), round(lon, 5)))
 
     hashes = covering(read_poly(poly)) | set(tiles)
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = {"osmTimestamp": timestamp, "generatedAt": generated, "tiles": {}, "counts": defaultdict(int)}
+    if report is not None:
+        manifest["wikidata"] = {**report.as_dict(), "spots": with_wikidata}
     for h in sorted(hashes):
         t = tiles.get(h, {"spots": [], "facilities": [], "shops": [], "signals": []})
         layers = {
@@ -357,6 +399,8 @@ def make(pbf: Path, poly: Path, out: Path, timestamp: str) -> dict:
             manifest["counts"][key] += len(t[key])
         manifest["counts"]["signals"] += len(t["signals"])
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+    if state is not None:
+        manifest["_state"] = state
     return manifest
 
 
@@ -366,10 +410,45 @@ def main(argv: list[str]) -> None:
     p.add_argument("poly", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--timestamp", default=None, help="the time of the OpenStreetMap data (the extract's replication timestamp)")
+    p.add_argument("--wikidata-state", default=None, help="where the fetched Wikidata items are kept: a file or s3://<bucket>/<key>")
     a = p.parse_args(argv)
     ts = a.timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    m = make(a.pbf, a.poly, a.out, ts)
-    print(json.dumps({"tiles": len(m["tiles"]), **m["counts"]}), flush=True)
+    fetch = None
+    if a.wikidata_state:
+        old = wd.State.from_json(load(a.wikidata_state))
+        fetch = lambda ids: wd.Fetcher().refresh(ids, old)  # noqa: E731
+    m = make(a.pbf, a.poly, a.out, ts, fetch)
+    if a.wikidata_state and not m["wikidata"]["stale"]:
+        # A stale week (F-8) left the old items as they were; nothing new to keep.
+        save(a.wikidata_state, m.pop("_state").to_json())
+    m.pop("_state", None)
+    print(json.dumps({"tiles": len(m["tiles"]), **m["counts"], **({"wikidata": m["wikidata"]} if "wikidata" in m else {})}), flush=True)
+
+
+def load(where: str) -> bytes | None:
+    if where.startswith("s3://"):
+        import boto3
+        from botocore.exceptions import ClientError
+
+        bucket, _, key = where[5:].partition("/")
+        try:
+            return boto3.client("s3").get_object(Bucket=bucket, Key=key)["Body"].read()
+        except ClientError as e:
+            if e.response["Error"]["Code"] in ("NoSuchKey", "404"):
+                return None
+            raise
+    path = Path(where)
+    return path.read_bytes() if path.is_file() else None
+
+
+def save(where: str, data: bytes) -> None:
+    if where.startswith("s3://"):
+        import boto3
+
+        bucket, _, key = where[5:].partition("/")
+        boto3.client("s3").put_object(Bucket=bucket, Key=key, Body=data, ContentType="application/gzip")
+        return
+    Path(where).write_bytes(data)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY make_tiles.py publish.py build.sh ./
+COPY make_tiles.py wikidata.py publish.py build.sh ./
 RUN chmod +x build.sh
 
 CMD ["/app/build.sh"]
