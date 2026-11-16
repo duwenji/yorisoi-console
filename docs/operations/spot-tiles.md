@@ -1,16 +1,16 @@
 # スポットのタイルの手順
 
-運営のスポットのタイル（platform [API-SPOT-TILES](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-SPOT-TILES.md)）を配備し、作り直し、止まったときに直す手順。タイルは管理システムとも運営の AI とも別のスタック（`YorisoiSpotTiles-<env>`）で、別の CDK アプリ（`infra/bin/tiles.ts`）から配備する。
+運営のスポットのタイル（platform [API-SPOT-TILES](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-SPOT-TILES.md)）と、その地域の催しの層（platform [REQ-LOCAL-EVENTS](https://github.com/duwenji/yorisoi-platform/blob/main/docs/requirements/REQ-LOCAL-EVENTS.md)）を配備し、作り直し、止まったときに直す手順。タイルは管理システムとも運営の AI とも別のスタック（`YorisoiSpotTiles-<env>`）で、別の CDK アプリ（`infra/bin/tiles.ts`）から配備する。
 
 ## 構成
 
 | 部品 | 内容 |
 |---|---|
-| S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`（gzip）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`、前回取った Wikidata の項目 `_state/wikidata.json.gz`。`_state/` は配信しない |
+| S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`・`v1/events/<geohash>.json`（gzip。催しの層は催しのあるタイルだけ）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`、前回取った Wikidata の項目 `_state/wikidata.json.gz`、前回取った催しの一覧 `_state/events.json.gz`、位置参照情報の zip `_state/isj/<種類>/<版>/<都道府県>.zip`。`_state/` は配信しない |
 | CloudFront | バケットを OAC で配る。アクセスログは取らない（S-12）。範囲外のタイルは 404（バケットの一覧を許している）。根は `LICENSE.txt` |
-| ECS Fargate のタスク（`tiles/`） | Geofabrik の日本の抽出を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。4 vCPU・16GB・ディスク 40GB |
+| ECS Fargate のタスク（`tiles/`） | Geofabrik の日本の抽出を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。同じ間に、自治体のイベント一覧をカタログから探して取り、選び、位置参照情報を取る（`events.py`・`event_rows.py`・`isj.py`、REQ-LOCAL-EVENTS）。4 vCPU・16GB・ディスク 40GB |
 | EventBridge Scheduler | 毎週水曜 3:00（日本時間）にタスクを動かす |
-| EventBridge のルール → SNS（メール） | タスクがエラーで止まったとき。タイルが前回より 1 割を超えて減ったときも、上げずに止まる（終了コード 2）。Wikidata の項目の 1 割を超えて取れなかったときは、前の週の Wikidata の値でタイルを上げてから知らせる（終了コード 3） |
+| EventBridge のルール → SNS（メール） | タスクがエラーで止まったとき。タイルが前回より 1 割を超えて減ったときも、上げずに止まる（終了コード 2）。Wikidata の項目の 1 割を超えて取れなかったときは、前の週の Wikidata の値でタイルを上げてから知らせる（終了コード 3）。地域の催しのまとめは、`publish.py` が毎回同じ宛先に送る（REQ-LOCAL-EVENTS F-21） |
 
 設定は `infra/lib/tiles-config.ts` にある。VPC は公開サブネットだけで、NAT ゲートウェイは置かない（タスクに公開 IP を付ける）。
 
@@ -73,6 +73,17 @@ aws ecs run-task ...（上と同じ） \
 `{"event":"wikidata_stale", …}` で終わったときは、タイルは上がっていて、Wikidata の値だけが前の週のまま。Wikidata が長く止まっていた・混んでいたことが多い。次の週に取り直されるので、何もしなくてよい。続くときは、ログの `wikidata_lag` と、`failed` の数を見る。
 
 `_state/wikidata.json.gz` を消すと、次の回に全項目を取り直す（30〜50 分ほど延びる）。
+
+## 地域の催しのまとめが届いたとき
+
+毎回、件名「Yorisoi spot tiles: 地域の催しのまとめ」のメールが届く。催しの数・タイルの数、新しく見つかったデータセット、データセットごとの件数（残した・読んだ・日付で外した・期間外・種類で外した・位置で外した）、言葉ごとの件数、エラーが並ぶ。設定は `tiles/events_config.json` にあり、直したらプルリクエストにして配備する。
+
+- 中身のおかしいデータセット（講座ばかり・同じ行の繰り返しなど）: `blocked` に URL（またはデータセットの ID）と理由を足す（F-5）
+- 外す・残す言葉が合わない: `exclude_words`・`keep_words` を直す（F-12）。言葉ごとの件数で、効いている言葉が分かる
+- 「位置参照情報の新しい版が出ています」: `isj` の版を上げる。前の版の zip は `_state/isj/` に残るので、要らなければ消す
+- 「催しを作れませんでした」: 前の週の催しの層がそのまま配られている（F-6b）。エラーの中身を見て、次の週を待つか直す。スポットのタイルには影響しない
+
+`_state/events.json.gz` を消すと、次の回にすべての一覧を取り直し、すべてのデータセットを「新しく見つかった」として知らせる。
 
 ## 抜き出しの条件を変えるとき
 

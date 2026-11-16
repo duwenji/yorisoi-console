@@ -8,6 +8,12 @@ dropped by more than a tenth since last time (platform API-SPOT-TILES S-6): the 
 tiles stay. `--force` publishes anyway. Exits with 3 after publishing when the Wikidata values
 were last week's because too few items could be fetched (platform REQ-WIKIDATA F-8), so the
 operator is told.
+
+The events layer (platform REQ-LOCAL-EVENTS) is published by its own list in the manifest,
+`eventTiles`, and isn't counted in the drop check: the number of events changes from week to
+week. When the manifest has no `eventTiles` (the events failed, F-6b), last week's events tiles
+stay as they were. With TOPIC_ARN in the environment, the week's summary of the events goes to
+the operator (F-21, F-22).
 """
 
 from __future__ import annotations
@@ -40,6 +46,16 @@ OpenStreetMap data as of: {timestamp}
 The spots' `wikidata` values come from Wikidata (https://www.wikidata.org/), whose data is
 available under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 Format: https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-SPOT-TILES.md
+{events}"""
+
+EVENTS_LICENSE = """
+The events layer (v1/events/) is part of the same database. The contents of each event (its name,
+summary and the like) stay under the license of the municipality's list it comes from, named in
+the event's `source`. The operator chose the events, gave them positions and changed their shape.
+The lists used:
+{sources}
+The positions come from MLIT's 位置参照情報, edited by the operator (yorisoi):
+{isj}
 """
 
 
@@ -58,12 +74,62 @@ def dropped(old: dict | None, new: dict) -> str | None:
     return None
 
 
-def changes(old: dict | None, new: dict) -> tuple[list[str], list[str]]:
+def changes(old: dict | None, new: dict, key: str = "tiles") -> tuple[list[str], list[str]]:
     """The tiles to upload and the ones to delete."""
-    before = (old or {}).get("tiles", {})
-    upload = [k for k, h in new["tiles"].items() if before.get(k) != h]
-    delete = [k for k in before if k not in new["tiles"]]
+    before = (old or {}).get(key, {})
+    upload = [k for k, h in new[key].items() if before.get(k) != h]
+    delete = [k for k in before if k not in new[key]]
     return upload, delete
+
+
+def keep_events(old: dict | None, new: dict) -> dict:
+    """When the events failed (no `eventTiles`), last week's events layer and its sources stay (F-6b)."""
+    if "eventTiles" in new or not old or "eventTiles" not in old:
+        return new
+    kept = {k: v for k, v in (old.get("events") or {}).items() if k in ("sources", "isjFiles")}
+    return {**new, "eventTiles": old["eventTiles"], "events": {**(new.get("events") or {}), **kept, "kept": True}}
+
+
+def license_text(manifest: dict) -> str:
+    ev = manifest.get("events") or {}
+    events = ""
+    if manifest.get("eventTiles"):
+        sources = "".join(f"- {s['publisher']}「{s['title']}」 {s['page']} ({s['license']})\n" for s in ev.get("sources", []))
+        isj = "".join(f"- {f}\n" for f in ev.get("isjFiles", []))
+        events = EVENTS_LICENSE.format(sources=sources, isj=isj)
+    return LICENSE.format(timestamp=manifest["osmTimestamp"], events=events)
+
+
+def summary(manifest: dict) -> str | None:
+    """The week's events in a few lines for the operator (F-21, F-22), or None when there were none to make."""
+    ev = manifest.get("events")
+    if not ev:
+        return None
+    lines = ["地域の催し（REQ-LOCAL-EVENTS）の今週のまとめ", ""]
+    if ev.get("failed"):
+        lines += [f"催しを作れませんでした: {ev['failed']}", "前の週の催しの層をそのまま残しました。", ""]
+    else:
+        lines += [f"催し {ev.get('events', 0)} 件・タイル {ev.get('tiles', 0)} 枚", ""]
+    if ev.get("new"):
+        lines += ["新しく見つかったデータセット:"] + [f"- {u}" for u in ev["new"]] + [""]
+    datasets = ev.get("datasets", {})
+    if datasets:
+        top = sorted(datasets.items(), key=lambda kv: -(kv[1].get("kept", 0) * 1000 + kv[1].get("read", 0)))[:15]
+        lines += ["データセットごと（残した・読んだ・日付で外した・期間外・種類で外した・位置で外した）:"]
+        lines += [
+            f"- {u}: {c.get('kept', 0)}・{c.get('read', 0)}・{c.get('no_date', 0)}・{c.get('out_of_window', 0)}・{c.get('kind', 0)}・{c.get('no_place', 0)}"
+            + ("（取れず）" if c.get("fetch_failed") else "") + ("（標準の形でない）" if c.get("not_standard") else "")
+            for u, c in top
+        ]
+        lines.append("")
+    if ev.get("words"):
+        lines += ["言葉ごと: " + "、".join(f"{w} {n}" for w, n in list(ev["words"].items())[:20]), ""]
+    isj = ev.get("isj") or {}
+    if isj.get("next"):
+        lines += [f"位置参照情報の新しい版が出ています: {isj['next']}（events_config.json の isj を上げる）", ""]
+    if ev.get("errors"):
+        lines += ["エラー:"] + [f"- {e}" for e in ev["errors"][:20]]
+    return "\n".join(lines)
 
 
 def main(argv: list[str]) -> int:
@@ -87,7 +153,11 @@ def main(argv: list[str]) -> int:
         print(json.dumps({"event": "not_published", "reason": why}), flush=True)
         return 2
 
+    new = keep_events(old, new)
     upload, delete = changes(old, new)
+    if "eventTiles" in new:
+        up, down = changes(old, new, "eventTiles")
+        upload, delete = upload + up, delete + down
 
     def put(key: str) -> None:
         body = (a.out / "v1" / f"{key}.json").read_bytes()
@@ -102,7 +172,7 @@ def main(argv: list[str]) -> int:
     for i in range(0, len(delete), 1000):
         s3.delete_objects(Bucket=bucket, Delete={"Objects": [{"Key": f"v1/{k}.json"} for k in delete[i : i + 1000]]})
     s3.put_object(
-        Bucket=bucket, Key="LICENSE.txt", Body=LICENSE.format(timestamp=new["osmTimestamp"]).encode(),
+        Bucket=bucket, Key="LICENSE.txt", Body=license_text(new).encode(),
         ContentType="text/plain; charset=utf-8", CacheControl=CACHE_CONTROL,
     )
     s3.put_object(Bucket=bucket, Key=STATE, Body=json.dumps(new).encode(), ContentType="application/json")
@@ -112,6 +182,8 @@ def main(argv: list[str]) -> int:
             InvalidationBatch={"Paths": {"Quantity": 2, "Items": ["/v1/*", "/LICENSE.txt"]}, "CallerReference": str(time.time())},
         )
     print(json.dumps({"event": "published", "uploaded": len(upload), "deleted": len(delete), "tiles": len(new["tiles"]), **new["counts"]}), flush=True)
+    if (topic := os.environ.get("TOPIC_ARN")) and (text := summary(new)):
+        boto3.client("sns").publish(TopicArn=topic, Subject="Yorisoi spot tiles: 地域の催しのまとめ", Message=text)
     if new.get("wikidata", {}).get("stale"):
         print(json.dumps({"event": "wikidata_stale", **new["wikidata"]}), flush=True)
         return 3

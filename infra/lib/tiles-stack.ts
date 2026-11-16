@@ -77,7 +77,7 @@ export class TilesStack extends Stack {
       ephemeralStorageGiB: config.diskGiB,
       runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.X86_64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
     });
-    task.addContainer('make', {
+    const container = task.addContainer('make', {
       // Built for x86-64 Fargate, whatever machine deploys it.
       image: ecs.ContainerImage.fromAsset(tilesDir, { platform: ecrAssets.Platform.LINUX_AMD64 }),
       logging: ecs.LogDrivers.awsLogs({
@@ -109,6 +109,9 @@ export class TilesStack extends Stack {
     // A batch that fails, or refuses to publish because the tiles dropped (exit 2), tells the operator.
     const alarms = new sns.Topic(this, 'Alarms', { displayName: `Yorisoi spot tiles (${config.name})` });
     if (config.alarmEmail) alarms.addSubscription(new subscriptions.EmailSubscription(config.alarmEmail));
+    // The week's summary of the local events goes to the same address (platform REQ-LOCAL-EVENTS F-21).
+    container.addEnvironment('TOPIC_ARN', alarms.topicArn);
+    alarms.grantPublish(task.taskRole);
     new events.Rule(this, 'BatchFailed', {
       description: 'The spot tiles batch stopped with an error; the previous tiles stay',
       eventPattern: {
