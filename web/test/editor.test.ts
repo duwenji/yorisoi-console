@@ -4,6 +4,7 @@ import { check, forbiddenText } from '../src/editor/check';
 import {
   CHANNEL_FORM_KEYS, blankChannel, blankCollection, fileText, fromPackage, getIn, packageZip, packDraft, resourcesOf, setIn, unpackDraft, withFileText, withList, withManifest, withResources,
   type Draft,
+  type Json,
 } from '../src/editor/draft';
 
 // DES-014: the draft's form (R-3), keeping what the screens don't edit (R-11), and the screen's checks (R-9).
@@ -119,12 +120,17 @@ describe('the screen’s checks (R-9)', () => {
     ]);
     d = withList(d, 'collections', [{ as: 'kamakura', id: 'kamakura-audio-guide', minVersion: 1 }]);
     expect(check(d, ctx)).toEqual([]);
+    // A tick cue may show the channel's own material, repeat it and wait a gap of its own.
+    expect(check(withList(d, 'cues', [...(d.manifest.cues as Json[]),
+      { id: 'chime', trigger: { type: 'event', event: 'tick' }, repeat: 'oncePerDay', gapMin: 10, present: [{ as: 'speak', resource: 'intro' }] }]), ctx)).toEqual([]);
 
     // A photo read out, a missing resource, an undeclared alias, a declaration no cue uses.
     const bad = withList(withList(d, 'collections', [{ as: 'kamakura', id: 'kamakura-audio-guide', minVersion: 1 }, { as: 'unused', id: 'other-guide', minVersion: 1 }]), 'cues', [
       { id: 'a', trigger: { type: 'spot', osm: 'way/1' }, present: [{ as: 'speak', resource: 'photo' }] },
       { id: 'b', trigger: { type: 'point', lat: 35.32, lon: 139.55, radiusM: 10 }, present: [{ as: 'play', resource: 'none' }] },
-      { id: 'c', trigger: { type: 'event', event: 'idle' }, repeat: 'once', present: [{ as: 'speak', source: 'nobody#x' }] },
+      { id: 'c', trigger: { type: 'event', event: 'idle' }, repeat: 'once', present: [{ as: 'speak', source: 'builtin:note' }] },
+      { id: 'e', trigger: { type: 'event', event: 'tick' }, gapMin: 0, present: [{ as: 'speak', source: 'nobody#x' }] },
+      { id: 'f', trigger: { type: 'spot', osm: 'way/3' }, gapMin: 10, present: [{ as: 'speak', resource: 'intro' }] },
       { id: 'd', trigger: { type: 'spot', osm: 'way/2' }, present: [{ as: 'speak', source: 'kamakura' }] },
     ]);
     const messages = check(bad, ctx).map((p) => `${p.where}: ${p.message}`);
@@ -133,6 +139,8 @@ describe('the screen’s checks (R-9)', () => {
       expect.stringContaining('素材 none がありません'),
       expect.stringContaining('半径は 20〜300m'),
       expect.stringContaining('繰り返しを書けません'),
+      expect.stringContaining('間（gapMin）は 1〜60 分の整数です'),
+      expect.stringContaining('間（gapMin）は語りの合間のきっかけだけです'),
       expect.stringContaining('宣言していない素材集・基準 nobody'),
       expect.stringContaining('素材集 unused: どのきっかけでも使っていません'),
     ]));

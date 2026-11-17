@@ -17,7 +17,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.duwenji.yorisoi:core-format:2.37.0")
+    implementation("io.github.duwenji.yorisoi:core-format:2.38.0")
     implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.9.0")
     implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.7.0")
     // core-format leaves org.json to its users (Android ships one).

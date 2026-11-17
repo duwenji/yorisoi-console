@@ -1,6 +1,7 @@
 import { BUILTIN_PRODUCERS, VOCABULARY as V } from '@yorisoi-console/protocol/vocabulary';
 import { useState } from 'react';
 import { collectionsOf, cuesOf, resourcesOf, withList, type Draft, type Json } from '../../editor/draft';
+import { eventOf } from '../../editor/check';
 import { PointMap } from '../point-map';
 import { Choices, NumberField, Select, TextField, type Edit } from './editor-fields';
 
@@ -10,7 +11,7 @@ import { Choices, NumberField, Select, TextField, type Edit } from './editor-fie
 const PRESENT_LABEL: Record<string, string> = {
   speak: '読み上げ', card: 'カード', notify: '通知', sheet: '解説の画面', play: '録音の再生', ambient: '背景音として流す', fullscreen: '全画面',
 };
-const EVENT_LABEL: Record<string, string> = { select: 'このチャンネルを選んだ', start: '散歩の開始', finish: '散歩の終了', idle: '語りの合間' };
+const EVENT_LABEL: Record<string, string> = { select: 'このチャンネルを選んだ', start: '散歩の開始', finish: '散歩の終了', tick: '語りの合間' };
 const REPEAT_LABEL: Record<string, string> = { oncePerWalk: '散歩ごとに 1 度（既定）', oncePerDay: '1 日に 1 度', once: 'その端末で 1 度だけ' };
 const NARRATION_LABEL: Record<string, string> = { replace: 'AI の解説の代わりに出す（既定）', add: 'AI の解説の後に出す' };
 type TriggerKind = 'spot' | 'any' | 'point' | 'event';
@@ -67,12 +68,13 @@ function CueCard({ d, cue, open, onChange, onCopy, onRemove }: { d: Draft; cue: 
   const setTrigger = (t: Json) => {
     const next: Json = { ...cue, trigger: t };
     if (t.type !== 'spot') delete next.narration;
-    if (t.type === 'event' && t.event === 'idle') delete next.repeat;
+    if (!(t.type === 'event' && eventOf(t) === 'tick')) delete next.gapMin;
     onChange(next);
   };
   const changeKind = (k: TriggerKind) =>
     setTrigger(k === 'spot' ? { type: 'spot', osm: '' } : k === 'any' ? { type: 'spot', any: true, categories: [] } : k === 'point' ? { type: 'point', radiusM: 40 } : { type: 'event', event: 'select' });
-  const summary = kind === 'event' ? EVENT_LABEL[str(trigger.event)] : kind === 'point' ? '地点' : kind === 'any' ? '種類のどのスポットでも' : str(trigger.name) || str(trigger.osm);
+  const tick = kind === 'event' && eventOf(trigger) === 'tick';
+  const summary = kind === 'event' ? EVENT_LABEL[str(eventOf(trigger))] : kind === 'point' ? '地点' : kind === 'any' ? '種類のどのスポットでも' : str(trigger.name) || str(trigger.osm);
   return (
     <details className="card" open={open}>
       <summary><code>{String(cue.id)}</code> {summary} → {present.map((p) => PRESENT_LABEL[str(p.as)] ?? str(p.as)).join('・')}</summary>
@@ -102,13 +104,22 @@ function CueCard({ d, cue, open, onChange, onCopy, onRemove }: { d: Draft; cue: 
               onChange={(lat, lon) => setTrigger({ ...trigger, lat, lon })} />
           </>
         )}
-        {kind === 'event' && <Select label="出来事" value={str(trigger.event)} options={V.cueEvents} labels={EVENT_LABEL} onChange={(v) => setTrigger({ ...trigger, event: v })} />}
+        {kind === 'event' && <Select label="出来事" value={str(eventOf(trigger))} options={V.cueEvents} labels={EVENT_LABEL} onChange={(v) => setTrigger({ ...trigger, event: v })} />}
+        {tick && (
+          <>
+            <p className="small muted">
+              付き添いが話していないとき（読み上げ・歌・音声が鳴っていない）に、話の間隔が過ぎると出します。出せるものがなければ、アプリが雑談や季節の歌を出します。
+              スタジオ・一言だけのきっかけには繰り返しを書けません。
+            </p>
+            <NumberField label="間（任意、分、1〜60。前に話してからこの間とアプリの話の間隔の長いほうをあける）" value={cue.gapMin} min={1} max={60} onChange={(v) => setField('gapMin', v)} />
+          </>
+        )}
         {trigger.type === 'spot' && <Select label="AI の解説との関係" value={str(cue.narration)} options={V.narration} labels={NARRATION_LABEL} blank="書かない（置き換える）" onChange={(v) => setField('narration', v)} />}
-        {trigger.event !== 'idle' && <Select label="繰り返し" value={str(cue.repeat)} options={V.repeat} labels={REPEAT_LABEL} blank="書かない（散歩ごとに 1 度）" onChange={(v) => setField('repeat', v)} />}
+        <Select label="繰り返し" value={str(cue.repeat)} options={V.repeat} labels={REPEAT_LABEL} blank="書かない（散歩ごとに 1 度）" onChange={(v) => setField('repeat', v)} />
         <fieldset>
           <legend>見せ方（上から順に出す。1〜4 個）</legend>
           {present.map((p, i) => (
-            <PresentRow key={i} d={d} p={p} idle={trigger.event === 'idle'}
+            <PresentRow key={i} d={d} p={p}
               onChange={(next) => setField('present', present.map((x, j) => (j === i ? next : x)))}
               onRemove={() => setField('present', present.filter((_, j) => j !== i))} />
           ))}
@@ -131,7 +142,7 @@ function suggestions(d: Draft): string[] {
   return [...aliases, ...selectors, ...Object.keys(BUILTIN_PRODUCERS), ...own];
 }
 
-function PresentRow({ d, p, idle, onChange, onRemove }: { d: Draft; p: Json; idle: boolean; onChange: (p: Json) => void; onRemove: () => void }) {
+function PresentRow({ d, p, onChange, onRemove }: { d: Draft; p: Json; onChange: (p: Json) => void; onRemove: () => void }) {
   const as = str(p.as);
   const types = (V.presentAs as Record<string, string[]>)[as] ?? [];
   const byReference = p.source !== undefined || p.sources !== undefined;
@@ -162,7 +173,7 @@ function PresentRow({ d, p, idle, onChange, onRemove }: { d: Draft; p: Json; idl
       <Select label="見せ方" value={as} options={Object.keys(V.presentAs)} labels={PRESENT_LABEL}
         onChange={(v) => onChange(v === 'sheet' || as === 'sheet' ? { as: v, ...(p.params ? { params: p.params } : {}), ...(byReference ? (v === 'sheet' ? { sources: [] } : { source: [] }) : (v === 'sheet' ? { resources: [] } : { resource: '' })) } : { ...p, as: v })} />
       <span className="small muted">出せる素材: {types.join('・')}</span>
-      <Select label="素材の指し方" value={byReference ? 'ref' : 'own'} options={idle ? ['ref'] : ['own', 'ref']}
+      <Select label="素材の指し方" value={byReference ? 'ref' : 'own'} options={['own', 'ref']}
         labels={{ own: 'このチャンネルの素材', ref: '素材提供者への参照（素材集・組み込み）' }} onChange={(v) => setMode(v === 'ref')} />
       {!byReference && as !== 'sheet' && <Select label="素材" value={str(p.resource)} options={fitting} blank="選ぶ" onChange={(v) => onChange({ ...base(), resource: v })} />}
       {!byReference && as === 'sheet' && <Choices label="素材（1〜10 個）" options={fitting} value={strs(p.resources)} onChange={(v) => onChange({ ...base(), resources: v })} />}

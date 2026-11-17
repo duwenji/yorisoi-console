@@ -219,7 +219,7 @@ function cues(out: Problem[], d: Draft) {
     } else if (trigger.type === 'point') {
       about(out, where, { ...trigger, type: 'point' });
     } else if (trigger.type === 'event') {
-      oneOf(out, `${where}: 出来事`, trigger.event, V.cueEvents);
+      oneOf(out, `${where}: 出来事`, eventOf(trigger), V.cueEvents);
     } else {
       out.push({ where, message: '題材（スポット・地点・出来事）を選んでください' });
     }
@@ -227,11 +227,16 @@ function cues(out: Problem[], d: Draft) {
       if (trigger.type !== 'spot') out.push({ where, message: '語り（置き換え・後に足す）はスポットのきっかけだけです' });
       oneOf(out, `${where}: 語り`, cue.narration, V.narration);
     }
+    const tick = trigger.type === 'event' && eventOf(trigger) === 'tick';
+    const present = Array.isArray(cue.present) ? (cue.present as Json[]) : [];
     if (cue.repeat !== undefined) {
-      if (trigger.event === 'idle') out.push({ where, message: '語りの合間のきっかけには繰り返しを書けません' });
+      if (tick && areaOnly(present)) out.push({ where, message: 'スタジオ・一言だけの語りの合間のきっかけには繰り返しを書けません（それぞれの決まりで繰り返しません）' });
       oneOf(out, `${where}: 繰り返し`, cue.repeat, V.repeat);
     }
-    const present = Array.isArray(cue.present) ? (cue.present as Json[]) : [];
+    if (cue.gapMin !== undefined) {
+      if (!tick) out.push({ where, message: '間（gapMin）は語りの合間のきっかけだけです' });
+      else if (!Number.isInteger(cue.gapMin) || (cue.gapMin as number) < 1 || (cue.gapMin as number) > 60) out.push({ where, message: '間（gapMin）は 1〜60 分の整数です' });
+    }
     if (present.length < 1 || present.length > 4) out.push({ where, message: '見せ方は 1〜4 個です' });
     present.forEach((p, i) => {
       const at = `${where}: 見せ方 ${i + 1}`;
@@ -259,7 +264,6 @@ function cues(out: Problem[], d: Draft) {
           const why = candidate(value, d, declared, byId);
           if (why) out.push({ where: at, message: why });
           used.add(value.split('#')[0]!);
-          if (trigger.event === 'idle' && value !== 'builtin:studio' && value !== 'builtin:note') out.push({ where: at, message: '語りの合間に出せるのはスタジオと一言だけです' });
           if (value === 'builtin:ai-guide' && cue.narration !== undefined) out.push({ where, message: 'AI の解説を候補に入れたきっかけには語りを書けません' });
         }
       }
@@ -267,6 +271,24 @@ function cues(out: Problem[], d: Draft) {
     });
   }
   for (const alias of declared) if (!used.has(alias)) out.push({ where: `素材集 ${alias}`, message: 'どのきっかけでも使っていません（使わない宣言は拒まれます）' });
+}
+
+/** `idle` is read as `tick` (platform API-CHANNEL-PACKAGE「きっかけ」). */
+export function eventOf(trigger: Json): unknown {
+  return trigger.event === 'idle' ? 'tick' : trigger.event;
+}
+
+/** Producers fetched by area, which count what they read out by their own rule (platform API-MATERIALS P-8). */
+const AREA_PRODUCERS = new Set(['builtin:studio', 'builtin:note']);
+
+/** Whether every candidate of [present] is a producer fetched by area. */
+function areaOnly(present: Json[]): boolean {
+  const refs = present.flatMap((p) => [
+    ...(isString(p.resource) ? [p.resource] : []), ...strings(p.resources),
+    ...(isString(p.source) ? [p.source] : strings(p.source)),
+    ...(Array.isArray(p.sources) ? (p.sources as unknown[]).flatMap((s) => (isString(s) ? [s] : strings(s))) : []),
+  ]);
+  return refs.length > 0 && refs.every((r) => AREA_PRODUCERS.has(r));
 }
 
 function declarations(out: Problem[], d: Draft) {
