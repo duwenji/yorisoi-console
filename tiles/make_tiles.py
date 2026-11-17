@@ -10,6 +10,11 @@ characters that the area's polygon reaches, even empty ones (API-SPOT-TILES ST-3
 With `--wikidata-state` (a file, or `s3://<bucket>/<key>`), the spots also get their Wikidata
 values (platform REQ-WIKIDATA, `wikidata.py`), fetched while the extract is read; what was fetched
 is kept there for next week.
+
+With `--events-state` (and `--events-config`, `--isj-cache`), the local events layer is made too
+(platform REQ-LOCAL-EVENTS, `events.py`): `v1/events/<geohash>.json` for the tiles that have
+events, collected while the extract is read. When that fails, the manifest says so and has no
+`eventTiles`, and `publish.py` leaves last week's events layer as it was (F-6b).
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ import shapely
 from shapely.geometry import LineString, MultiPolygon, Polygon, box
 from shapely.prepared import prep
 
+import events as ev
 import wikidata as wd
 
 PRECISION = 5
@@ -350,14 +356,26 @@ def order(e: dict) -> tuple[int, int]:
     return ({"node": 0, "way": 1, "relation": 2}[kind], int(number))
 
 
-def make(pbf: Path, poly: Path, out: Path, timestamp: str, wikidata: "Callable[[set[str]], tuple[wd.State, wd.Report]] | None" = None) -> dict:
-    """The tiles; [wikidata] brings the items of the spots' ids up to date (REQ-WIKIDATA F-7b: while `read` runs)."""
+def make(
+    pbf: Path, poly: Path, out: Path, timestamp: str,
+    wikidata: "Callable[[set[str]], tuple[wd.State, wd.Report]] | None" = None,
+    events: "Callable[[], ev.Collected] | None" = None,
+) -> dict:
+    """The tiles; [wikidata] brings the items of the spots' ids up to date (REQ-WIKIDATA F-7b: while `read` runs),
+    and [events] collects the local events (REQ-LOCAL-EVENTS F-6a: while `read` runs too)."""
     state, report = None, None
-    with ThreadPoolExecutor(1) as pool:
+    collected, failure = None, None
+    with ThreadPoolExecutor(2) as pool:
         fetching = pool.submit(lambda: wikidata(scan_ids(pbf))) if wikidata else None
+        collecting = pool.submit(events) if events else None
         found, signals = read(pbf)
         if fetching:
             state, report = fetching.result()
+        if collecting:
+            try:
+                collected = collecting.result()
+            except Exception as e:  # noqa: BLE001 - the spot tiles go on without the events (F-6b)
+                failure = f"{type(e).__name__}: {e}"
     tiles: dict[str, dict[str, list]] = defaultdict(lambda: {"spots": [], "facilities": [], "shops": [], "signals": []})
     with_wikidata = 0
     for w in found:
@@ -398,10 +416,63 @@ def make(pbf: Path, poly: Path, out: Path, timestamp: str, wikidata: "Callable[[
         for key in ("spots", "facilities", "shops"):
             manifest["counts"][key] += len(t[key])
         manifest["counts"]["signals"] += len(t["signals"])
+    if events:
+        write_events(out, found, collected, failure, timestamp, generated, manifest)
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     if state is not None:
         manifest["_state"] = state
+    if collected is not None and "eventTiles" in manifest:
+        manifest["_eventsState"] = collected.state
     return manifest
+
+
+def venues(found: list[Wanted]) -> dict[str, list[tuple[float, float]]]:
+    """The spots' and facilities' names (as `events.venue_key`) and positions, for the venues (REQ-LOCAL-EVENTS F-14)."""
+    out: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for w in found:
+        if w.what[0] in ("spot", "facility"):
+            for name in {w.tags.get("name"), w.tags.get("name:ja")} - {None}:
+                if key := ev.venue_key(name):
+                    out[key].append((w.lat, w.lon))
+    return out
+
+
+def write_events(out: Path, found: list[Wanted], collected: "ev.Collected | None", failure: str | None, timestamp: str, generated: str, manifest: dict) -> None:
+    """The events layer (API-SPOT-TILES ST-11) and what the operator is told; on a failure, only that (F-6b)."""
+    if collected is None:
+        manifest["events"] = {"failed": failure or "not collected"}
+        return
+    try:
+        located = ev.locate(collected, venues(found))
+        tiles = ev.layer(located, encode)
+    except Exception as e:  # noqa: BLE001
+        manifest["events"] = {"failed": f"{type(e).__name__}: {e}", **collected.report.as_dict()}
+        return
+    since, until = ev.window(collected.today)
+    manifest["eventTiles"] = {}
+    for h, items in sorted(tiles.items()):
+        body = {"eventsFrom": since, "eventsUntil": until, "events": items}
+        tile = {
+            "format": FORMAT, "version": VERSION, "layer": "events", "tile": h,
+            "osmTimestamp": timestamp, "generatedAt": generated, "license": LICENSE, "attribution": ATTRIBUTION,
+            **body,
+        }
+        path = out / "v1" / "events" / f"{h}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(tile, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        content = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+        manifest["eventTiles"][f"events/{h}"] = hashlib.sha256(f"events/{h}:{content}".encode()).hexdigest()
+    used = {e.dataset.url: e.dataset for e in located}
+    manifest["events"] = {
+        "events": len(located),
+        "tiles": len(tiles),
+        "sources": [
+            {"title": d.title, "publisher": d.publisher, "page": d.page, "license": d.license}
+            for d in sorted(used.values(), key=lambda d: d.page)
+        ],
+        "isjFiles": sorted(set(collected.isj_files)),
+        **collected.report.as_dict(),
+    }
 
 
 def main(argv: list[str]) -> None:
@@ -411,18 +482,32 @@ def main(argv: list[str]) -> None:
     p.add_argument("out", type=Path)
     p.add_argument("--timestamp", default=None, help="the time of the OpenStreetMap data (the extract's replication timestamp)")
     p.add_argument("--wikidata-state", default=None, help="where the fetched Wikidata items are kept: a file or s3://<bucket>/<key>")
+    p.add_argument("--events-state", default=None, help="where the fetched event lists are kept: a file or s3://<bucket>/<key>")
+    p.add_argument("--events-config", type=Path, default=Path(__file__).with_name("events_config.json"))
+    p.add_argument("--isj-cache", default=None, help="where the 位置参照情報 zips are kept: a folder or s3://<bucket>/<prefix>")
     a = p.parse_args(argv)
     ts = a.timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     fetch = None
     if a.wikidata_state:
         old = wd.State.from_json(load(a.wikidata_state))
         fetch = lambda ids: wd.Fetcher().refresh(ids, old)  # noqa: E731
-    m = make(a.pbf, a.poly, a.out, ts, fetch)
+    collect = None
+    if a.events_state:
+        config = json.loads(a.events_config.read_text(encoding="utf-8"))
+        cache = (a.isj_cache or str(a.out.parent / "isj")).rstrip("/")
+        http = ev.Http()
+        store = ev.IsjStore(config["isj"], lambda k: load(f"{cache}/{k}"), lambda k, b: save(f"{cache}/{k}", b, "application/zip"), http.get)
+        collect = lambda: ev.collect(config, ev.State.from_json(load(a.events_state)), http.get, store)  # noqa: E731
+    m = make(a.pbf, a.poly, a.out, ts, fetch, collect)
+    if a.events_state and "_eventsState" in m:
+        save(a.events_state, m.pop("_eventsState").to_json())
+    m.pop("_eventsState", None)
     if a.wikidata_state and not m["wikidata"]["stale"]:
         # A stale week (F-8) left the old items as they were; nothing new to keep.
         save(a.wikidata_state, m.pop("_state").to_json())
     m.pop("_state", None)
-    print(json.dumps({"tiles": len(m["tiles"]), **m["counts"], **({"wikidata": m["wikidata"]} if "wikidata" in m else {})}), flush=True)
+    events = {k: m["events"][k] for k in ("events", "tiles", "failed") if k in m.get("events", {})}
+    print(json.dumps({"tiles": len(m["tiles"]), **m["counts"], **({"wikidata": m["wikidata"]} if "wikidata" in m else {}), **({"events": events} if events else {})}, ensure_ascii=False), flush=True)
 
 
 def load(where: str) -> bytes | None:
@@ -441,13 +526,14 @@ def load(where: str) -> bytes | None:
     return path.read_bytes() if path.is_file() else None
 
 
-def save(where: str, data: bytes) -> None:
+def save(where: str, data: bytes, content_type: str = "application/gzip") -> None:
     if where.startswith("s3://"):
         import boto3
 
         bucket, _, key = where[5:].partition("/")
-        boto3.client("s3").put_object(Bucket=bucket, Key=key, Body=data, ContentType="application/gzip")
+        boto3.client("s3").put_object(Bucket=bucket, Key=key, Body=data, ContentType=content_type)
         return
+    Path(where).parent.mkdir(parents=True, exist_ok=True)
     Path(where).write_bytes(data)
 
 
