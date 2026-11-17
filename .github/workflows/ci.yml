@@ -7,8 +7,9 @@ on:
 
 permissions:
   contents: read
-  # core-format from yorisoi-platform and SanpoGuide's prompt pack from yorisoi-sanpoguide (GitHub Packages of
-  # public repositories: GITHUB_TOKEN can read them).
+  # core-format from yorisoi-platform (a public repository: GITHUB_TOKEN can read it). The apps' prompt packs
+  # come from private repositories, which GITHUB_TOKEN can't read: the validator step uses PACKAGES_TOKEN
+  # (a classic token with read:packages only) when it is set.
   packages: read
 
 jobs:
@@ -45,7 +46,7 @@ jobs:
         run: ./gradlew test lambdaZip --console=plain
         env:
           GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Synthesize (throwaway root key)
         working-directory: infra
         run: |
