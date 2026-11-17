@@ -13,8 +13,8 @@
     "shop": "専門店"
   },
   "talkLevels": ["quiet", "normal", "chatty"],
-  "talkEvents": ["spot", "revisit", "milestone", "rest", "start", "finish", "preview", "chat", "song", "calendar"],
-  "talkEventsOptional": ["preview", "chat", "song", "calendar"],
+  "talkEvents": ["spot", "revisit", "milestone", "rest", "start", "finish", "preview", "chat", "song", "calendar", "localEvent"],
+  "talkEventsOptional": ["preview", "chat", "song", "calendar", "localEvent"],
   "calendarKinds": {
     "sekki": "二十四節気",
     "kou": "七十二候",

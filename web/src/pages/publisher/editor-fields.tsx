@@ -79,10 +79,10 @@ const FEATURE: Record<string, string> = {
 const TALK_LEVEL: Record<string, string> = { quiet: '控えめ', normal: 'ふつう', chatty: 'おしゃべり' };
 const TALK_EVENT: Record<string, string> = {
   spot: '初めてのスポットの解説', revisit: '再訪の一言', milestone: '距離・時間の区切り', rest: '休憩', start: '開始のあいさつ', finish: '終了の振り返り',
-  preview: '少し先の見どころの予告', chat: '話すことがないときの雑談', song: '季節の歌（雑談の話題の 1 つ）', calendar: '暦（雑談の話題の 1 つ）',
+  preview: '少し先の見どころの予告', chat: '話すことがないときの雑談', song: '季節の歌（雑談の話題の 1 つ）', calendar: '暦（雑談の話題の 1 つ）', localEvent: '近くの地域の催し（雑談の話題と予告）',
 };
 
-/** An event left out of `talk.events` is on when it may be left out (preview・chat・song・calendar). */
+/** An event left out of `talk.events` is on when it may be left out (preview・chat・song・calendar・localEvent). */
 const talksOn = (m: Json, e: string) => {
   const on = getIn(m, ['talk', 'events', e]);
   return on === true || (on === undefined && V.talkEventsOptional.includes(e));

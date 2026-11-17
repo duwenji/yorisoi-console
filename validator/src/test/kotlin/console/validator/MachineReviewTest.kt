@@ -92,9 +92,10 @@ class MachineReviewTest {
         // The review policy's scenes (2.7), as the app would render them; this channel doesn't talk on rest.
         val ids = (0 until samples.getJSONArray("scenarios").length()).map { samples.getJSONArray("scenarios").getJSONObject(it).getString("id") }
         // SanpoGuide's scenes, with one of each way the calendar is told (platform REQ-KOYOMI F-19) and a spot
-        // whose facts are Wikidata's only (prompts 4.8.0, platform REQ-WIKIDATA F-18).
-        assertEquals(18, ids.size)
+        // whose facts are Wikidata's only (platform REQ-WIKIDATA F-18), and a local event in chat and ahead (prompts 4.9.0, platform REQ-LOCAL-EVENTS F-33).
+        assertEquals(21, ids.size)
         assertTrue("guide-wikidata" in ids)
+        assertEquals(listOf("local-event-point", "local-event-area", "local-event-preview"), ids.filter { it.startsWith("local-event-") })
         assertEquals(listOf("calendar-sekki", "calendar-rokuyou", "calendar-kinenbi", "calendar-regional", "calendar-lunar"), ids.filter { it.startsWith("calendar-") })
         assertTrue("rest" !in ids)
         assertTrue(samples.getJSONArray("scenarios").getJSONObject(0).getString("system").contains("守ること"))
@@ -179,5 +180,13 @@ class MachineReviewTest {
         val cycleOnly = JSONObject((MachineReview.review(upload, pkg(forActivities("cycle")), png()) as Outcome.Passed).samplePrompts)
         assertTrue(!cycleOnly.has("noRepresentativeApp"))
         assertTrue(cycleOnly.getJSONArray("scenarios").getJSONObject(0).getString("label").startsWith("自転車: "))
+    }
+
+    @Test
+    fun `a channel that turns local events off passes, and has no scene of them (API-CHANNEL-PACKAGE V-30)`() {
+        val events = manifest().getJSONObject("talk").getJSONObject("events").put("localEvent", false)
+        val outcome = MachineReview.review(upload, pkg(manifest().put("talk", manifest().getJSONObject("talk").put("events", events))), png())
+        assertTrue("$outcome", outcome is Outcome.Passed)
+        assertTrue(scenarioIds(outcome).none { it.startsWith("local-event-") })
     }
 }

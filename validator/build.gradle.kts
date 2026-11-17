@@ -17,9 +17,9 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.duwenji.yorisoi:core-format:2.34.0")
-    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.8.0")
-    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.6.0")
+    implementation("io.github.duwenji.yorisoi:core-format:2.37.0")
+    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.9.0")
+    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.7.0")
     // core-format leaves org.json to its users (Android ships one).
     implementation("org.json:json:20240303")
     implementation("com.amazonaws:aws-lambda-java-core:1.4.0")
