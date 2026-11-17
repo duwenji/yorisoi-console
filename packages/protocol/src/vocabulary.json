@@ -41,7 +41,7 @@
     "prompts/companion/events/finish.md": 300
   },
   "slotsTotal": 4000,
-  "cueEvents": ["select", "start", "finish", "idle"],
+  "cueEvents": ["select", "start", "finish", "tick"],
   "narration": ["replace", "add"],
   "repeat": ["oncePerWalk", "oncePerDay", "once"],
   "presentAs": {
