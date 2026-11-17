@@ -102,7 +102,7 @@ prompts/
 | `publisher` | 紐づけたアカウントID |
 | `name`・`summary`・`greeting` | 1〜20 字・1〜60 字・1〜60 字（`greeting` は切り替えたときにそのまま読み上げる） |
 | `talk.level` | `quiet`・`normal`・`chatty` |
-| `talk.events` | 出来事ごとに話すか。6 つ（スポットの解説、再訪、区切り、休憩、開始、終了）は必須。`preview`（少し先の見どころの予告）・`chat`（話すことがないときの雑談）・`song`（季節の歌）・`calendar`（暦の雑談）は書かなければ話す。`chat` を切ると歌も暦も出ない |
+| `talk.events` | 出来事ごとに話すか。6 つ（スポットの解説、再訪、区切り、休憩、開始、終了）は必須。`preview`（少し先の見どころの予告）・`chat`（話すことがないときの雑談）・`song`（季節の歌）・`calendar`（暦の雑談）・`localEvent`（近くの地域の催しの雑談と予告）は書かなければ話す。`chat` を切ると歌も暦も催しの雑談も出ず、`preview` を切ると催しの予告も出ない。催しの話し方はアプリが決めていて、チャンネルのスロットでは変えられない |
 | `spots.prefer`・`skip` | 優先する・話題にしないスポットの種類（`shrine`、`temple`、`historic`、`museum`、`park`、`garden`、`viewpoint`、`station`、`bridge`、`slope`、`library`、`theatre` など。店の種類を含めて 27 種）。重ねられない |
 | `calendar` | 任意。暦の雑談で先に話す種類（`prefer`）・話さない種類（`skip`）。それぞれ 10 個まで、同じ種類を両方に書けない。種類は 二十四節気（`sekki`）・七十二候（`kou`）・雑節（`zassetsu`）・五節句と年中行事（`sekku`）・旧暦の行事（`lunar`）・国民の祝日（`holiday`）・月の満ち欠け（`moon`）・六曜（`rokuyou`）・記念日（`kinenbi`）・地域ごとの行事（`regional`）。暦の設定が効くのは、暦の雑談に対応したアプリの版から |
 | `guide.length` | `short`（100〜150 字）・`normal`（200〜300 字）・`long`（300〜450 字） |
