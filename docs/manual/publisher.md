@@ -69,6 +69,7 @@ prompts/
 - 文章に `{{`、URL（`http://`・`https://`・`www.`）、見出し（`#` で始まる行）を書けません
 - 天気の急変・日の入り・施設の案内には指示を書けません。これらはどのチャンネルでもアプリが同じ言葉で知らせます
 - 素材ときっかけ（`resources`・`collections`・`selectors`・`cues`）も入れられます（[platform API-CHANNEL-PACKAGE — 素材・きっかけ・見せ方](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-CHANNEL-PACKAGE.md)）。アプリが対応しているのは文字と画像（第 1 段）までで、音声・映像を使うチャンネルは、対応したアプリが出るまでアプリ利用者に届きません
+- 語りの合間に出す素材は、出来事 `tick` のきっかけに書きます（`idle` も同じ意味で読みます）。アプリは 3 秒ごとに判定し、付き添いが話していない（読み上げ・季節の歌・音声が鳴っていない）ときに、話しかけの頻度の間隔が過ぎると、書いた順に試して最初に出せたものを出します。出せるものがなければアプリが雑談や季節の歌を出します。繰り返し（`repeat`）と、間を長くする `gapMin`（1〜60 分）を書けます。スタジオ・一言だけのきっかけには `repeat` を書けません（それぞれの決まりで繰り返しません）。審査では、長い音声を並べて付き添いの話を押しのけていないか、同じ素材がうるさく繰り返されないかを確かめます（[審査ポリシー 2.6](https://github.com/duwenji/yorisoi-platform/blob/main/docs/policies/channel-review.md)）
 
 ### 3.2 channel.json
 
