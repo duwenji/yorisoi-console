@@ -1,5 +1,5 @@
 /**
- * The AI's replies that hold lines the apps say later (platform ADR-SILENCE S-4, S-10), cut as the
+ * The AI's replies that hold lines the apps say later (platform REQ-NEARBY-TALK D-22・F-36・D-23・F-38), cut as the
  * apps' `KeptLines` cut them, so a reviewer reads each line as the rider or walker will hear it:
  * a narration then its lines after 「続き：」, or chats made several at a time after their numbers.
  */

@@ -93,7 +93,7 @@ class MachineReviewTest {
         val ids = (0 until samples.getJSONArray("scenarios").length()).map { samples.getJSONArray("scenarios").getJSONObject(it).getString("id") }
         // SanpoGuide's scenes, with one of each way the calendar is told (platform REQ-KOYOMI F-19) and a spot
         // whose facts are Wikidata's only (platform REQ-WIKIDATA F-18), a local event in chat and ahead (prompts 4.9.0, platform REQ-LOCAL-EVENTS F-33),
-        // and chats made three at a time (prompts 4.10.0, platform ADR-SILENCE S-4).
+        // and chats made three at a time (prompts 4.10.0, platform REQ-NEARBY-TALK D-22・F-36).
         assertEquals(22, ids.size)
         assertTrue("chat-batch" in ids)
         assertTrue("guide-wikidata" in ids)
