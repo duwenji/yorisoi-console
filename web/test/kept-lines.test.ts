@@ -14,6 +14,11 @@ describe('keptParts', () => {
     expect(keptParts('1：秋の風だね。\n２．もうすぐ夕方。\n3) けっこう走ったね。').map((p) => p.text)).toEqual(['秋の風だね。', 'もうすぐ夕方。', 'けっこう走ったね。']);
   });
 
+  it('cuts chats made together at their lines when the AI left the numbers out', () => {
+    expect(keptParts('秋の風だね。\nもうすぐ夕方。\nけっこう走ったね。', 3).map((p) => p.text)).toEqual(['秋の風だね。', 'もうすぐ夕方。', 'けっこう走ったね。']);
+    expect(keptParts('秋の風だね。\nもうすぐ夕方。', 3)).toHaveLength(1);
+  });
+
   it('leaves a reply without marks as it is', () => {
     expect(keptParts('秋の風が気持ちいいね。')).toEqual([{ label: '', text: '秋の風が気持ちいいね。' }]);
   });

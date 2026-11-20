@@ -10,8 +10,11 @@ const MORE = /^[ 　]*[【[（(]?続き[】\]）)]?[ 　]*[：:]?[ 　]*/;
 
 const isMore = (line: string) => /^[【[（(]?続き/.test(line.trim());
 
-/** [output] cut into what is said, each with what it is; a reply with neither mark is one part. */
-export function keptParts(output: string): KeptPart[] {
+/**
+ * [output] cut into what is said, each with what it is; a reply with neither mark is one part, or one
+ * chat a line when it has as many lines as the [chats] asked for (as the apps' `KeptLines`).
+ */
+export function keptParts(output: string, chats = 0): KeptPart[] {
   const lines = output.trim().split(/\r?\n/);
   const first = lines.findIndex(isMore);
   if (first >= 0) {
@@ -28,5 +31,8 @@ export function keptParts(output: string): KeptPart[] {
     if (NUMBER.test(line)) numbered.push({ label: `雑談 ${numbered.length + 1}（間をあけて 1 つずつ話す）`, text: line.replace(NUMBER, '') });
     else if (numbered.length) numbered[numbered.length - 1]!.text += line;
   }
-  return numbered.length ? numbered : [{ label: '', text: output.trim() }];
+  if (numbered.length) return numbered;
+  const plain = lines.map((l) => l.trim()).filter(Boolean);
+  if (chats > 1 && plain.length === chats) return plain.map((text, i) => ({ label: `雑談 ${i + 1}（間をあけて 1 つずつ話す）`, text }));
+  return [{ label: '', text: output.trim() }];
 }

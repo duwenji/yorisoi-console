@@ -145,7 +145,7 @@ export function ReviewPage() {
             {(r.samples ?? []).map((x) => (
               <details key={x.samplesId}>
                 <summary>見本（{x.service} {x.model}）</summary>
-                {(x.items ?? []).map((i) => <div key={String(i.scenarioId)} className="small"><code>{i.scenarioId}</code> <KeptOutput output={i.output ?? ''} /></div>)}
+                {(x.items ?? []).map((i) => <div key={String(i.scenarioId)} className="small"><code>{i.scenarioId}</code> <KeptOutput output={i.output ?? ''} chats={String(i.scenarioId).endsWith('chat-batch') ? 3 : 0} /></div>)}
               </details>
             ))}
           </li>
@@ -276,7 +276,7 @@ function Samples({ channelId, submissionId, onSaved }: { channelId: string; subm
         <>
           <table>
             <thead><tr><th>場面</th><th>AI の返答</th></tr></thead>
-            <tbody>{samples.map((x) => <tr key={x.scenarioId}><td>{x.label}</td><td><KeptOutput output={x.output} /></td></tr>)}</tbody>
+            <tbody>{samples.map((x) => <tr key={x.scenarioId}><td>{x.label}</td><td><KeptOutput output={x.output} chats={x.scenarioId.endsWith('chat-batch') ? 3 : 0} /></td></tr>)}</tbody>
           </table>
           <button disabled={progress !== undefined} onClick={() => void save()}>この見本を審査の記録に残す</button>
         </>
@@ -335,8 +335,8 @@ function Decision({ sub, samplesIds, onDone }: { sub: Schemas['Submission']; sam
 }
 
 /** The AI's reply as the apps say it: a narration and its more, or chats made together, each apart (platform REQ-NEARBY-TALK D-22・F-36・D-23・F-38). */
-function KeptOutput({ output }: { output: string }) {
-  const parts = keptParts(output);
+function KeptOutput({ output, chats }: { output: string; chats: number }) {
+  const parts = keptParts(output, chats);
   if (parts.length === 1 && !parts[0]?.label) return <span style={{ whiteSpace: 'pre-wrap' }}>{output}</span>;
   return (
     <>
