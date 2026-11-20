@@ -247,7 +247,7 @@ describe('settings (R-5, R-14, V-12)', () => {
     expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, monthlyBudgetUsd: 20, model: DEEPSEEK });
     expect(seen.InvalidSetting).toBe(0);
     for (const bad of ['4', '101', '30.5', 'many', undefined]) {
-      expect(readSettings({ dailyLimit: bad, monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric).dailyLimit).toBe(30);
+      expect(readSettings({ dailyLimit: bad, monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric).dailyLimit).toBe(100);
       expect(seen.InvalidSetting).toBe(1);
     }
     expect(readSettings({ dailyLimit: '30', monthlyBudgetUsd: '-1', model: 'deepseek-v3-2' }, defaults, metric).monthlyBudgetUsd).toBe(5);

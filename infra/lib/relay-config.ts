@@ -67,8 +67,8 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     models: MODELS,
     model: 'deepseek-v3-2',
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
-    dailyLimit: 30,
-    monthlyBudgetUsd: 5,
+    dailyLimit: 100,
+    monthlyBudgetUsd: 10,
     // Development keeps cost to the minimum: no WAF, and a key that changes with each deploy.
     waf: false,
     installKey: 'environment',
@@ -81,7 +81,7 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     model: 'deepseek-v3-2',
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
     integritySecretName: 'yorisoi-ai-relay/prod/play-integrity',
-    dailyLimit: 30,
+    dailyLimit: 100,
     // Decided before production (API-AI-RELAY 未決事項 No.2).
     monthlyBudgetUsd: 20,
     waf: true,
