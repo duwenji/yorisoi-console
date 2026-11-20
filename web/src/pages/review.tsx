@@ -334,7 +334,7 @@ function Decision({ sub, samplesIds, onDone }: { sub: Schemas['Submission']; sam
   );
 }
 
-/** The AI's reply as the apps say it: a narration and its more, or chats made together, each apart (platform ADR-SILENCE S-4, S-10). */
+/** The AI's reply as the apps say it: a narration and its more, or chats made together, each apart (platform REQ-NEARBY-TALK D-22・F-36・D-23・F-38). */
 function KeptOutput({ output }: { output: string }) {
   const parts = keptParts(output);
   if (parts.length === 1 && !parts[0]?.label) return <span style={{ whiteSpace: 'pre-wrap' }}>{output}</span>;
