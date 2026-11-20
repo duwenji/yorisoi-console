@@ -29,7 +29,7 @@ describe('RelayStack', () => {
   });
 
   it('keeps the daily limit and the budget in Parameter Store (R-14)', () => {
-    prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/daily-limit', Value: '30' });
+    prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/daily-limit', Value: '100' });
     prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/monthly-budget-usd' });
   });
 

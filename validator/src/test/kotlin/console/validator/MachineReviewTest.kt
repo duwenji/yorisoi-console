@@ -92,8 +92,10 @@ class MachineReviewTest {
         // The review policy's scenes (2.7), as the app would render them; this channel doesn't talk on rest.
         val ids = (0 until samples.getJSONArray("scenarios").length()).map { samples.getJSONArray("scenarios").getJSONObject(it).getString("id") }
         // SanpoGuide's scenes, with one of each way the calendar is told (platform REQ-KOYOMI F-19) and a spot
-        // whose facts are Wikidata's only (platform REQ-WIKIDATA F-18), and a local event in chat and ahead (prompts 4.9.0, platform REQ-LOCAL-EVENTS F-33).
-        assertEquals(21, ids.size)
+        // whose facts are Wikidata's only (platform REQ-WIKIDATA F-18), a local event in chat and ahead (prompts 4.9.0, platform REQ-LOCAL-EVENTS F-33),
+        // and chats made three at a time (prompts 4.10.0, platform ADR-SILENCE S-4).
+        assertEquals(22, ids.size)
+        assertTrue("chat-batch" in ids)
         assertTrue("guide-wikidata" in ids)
         assertEquals(listOf("local-event-point", "local-event-area", "local-event-preview"), ids.filter { it.startsWith("local-event-") })
         assertEquals(listOf("calendar-sekki", "calendar-rokuyou", "calendar-kinenbi", "calendar-regional", "calendar-lunar"), ids.filter { it.startsWith("calendar-") })

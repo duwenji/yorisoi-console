@@ -5,6 +5,7 @@ import type { Schemas } from '@yorisoi-console/api-types';
 import { describe, ifMatch } from '../api';
 import { useSession } from '../main';
 import { AI_SERVICES, listModels, reply, type AiService } from '../ai';
+import { keptParts } from '../kept-lines';
 import { Empty, Status, Time, useLoad } from './common';
 import { PreReview, reviewFiles } from './pre-review';
 import { EcosystemNote } from './validation';
@@ -144,7 +145,7 @@ export function ReviewPage() {
             {(r.samples ?? []).map((x) => (
               <details key={x.samplesId}>
                 <summary>見本（{x.service} {x.model}）</summary>
-                {(x.items ?? []).map((i) => <p key={String(i.scenarioId)} className="small"><code>{i.scenarioId}</code> {i.output}</p>)}
+                {(x.items ?? []).map((i) => <div key={String(i.scenarioId)} className="small"><code>{i.scenarioId}</code> <KeptOutput output={i.output ?? ''} /></div>)}
               </details>
             ))}
           </li>
@@ -275,7 +276,7 @@ function Samples({ channelId, submissionId, onSaved }: { channelId: string; subm
         <>
           <table>
             <thead><tr><th>場面</th><th>AI の返答</th></tr></thead>
-            <tbody>{samples.map((x) => <tr key={x.scenarioId}><td>{x.label}</td><td>{x.output}</td></tr>)}</tbody>
+            <tbody>{samples.map((x) => <tr key={x.scenarioId}><td>{x.label}</td><td><KeptOutput output={x.output} /></td></tr>)}</tbody>
           </table>
           <button disabled={progress !== undefined} onClick={() => void save()}>この見本を審査の記録に残す</button>
         </>
@@ -330,5 +331,20 @@ function Decision({ sub, samplesIds, onDone }: { sub: Schemas['Submission']; sam
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
+  );
+}
+
+/** The AI's reply as the apps say it: a narration and its more, or chats made together, each apart (platform ADR-SILENCE S-4, S-10). */
+function KeptOutput({ output }: { output: string }) {
+  const parts = keptParts(output);
+  if (parts.length === 1 && !parts[0]?.label) return <span style={{ whiteSpace: 'pre-wrap' }}>{output}</span>;
+  return (
+    <>
+      {parts.map((p, i) => (
+        <p key={i} style={{ whiteSpace: 'pre-wrap', margin: '0 0 .4em' }}>
+          <strong>{p.label}</strong>: {p.text}
+        </p>
+      ))}
+    </>
   );
 }
