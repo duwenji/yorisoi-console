@@ -37,6 +37,8 @@ dependencies {
     implementation("software.amazon.awssdk:url-connection-client")
 
     testImplementation("junit:junit:4.13.2")
+    // Only to check the relay's copy of the tools' definitions is core-agent's own (platform ADR-AGENT A-45).
+    testImplementation("io.github.duwenji.yorisoi:core-agent:2.44.0")
 }
 
 /** The Lambda deployment package: classes at the root, dependencies in lib/. */

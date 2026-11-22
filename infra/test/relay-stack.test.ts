@@ -33,9 +33,21 @@ describe('RelayStack', () => {
     prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/monthly-budget-usd' });
   });
 
-  it('has the four operations of API-AI-RELAY', () => {
+  it('has the five operations of API-AI-RELAY, the preparer’s included (platform ADR-AGENT A-45)', () => {
     const methods = Object.values(prod.findResources('AWS::ApiGateway::Method')).map((m) => m.Properties.HttpMethod).sort();
-    expect(methods).toEqual(['GET', 'POST', 'POST', 'POST']);
+    expect(methods).toEqual(['GET', 'POST', 'POST', 'POST', 'POST']);
+  });
+
+  it('chooses a model per use: Qwen3 235B for the preparer and Kimi K2.5 for hints, in Tokyo (ADR-AGENT A-16)', () => {
+    prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/model-agent', Value: 'qwen3-235b' });
+    prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/model-hints', Value: 'kimi-k2-5' });
+    prod.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike({ DEFAULT_MODEL_AGENT: 'qwen3-235b', DEFAULT_MODEL_HINTS: 'kimi-k2-5' }) },
+    });
+    const policies = JSON.stringify(prod.findResources('AWS::IAM::Policy'));
+    for (const name of [':bedrock:ap-northeast-1::foundation-model/qwen.qwen3-235b-a22b-2507-v1:0', ':bedrock:ap-northeast-1::foundation-model/moonshotai.kimi-k2.5']) {
+      expect(policies).toContain(name);
+    }
   });
 
   it('puts WAF and Play Integrity in production only (R-9, AR-4)', () => {

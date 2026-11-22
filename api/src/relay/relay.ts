@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, GetCommand, PutCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import type { ToolDefinition } from '@yorisoi-console/protocol/agent-tools';
 
 /**
  * The operator's AI relay (platform API-AI-RELAY): a session for a genuine app, today's count per
@@ -67,7 +68,41 @@ export interface ModelChoice {
 export interface Settings {
   dailyLimit: number;
   monthlyBudgetUsd: number;
+  /** The speaker's model (`guide`・`chat`). */
   model: ModelChoice;
+  /** The preparer's model (`agent`; platform ADR-AGENT A-16). */
+  agentModel: ModelChoice;
+  /** The hint maker's model (`hints`; ADR-AGENT A-16). */
+  hintsModel: ModelChoice;
+}
+
+/** A tool the preparer used, as the app sends it back and Bedrock gives it (ADR-AGENT A-11). */
+export interface ToolUse {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+}
+
+/** One turn of the preparer's conversation, which the app keeps and sends whole each time (ADR-AGENT A-11). */
+export type AgentMessage =
+  | { role: 'user'; text: string }
+  | { role: 'assistant'; toolUses: ToolUse[] }
+  | { role: 'tool'; results: { id: string; text: string }[] };
+
+/** What the relay asks Bedrock for one preparer's turn. */
+export interface AgentCall {
+  system: string;
+  messages: AgentMessage[];
+  tools: ToolDefinition[];
+  /** Whether the model must answer with a tool (the last turn; ADR-AGENT A-15). */
+  mustUse: boolean;
+}
+
+export interface AgentReply {
+  toolUses: ToolUse[];
+  stop: 'end' | 'refusal' | 'max_tokens';
+  inputTokens: number;
+  outputTokens: number;
 }
 
 export interface ModelReply {
@@ -94,7 +129,11 @@ export interface RelayPorts {
    */
   verifyIntegrity?: (token: string, expect: { packageName: string; requestHash: string; now: Date }) => Promise<string | undefined>;
   /** One call to the model; throws when the model's service fails. */
-  generate: (model: ModelChoice, system: string, user: string) => Promise<ModelReply>;
+  generate: (model: ModelChoice, system: string, user: string, maxTokens: number) => Promise<ModelReply>;
+  /** One preparer's turn with tools (Bedrock Converse's toolConfig); throws when the model's service fails. */
+  converse: (model: ModelChoice, call: AgentCall, maxTokens: number) => Promise<AgentReply>;
+  /** The tools' definitions by version (a copy of platform's agent-tools; ADR-AGENT A-45). */
+  tools: Record<number, ToolDefinition[]>;
   /** A CloudWatch metric (embedded metric format); never carries prompts or ids. */
   metric: (name: string, value: number) => void;
 }
@@ -103,6 +142,11 @@ export interface RelayPorts {
 export const MAX_SYSTEM_CHARS = 8000;
 export const MAX_USER_CHARS = 6000;
 export const MAX_OUTPUT_TOKENS = 1024;
+/** The hint maker reads up to 5 pages at once (platform ADR-AGENT A-18・A-45). */
+export const MAX_HINTS_USER_CHARS = 12000;
+/** The preparer's whole conversation and its output (ADR-AGENT A-36・A-45). */
+export const MAX_AGENT_CHARS = 16000;
+export const MAX_AGENT_OUTPUT_TOKENS = 2048;
 export const SESSIONS_PER_DAY = 5;
 const NONCE_SECONDS = 300;
 const TOKEN_SECONDS = 24 * 3600;
@@ -229,19 +273,24 @@ export async function quota(ports: RelayPorts, authorization: string | undefined
   return quotaOf(ports, install, (await ports.settings()).dailyLimit);
 }
 
-/** POST /v1/generate */
-export async function generate(ports: RelayPorts, authorization: string | undefined, body: unknown) {
-  const install = await installOf(ports, authorization);
-  const { kind, system, user } = object(body);
-  if (kind !== 'guide' && kind !== 'chat') throw new RelayError('invalid_request', 'kind must be guide or chat');
-  if (typeof system !== 'string' || typeof user !== 'string') throw new RelayError('invalid_request', 'system and user are required');
-  if (system.length > MAX_SYSTEM_CHARS || user.length > MAX_USER_CHARS) {
-    ports.metric('InputTooLong', 1);
-    throw new RelayError('input_too_long', `system is up to ${MAX_SYSTEM_CHARS} characters and user up to ${MAX_USER_CHARS}`);
-  }
+/** The uses the relay counts and logs (API-AI-RELAY `kind`; platform ADR-AGENT A-45). */
+type Kind = 'guide' | 'chat' | 'hints' | 'agent';
 
+/**
+ * One counted call: the month's budget, today's count (taken before calling and given back when the model's
+ * service fails), the spend and the log. Prompts and replies are never stored or logged (R-13).
+ */
+async function counted<R extends { stop: ModelReply['stop']; inputTokens: number; outputTokens: number }>(
+  ports: RelayPorts,
+  install: string,
+  kind: Kind,
+  pick: (s: Settings) => ModelChoice,
+  call: (model: ModelChoice) => Promise<R>,
+): Promise<{ reply: R; quota: Quota }> {
   const now = ports.now();
-  const { dailyLimit, monthlyBudgetUsd, model } = await ports.settings();
+  const s = await ports.settings();
+  const { dailyLimit, monthlyBudgetUsd } = s;
+  const model = pick(s);
   const spendKey = { PK: 'SPEND', SK: `MONTH#${monthOf(now)}` };
   const spent = Number((await ports.db.send(new GetCommand({ TableName: ports.table, Key: spendKey }))).Item?.microUsd ?? 0) / 1e6;
   if (spent >= monthlyBudgetUsd) {
@@ -273,9 +322,9 @@ export async function generate(ports: RelayPorts, authorization: string | undefi
   }
 
   const started = Date.now();
-  let reply: ModelReply;
+  let reply: R;
   try {
-    reply = await ports.generate(model, system, user);
+    reply = await call(model);
   } catch (e) {
     await ports.db.send(
       new UpdateCommand({ TableName: ports.table, Key: key, UpdateExpression: 'ADD #n :minus', ExpressionAttributeNames: { '#n': 'count' }, ExpressionAttributeValues: { ':minus': -1 } }),
@@ -306,5 +355,92 @@ export async function generate(ports: RelayPorts, authorization: string | undefi
   const left: Quota = { limit: dailyLimit, remaining: Math.max(0, dailyLimit - used), resetsAt: resetsAt(now) };
   if (reply.stop === 'refusal') throw new RelayError('model_refused', 'The AI declined', left);
   if (reply.stop === 'max_tokens') throw new RelayError('incomplete_output', 'The reply was cut off', left);
-  return { text: reply.text, quota: left, usage: { inputTokens: reply.inputTokens, outputTokens: reply.outputTokens } };
+  return { reply, quota: left };
+}
+
+function tooLong(ports: RelayPorts, detail: string): never {
+  ports.metric('InputTooLong', 1);
+  throw new RelayError('input_too_long', detail);
+}
+
+/** POST /v1/generate: one narration (`guide`・`chat`) or one batch of hints (`hints`). */
+export async function generate(ports: RelayPorts, authorization: string | undefined, body: unknown) {
+  const install = await installOf(ports, authorization);
+  const { kind, system, user } = object(body);
+  if (kind !== 'guide' && kind !== 'chat' && kind !== 'hints') throw new RelayError('invalid_request', 'kind must be guide, chat or hints');
+  if (typeof system !== 'string' || typeof user !== 'string') throw new RelayError('invalid_request', 'system and user are required');
+  const maxUser = kind === 'hints' ? MAX_HINTS_USER_CHARS : MAX_USER_CHARS;
+  if (system.length > MAX_SYSTEM_CHARS || user.length > maxUser) tooLong(ports, `system is up to ${MAX_SYSTEM_CHARS} characters and user up to ${maxUser}`);
+  const { reply, quota } = await counted(ports, install, kind, (s) => (kind === 'hints' ? s.hintsModel : s.model), (model) =>
+    ports.generate(model, system, user, MAX_OUTPUT_TOKENS),
+  );
+  return { text: reply.text, quota, usage: { inputTokens: reply.inputTokens, outputTokens: reply.outputTokens } };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The conversation as sent, checked for its form, and the number of characters it holds. */
+function messagesOf(raw: unknown): { messages: AgentMessage[]; chars: number } {
+  if (!Array.isArray(raw) || raw.length === 0) throw new RelayError('invalid_request', 'messages must be a non-empty array');
+  let chars = 0;
+  const messages = raw.map((m, i): AgentMessage => {
+    if (!isRecord(m)) throw new RelayError('invalid_request', `messages[${i}] must be an object`);
+    if (m.role === 'user' && typeof m.text === 'string') {
+      chars += m.text.length;
+      return { role: 'user', text: m.text };
+    }
+    if (m.role === 'assistant' && Array.isArray(m.toolUses) && m.toolUses.length > 0) {
+      const toolUses = m.toolUses.map((u, j): ToolUse => {
+        if (!isRecord(u) || typeof u.id !== 'string' || typeof u.name !== 'string' || !isRecord(u.input))
+          throw new RelayError('invalid_request', `messages[${i}].toolUses[${j}] is not a tool use`);
+        chars += JSON.stringify(u.input).length;
+        return { id: u.id, name: u.name, input: u.input };
+      });
+      return { role: 'assistant', toolUses };
+    }
+    if (m.role === 'tool' && Array.isArray(m.results) && m.results.length > 0) {
+      const results = m.results.map((r, j) => {
+        if (!isRecord(r) || typeof r.id !== 'string' || typeof r.text !== 'string') throw new RelayError('invalid_request', `messages[${i}].results[${j}] is not a tool result`);
+        chars += r.text.length;
+        return { id: r.id, text: r.text };
+      });
+      return { role: 'tool', results };
+    }
+    throw new RelayError('invalid_request', `messages[${i}] is not a user, assistant or tool turn`);
+  });
+  if (messages[0]!.role !== 'user') throw new RelayError('invalid_request', 'messages must start with the user');
+  return { messages, chars };
+}
+
+/**
+ * POST /v1/agent: one preparer's turn (platform ADR-AGENT A-11・A-15・A-45). The app sends the conversation,
+ * the version of the tools' definitions and the names of the tools offered; the definitions are the relay's
+ * own, so the app can't hand in a tool of its own. Only the tools the model asked for come back, never its words.
+ */
+export async function agent(ports: RelayPorts, authorization: string | undefined, body: unknown) {
+  const install = await installOf(ports, authorization);
+  const b = object(body);
+  const { toolsVersion, tools: names, mustUse, system } = b;
+  const definitions = typeof toolsVersion === 'number' ? ports.tools[toolsVersion] : undefined;
+  if (!definitions) throw new RelayError('invalid_request', 'toolsVersion is unknown');
+  if (!Array.isArray(names) || names.length === 0 || names.some((n) => typeof n !== 'string') || new Set(names).size !== names.length)
+    throw new RelayError('invalid_request', 'tools must be distinct names');
+  const tools = (names as string[]).map((n) => {
+    const d = definitions.find((x) => x.name === n);
+    if (!d) throw new RelayError('invalid_request', `${n} is not a tool of version ${toolsVersion}`);
+    return d;
+  });
+  if (typeof mustUse !== 'boolean') throw new RelayError('invalid_request', 'mustUse must be true or false');
+  if (typeof system !== 'string') throw new RelayError('invalid_request', 'system is required');
+  const { messages, chars } = messagesOf(b.messages);
+  if (system.length + chars > MAX_AGENT_CHARS) tooLong(ports, `the conversation is up to ${MAX_AGENT_CHARS} characters`);
+  const { reply, quota } = await counted(ports, install, 'agent', (s) => s.agentModel, (model) =>
+    ports.converse(model, { system, messages, tools, mustUse }, MAX_AGENT_OUTPUT_TOKENS),
+  );
+  const offered = new Set(tools.map((t) => t.name));
+  return {
+    toolUses: reply.toolUses.filter((u) => offered.has(u.name)),
+    quota,
+    usage: { inputTokens: reply.inputTokens, outputTokens: reply.outputTokens },
+  };
 }
