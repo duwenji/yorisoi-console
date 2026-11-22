@@ -4,6 +4,7 @@ import { ApiError, fail, json, problem, type Caller, type Request, type Response
 import * as col from './collections.js';
 import * as drafts from './drafts.js';
 import * as op from './operator.js';
+import * as web from './web-sources.js';
 import * as pub from './publisher.js';
 import * as review from './review.js';
 import * as studio from './studio.js';
@@ -134,6 +135,20 @@ const ROUTES: [string, string, Handler][] = [
   ['POST', '/api/admin/notes/{noteId}/{decision}', notes.decideReportedNote],
   ['GET', '/api/admin/notes/bans', notes.listBans],
   ['DELETE', '/api/admin/notes/bans/{noteId}', notes.liftBan],
+  // The ledger and the exclusion list (DES-015).
+  ['GET', '/api/admin/ledger', web.listLedger],
+  ['GET', '/api/admin/ledger/{pp}', web.getLedger],
+  ['POST', '/api/admin/ledger/{pp}/import', web.importCandidates],
+  ['POST', '/api/admin/ledger/{pp}/adopt-checked', web.adoptChecked],
+  ['POST', '/api/admin/ledger/{pp}/rows', web.addRow],
+  ['PUT', '/api/admin/ledger/{pp}/rows/{id}', web.decideRow],
+  ['POST', '/api/admin/ledger/{pp}/publish', web.publishLedger],
+  ['GET', '/api/admin/web-exclusion', web.getExclusion],
+  ['POST', '/api/admin/web-exclusion/entries', web.addExclusion],
+  ['POST', '/api/admin/web-exclusion/preview', web.previewExclusion],
+  ['DELETE', '/api/admin/web-exclusion/entries/{entryId}', web.removeExclusion],
+  ['POST', '/api/admin/web-exclusion/publish', web.publishExclusion],
+  ['POST', '/api/admin/web-exclusion/opt-out', web.optOut],
   // Closed areas, for studios and notes alike (REQ-STUDIO・REQ-NOTES F-15).
   ['GET', '/api/admin/local/areas', local.listAreas],
   ['POST', '/api/admin/local/areas', local.closeArea],
@@ -151,6 +166,9 @@ const PARAM: Record<string, RegExp> = {
   decision: /^(approve|decline|suspend|resume|revoke|publish|reject|restore|remove)$/,
   noteId: /^[0-9A-HJKMNP-TV-Z]{26}$/,
   cell: /^[0123456789bcdefghjkmnpqrstuvwxyz]{5,7}$/,
+  pp: /^(0[0-9]|[1-3][0-9]|4[0-7])$/,
+  id: /^[a-z0-9-]{3,60}$/,
+  entryId: /^[0-9A-HJKMNP-TV-Z]{26}$/,
 };
 
 function match(pattern: string, path: string): Record<string, string> | null {

@@ -250,6 +250,10 @@ stateDiagram-v2
 | チャンネルの下書き | `CH#{channelId}` | `DRAFT` | — | — |
 | 素材集の下書き | `COL#{collectionId}` | `DRAFT` | — | — |
 | 利用の記録 | `COL#{collectionId}` | `USEDBY#{channelId}` | `CH#{channelId}` / `USES#{collectionId}`（チャンネルから引く） | — |
+| 台帳の都道府県 | `LEDGER#{pp}`（`00` は全国） | `META` | — | — |
+| 台帳の行 | `LEDGER#{pp}` | `ROW#{id}` | — | — |
+| 除外リスト | `EXCLUSION` | `META` | — | — |
+| 除外の行 | `EXCLUSION` | `ENTRY#{entryId}` | — | — |
 
 - 送ったメールは、SQS が同じ知らせを 2 度届けても 1 通だけ送るための印。`event`・`messageId` だけを持ち、30 日の TTL で消える（宛先は持たない）
 
@@ -456,6 +460,20 @@ stateDiagram-v2
 | `rev` | N | ○ | 保存のたびに 1 増やす（M-11） |
 | `expiresAt`・`ttl` | S・N | ○ | 最後の保存から 180 日（DES-014 R-8） |
 | `check` | M | — | 下書きの機械審査（DES-014 R-18）: `state`（`running`・`done`）、`rev`（確かめた下書きの `rev`）、`startedAt`、`checkedAt`、`validation`（申請の `validation` と同じ形） |
+
+### 出どころの台帳（LEDGER）と除外リスト（EXCLUSION）
+
+DES-015 W-1・W-8。都道府県の行は 1 回の Query で読める（約 1,800 行、除外は数百まで）。
+
+| 項目 | 属性 | 内容 |
+|---|---|---|
+| 台帳の都道府県（`META`） | `version`・`publishedAt`・`importedAt`・`candidatesAt` | 公開した版（公開のたびに 1 増やす、W-13）と日時、最後に取り込んだ日時と候補の `generatedAt` |
+| 台帳の行（`ROW#{id}`） | `id`・`name`・`kind`・`scope`・`site`・`reads`・`scenes`・`status`・`checkedAt` | 配る行の中身（platform `web-sources.schema.json`）と、同じサイトを確かめる公式サイト |
+| | `decision` | `pending`・`adopted`・`edited`・`unused`（W-3） |
+| | `candidate`・`candidateChanged` | 取り込んだ候補（サイト・Wikidata の項目・確認の結果と理由・読むもの・`generatedAt`）と、決めた内容と違うかの印（W-2） |
+| | `decidedAt`・`decidedBy`・`rev` | 最後に決めた日時と運営、条件付き書き込みの版（W-7） |
+| 除外リスト（`META`） | `version`・`publishedAt` | 公開した版と日時 |
+| 除外の行（`ENTRY#{entryId}`） | `entryId`・`match`・`kind`・`reason`・`trigger`・`addedAt`・`addedBy` | 配るのは `match`・`kind`・`addedAt` だけ（W-8） |
 
 ### 操作の記録（AUDIT）
 

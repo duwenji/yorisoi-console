@@ -16,6 +16,7 @@ import { TransfersPage } from './pages/transfers';
 import { OperatorStudio, ProviderStudio } from './pages/studio';
 import { OperatorNotes } from './pages/notes';
 import { OperatorAreas } from './pages/areas';
+import { OperatorExclusion, OperatorLedger } from './pages/web-sources';
 import { PublisherChannel, PublisherChannels } from './pages/publisher/channels';
 import { ChannelEditor, CollectionEditor } from './pages/publisher/editor';
 import { PublisherCollection, PublisherCollections } from './pages/publisher/collections';
@@ -80,6 +81,8 @@ const NAV: [string, string][] = [
   ['/studio', 'スタジオ'],
   ['/notes', '一言'],
   ['/areas', '置けない区画'],
+  ['/ledger', '出どころの台帳'],
+  ['/web-exclusion', '除外リスト'],
   ['/audit', '操作の記録'],
 ];
 
@@ -122,6 +125,9 @@ function Shell({ session }: { session: Session }) {
             <Route path="/studio" element={<OperatorStudio />} />
             <Route path="/notes" element={<OperatorNotes />} />
             <Route path="/areas" element={<OperatorAreas />} />
+            <Route path="/ledger" element={<OperatorLedger />} />
+            <Route path="/ledger/:pp" element={<OperatorLedger />} />
+            <Route path="/web-exclusion" element={<OperatorExclusion />} />
             <Route path="/audit" element={<AuditPage />} />
             <Route path="*" element={<p>このページはありません。</p>} />
           </Routes>

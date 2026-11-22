@@ -43,6 +43,8 @@ tags:
     description: スタジオの提供者の承認と申し出（運営。DES-013）
   - name: admin-notes
     description: 一言の運営の操作（通報された一言・締め出し）
+  - name: admin-web-sources
+    description: 出どころの台帳と除外リスト（DES-015）。スポットのタイルのスタックを配備した環境だけ
   - name: admin-local
     description: 区画ごとに運営から取る素材（スタジオ・一言）の置けない区画
 
@@ -1538,6 +1540,194 @@ paths:
         '204': { description: 外した }
         default: { $ref: '#/components/responses/Error' }
 
+  /api/admin/ledger:
+    get:
+      tags: [admin-web-sources]
+      operationId: listLedger
+      summary: 都道府県ごとの台帳の数と版（00 は全国）
+      responses:
+        '200': { description: 都道府県の一覧, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/LedgerSummary' } } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/ledger/{pp}:
+    parameters: [{ $ref: '#/components/parameters/Prefecture' }]
+    get:
+      tags: [admin-web-sources]
+      operationId: getLedger
+      summary: その都道府県の台帳の行
+      responses:
+        '200':
+          description: 行
+          content: { application/json: { schema: { type: object, required: [prefecture, version, items], properties: { prefecture: { type: string }, version: { type: integer }, publishedAt: { type: string, format: date-time }, items: { type: array, items: { $ref: '#/components/schemas/LedgerRow' } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/ledger/{pp}/import:
+    parameters: [{ $ref: '#/components/parameters/Prefecture' }]
+    post:
+      tags: [admin-web-sources]
+      operationId: importLedgerCandidates
+      summary: タイルのバッチの候補を取り込む（W-2）。決めた行は変えず、候補が違えば印を付ける
+      responses:
+        '200': { description: 取り込んだ, content: { application/json: { schema: { type: object, required: [added, replaced, changed], properties: { added: { type: integer }, replaced: { type: integer }, changed: { type: integer } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/ledger/{pp}/adopt-checked:
+    parameters: [{ $ref: '#/components/parameters/Prefecture' }]
+    post:
+      tags: [admin-web-sources]
+      operationId: adoptCheckedRows
+      summary: 確かな行をまとめて採用（W-16）。まだ決めていない、確認が ok で読むものがあり除外に当たらない行
+      responses:
+        '200': { description: 採用した, content: { application/json: { schema: { type: object, required: [adopted], properties: { adopted: { type: integer } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/ledger/{pp}/rows:
+    parameters: [{ $ref: '#/components/parameters/Prefecture' }]
+    post:
+      tags: [admin-web-sources]
+      operationId: addLedgerRow
+      summary: 全国・観光協会・団体の行を手で足す（W-5）。全国の行は 00 にだけ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, name, scope, reads, scenes]
+              properties:
+                id: { type: string, pattern: '^[a-z0-9-]{3,60}$' }
+                kind: { enum: [national, tourism, association] }
+                name: { type: string, maxLength: 40 }
+                scope: { $ref: '#/components/schemas/LedgerScope' }
+                reads: { type: array, minItems: 1, maxItems: 5, items: { $ref: '#/components/schemas/LedgerRead' } }
+                scenes: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Scene' } }
+      responses:
+        '201': { description: 足した, headers: { ETag: { $ref: '#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/LedgerRow' } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/ledger/{pp}/rows/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Prefecture' }
+      - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9-]{3,60}$' } }
+    put:
+      tags: [admin-web-sources]
+      operationId: decideLedgerRow
+      summary: 行の決定（採用・直して採用・使わない、W-3・W-4）。読むものは公式サイトと同じサイトで除外に当たらないこと
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { enum: [adopted, edited, unused] }
+                name: { type: string, maxLength: 40 }
+                reads: { type: array, minItems: 1, maxItems: 5, items: { $ref: '#/components/schemas/LedgerRead' } }
+                scenes: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Scene' } }
+                status: { enum: [ok, unreadable] }
+      responses:
+        '200': { description: 決めた, headers: { ETag: { $ref: '#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/LedgerRow' } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/ledger/{pp}/publish:
+    parameters: [{ $ref: '#/components/parameters/Prefecture' }]
+    post:
+      tags: [admin-web-sources]
+      operationId: publishLedger
+      summary: 'その都道府県の台帳を版を上げて配る（web-sources/{pp}.json、W-13・W-14）。schema・除外と合わなければ 409'
+      responses:
+        '200': { description: 配った, content: { application/json: { schema: { $ref: '#/components/schemas/LedgerPublished' } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/web-exclusion:
+    get:
+      tags: [admin-web-sources]
+      operationId: getWebExclusion
+      summary: 除外の行と版
+      responses:
+        '200': { description: 除外リスト, content: { application/json: { schema: { type: object, required: [version, items], properties: { version: { type: integer }, publishedAt: { type: string, format: date-time }, items: { type: array, items: { $ref: '#/components/schemas/ExclusionEntry' } } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/web-exclusion/entries:
+    post:
+      tags: [admin-web-sources]
+      operationId: addWebExclusion
+      summary: 除外を足す（W-8〜W-10）。publish で足してすぐ公開
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [match, kind, reason]
+              properties:
+                match: { $ref: '#/components/schemas/ExclusionMatch' }
+                kind: { $ref: '#/components/schemas/ExclusionKind' }
+                reason: { type: string, maxLength: 500 }
+                trigger: { type: string, maxLength: 200 }
+                publish: { type: boolean }
+      responses:
+        '201':
+          description: 足した
+          content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/ExclusionEntry' }, { type: object, properties: { published: { $ref: '#/components/schemas/ExclusionPublished' } } }] } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/web-exclusion/preview:
+    post:
+      tags: [admin-web-sources]
+      operationId: previewWebExclusion
+      summary: 足す前に、当たる台帳の行を見る（W-9）
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [match], properties: { match: { $ref: '#/components/schemas/ExclusionMatch' } } } } }
+      responses:
+        '200': { description: 当たる行, content: { application/json: { schema: { type: object, required: [hits], properties: { hits: { type: array, items: { $ref: '#/components/schemas/LedgerHit' } } } } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/web-exclusion/entries/{entryId}:
+    parameters: [{ name: entryId, in: path, required: true, schema: { type: string } }]
+    delete:
+      tags: [admin-web-sources]
+      operationId: removeWebExclusion
+      summary: 除外を外す（公開するまで配らない）
+      responses:
+        '204': { description: 外した }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/web-exclusion/publish:
+    post:
+      tags: [admin-web-sources]
+      operationId: publishWebExclusion
+      summary: 除外リストを版を上げて配る（web-exclusion.json）。配るのは範囲・種類・日付だけ
+      responses:
+        '200': { description: 配った, content: { application/json: { schema: { $ref: '#/components/schemas/ExclusionPublished' } } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/web-exclusion/opt-out:
+    post:
+      tags: [admin-web-sources]
+      operationId: optOutWebSource
+      summary: 読まないでほしいという申し立て（W-11）。当たる台帳の行を使わないにし、opt-out で除外に足し、両方を配る
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [match, reason], properties: { match: { $ref: '#/components/schemas/ExclusionMatch' }, reason: { type: string, maxLength: 500 }, trigger: { type: string, maxLength: 200 } } } } }
+      responses:
+        '200':
+          description: 外して配った
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry, unused, exclusion, ledgers]
+                properties:
+                  entry: { $ref: '#/components/schemas/ExclusionEntry' }
+                  unused: { type: array, items: { $ref: '#/components/schemas/LedgerHit' } }
+                  exclusion: { $ref: '#/components/schemas/ExclusionPublished' }
+                  ledgers: { type: array, items: { $ref: '#/components/schemas/LedgerPublished' } }
+        default: { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     cognito:
@@ -1552,6 +1742,12 @@ components:
       schema: { type: string }
 
   parameters:
+    Prefecture:
+      name: pp
+      in: path
+      required: true
+      description: 都道府県の番号（01〜47）。全国は 00
+      schema: { type: string, pattern: '^(0[0-9]|[1-3][0-9]|4[0-7])$' }
     IfMatch:
       name: If-Match
       in: header
@@ -1982,6 +2178,103 @@ components:
         reason: { type: string }
         createdAt: { type: string, format: date-time }
         until: { type: string, format: date-time, description: ないときは期限なし }
+
+    Scene: { enum: [calendar, season, livelihood, events, spot] }
+    LedgerScope:
+      type: object
+      required: [level]
+      properties:
+        level: { enum: [national, prefecture, municipality] }
+        code: { type: string, pattern: '^[0-9]{6}$' }
+    LedgerRead:
+      type: object
+      required: [url, form]
+      properties:
+        url: { type: string }
+        form: { enum: [feed, list] }
+        title: { type: string, maxLength: 40 }
+    LedgerSummary:
+      type: object
+      required: [prefecture, version, rows, ok, review, unreadable, pending, decided, changed]
+      properties:
+        prefecture: { type: string }
+        version: { type: integer }
+        publishedAt: { type: string, format: date-time }
+        candidatesAt: { type: string, format: date-time }
+        rows: { type: integer }
+        ok: { type: integer }
+        review: { type: integer }
+        unreadable: { type: integer }
+        pending: { type: integer }
+        decided: { type: integer }
+        changed: { type: integer }
+    LedgerCandidate:
+      type: object
+      required: [check, why, reads]
+      properties:
+        site: { type: [string, 'null'] }
+        wikidata: { type: [string, 'null'] }
+        check: { enum: [ok, review, unreadable] }
+        why: { type: array, items: { type: string } }
+        reads: { type: array, items: { $ref: '#/components/schemas/LedgerRead' } }
+        title: { type: string }
+        generatedAt: { type: string, format: date-time }
+    LedgerRow:
+      type: object
+      required: [id, name, kind, scope, reads, scenes, status, decision, candidateChanged, rev]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { enum: [national, prefecture, municipality, tourism, association] }
+        scope: { $ref: '#/components/schemas/LedgerScope' }
+        site: { type: string }
+        reads: { type: array, items: { $ref: '#/components/schemas/LedgerRead' } }
+        scenes: { type: array, items: { $ref: '#/components/schemas/Scene' } }
+        status: { enum: [ok, unreadable] }
+        checkedAt: { type: string, format: date }
+        decision: { enum: [pending, adopted, edited, unused] }
+        candidate: { $ref: '#/components/schemas/LedgerCandidate' }
+        candidateChanged: { type: boolean }
+        decidedAt: { type: string, format: date-time }
+        decidedBy: { type: string }
+        rev: { type: integer }
+    LedgerHit:
+      type: object
+      required: [prefecture, id]
+      properties:
+        prefecture: { type: string }
+        id: { type: string }
+    LedgerPublished:
+      type: object
+      required: [prefecture, version, sources]
+      properties:
+        prefecture: { type: string }
+        version: { type: integer }
+        sources: { type: integer }
+    ExclusionMatch:
+      type: object
+      description: domain（このドメインと下位）か prefix（URL の前方一致）のどちらか
+      properties:
+        domain: { type: string }
+        prefix: { type: string }
+    ExclusionKind: { enum: [aggregator, ugc, misinformation, adult-gambling-illegal, incident-gossip, ai-generated, repeated-errors, unsuitable-page, opt-out] }
+    ExclusionEntry:
+      type: object
+      required: [entryId, match, kind, reason, trigger, addedAt, addedBy]
+      properties:
+        entryId: { type: string }
+        match: { $ref: '#/components/schemas/ExclusionMatch' }
+        kind: { $ref: '#/components/schemas/ExclusionKind' }
+        reason: { type: string }
+        trigger: { type: string }
+        addedAt: { type: string, format: date }
+        addedBy: { type: string }
+    ExclusionPublished:
+      type: object
+      required: [version, entries]
+      properties:
+        version: { type: integer }
+        entries: { type: integer }
 
     ClosedArea:
       type: object

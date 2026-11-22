@@ -15,6 +15,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as scheduler from 'aws-cdk-lib/aws-scheduler';
 import * as schedulerTargets from 'aws-cdk-lib/aws-scheduler-targets';
 import * as sns from 'aws-cdk-lib/aws-sns';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import type { Construct } from 'constructs';
 import { fileURLToPath } from 'node:url';
@@ -200,6 +201,10 @@ export class TilesStack extends Stack {
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     }).addAlarmAction(new cloudwatchActions.SnsAction(alarms));
+
+    // For the console, which delivers the ledger and the exclusion list here (console DES-015 W-12).
+    new ssm.StringParameter(this, 'BucketParam', { parameterName: `/yorisoi-spot-tiles/${config.name}/bucket`, stringValue: bucket.bucketName });
+    new ssm.StringParameter(this, 'DistributionParam', { parameterName: `/yorisoi-spot-tiles/${config.name}/distribution-id`, stringValue: distribution.distributionId });
 
     new CfnOutput(this, 'TilesUrl', { value: `https://${distribution.distributionDomainName}/` });
     new CfnOutput(this, 'BucketName', { value: bucket.bucketName });

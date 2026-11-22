@@ -82,6 +82,14 @@ describe('ConsoleStack', () => {
     prod.resourceCountIs('AWS::CloudWatch::Alarm', 3);
   });
 
+  it('delivers the ledger and the exclusion list into the spot tiles bucket only where it is deployed (DES-015 W-12)', () => {
+    const dev = JSON.stringify(template('dev').toJSON());
+    expect(dev).toContain('/yorisoi-spot-tiles/dev/bucket');
+    expect(dev).toContain('/web-sources/*');
+    expect(dev).toContain('/web-exclusion.json');
+    expect(JSON.stringify(prod.toJSON())).not.toContain('yorisoi-spot-tiles');
+  });
+
   it('keeps production data on stack deletion, but not development data', () => {
     prod.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Retain' });
     const dev = template('dev');
