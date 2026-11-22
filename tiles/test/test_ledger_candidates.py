@@ -113,3 +113,11 @@ def test_wikidata_s_answer_and_a_run():
     doc = lc.candidates(18, lc.rows_of(18, {"182010": "福井県福井市"}, sites), lc.Checker(get, None), datetime(2026, 11, 22, tzinfo=timezone.utc))
     assert doc["prefecture"] == "18" and doc["counts"] == {"ok": 0, "review": 2, "unreadable": 0}
     assert doc["rows"][1]["why"] == ["HTTP 404"]
+
+
+def test_the_delivered_points_are_read_gzipped_or_not():
+    import gzip
+
+    text = "code,name,lat,lon\n182010,福井県福井市,36.0,136.2\n"
+    assert lc.points_text(gzip.compress(text.encode())) == text
+    assert lc.points_text(text.encode()) == text
