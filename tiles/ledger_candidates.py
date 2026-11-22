@@ -181,9 +181,27 @@ def short_name(name: str) -> str:
     return m[1] if m else rest
 
 
+def decode_xml(body: bytes) -> str:
+    """An XML document's text in the encoding its declaration names."""
+    m = re.match(rb"\s*<\?xml[^>]*encoding=[\"']([A-Za-z0-9_-]+)", body)
+    enc = m[1].decode("ascii").lower() if m else "utf-8"
+    enc = {"shift_jis": "cp932", "x-sjis": "cp932", "sjis": "cp932", "windows-31j": "cp932"}.get(enc, enc)
+    try:
+        return body.decode(enc)
+    except (LookupError, UnicodeDecodeError):
+        return body.decode("utf-8", errors="replace")
+
+
 def is_feed(body: bytes) -> bool:
     try:
         root = ET.fromstring(body)
+    except ValueError:
+        # expat reads only single-byte declared encodings: a Shift_JIS or EUC-JP feed is read as text, its
+        # declaration left out.
+        try:
+            root = ET.fromstring(re.sub(r"^\s*<\?xml[^>]*\?>", "", decode_xml(body)))
+        except (ET.ParseError, ValueError):
+            return False
     except ET.ParseError:
         return False
     tag = root.tag.rsplit("}", 1)[-1].lower()
@@ -363,8 +381,17 @@ def names_from_points(csv: str) -> dict[str, str]:
 
 
 def candidates(prefecture: int, rows: list[Row], checker: Checker, now: datetime, workers: int = 8) -> dict:
+    def check(row: Row) -> Row:
+        # One site's surprise is the operator's to look at, not the end of the run.
+        try:
+            return checker.check(row)
+        except Exception as e:  # noqa: BLE001
+            row.check, row.reads = "review", []
+            row.why.append(f"確かめられなかった: {type(e).__name__}")
+            return row
+
     with ThreadPoolExecutor(workers) as pool:
-        checked = list(pool.map(checker.check, rows))
+        checked = list(pool.map(check, rows))
     counts = {k: sum(1 for r in checked if r.check == k) for k in ("ok", "review", "unreadable")}
     return {
         "prefecture": f"{prefecture:02d}",
