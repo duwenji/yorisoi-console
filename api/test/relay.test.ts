@@ -166,7 +166,7 @@ describe('generating', () => {
     const res = await narrate(t, { system: '固定の指示', user: 'スポット' });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ text: 'こんにちは', quota: { limit: 3, remaining: 2, resetsAt: '2026-10-19T15:00:00.000Z' }, usage: { inputTokens: 2000, outputTokens: 300 } });
-    expect(calls).toEqual([{ model: 'deepseek.v3.2', system: '固定の指示', user: 'スポット' }]);
+    expect(calls).toEqual([{ model: 'deepseek.v3.2', system: '固定の指示', user: 'スポット', maxTokens: 1024 }]);
   });
 
   it('stops at the limit and starts again after midnight in Japan (V-03, V-04)', async () => {
