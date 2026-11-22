@@ -24,3 +24,15 @@ def test_a_prefecture_that_cannot_be_had_is_left_out(tmp_path):
     assert report["made"] == ["46"] and "45" in report["failed"]
     assert (tmp_path / "municipality-points" / "46.csv").read_text(encoding="utf-8").startswith("code,name,lat,lon\n462144,")
     assert not (tmp_path / "municipality-points" / "45.csv").exists()
+    assert not (tmp_path / "municipality-points" / "index.json").exists(), "last week's whole index stays"
+
+
+def test_the_index_gives_each_prefecture_s_range_widened_by_5_km(tmp_path):
+    import json
+
+    store = ev.IsjStore({"gaiku": "24.0a", "oaza": "19.0b"}, lambda k: None, lambda k, b: None, lambda url, **_: ev.Response(200, OAZA))
+    report = mp.write(tmp_path, store, range(46, 47))
+    assert report["index"]
+    index = json.loads((tmp_path / "municipality-points" / "index.json").read_text(encoding="utf-8"))
+    # The points run from 31.48965 to 31.577 north and 130.55 to 130.756756 east.
+    assert index == {"version": 1, "prefectures": {"46": [31.44, 130.5, 31.627, 130.807]}}
