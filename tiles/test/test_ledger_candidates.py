@@ -121,3 +121,16 @@ def test_the_delivered_points_are_read_gzipped_or_not():
     text = "code,name,lat,lon\n182010,福井県福井市,36.0,136.2\n"
     assert lc.points_text(gzip.compress(text.encode())) == text
     assert lc.points_text(text.encode()) == text
+
+
+def test_a_feed_in_shift_jis_reads_and_a_surprise_doesn_t_stop_the_run():
+    sjis = '<?xml version="1.0" encoding="Shift_JIS"?><rss version="2.0"><channel><title>新着</title><item><title>水仙</title></item></channel></rss>'
+    assert lc.is_feed(sjis.encode("cp932"))
+    assert not lc.is_feed('<?xml version="1.0" encoding="Shift_JIS"?><html></html>'.encode("cp932"))
+
+    class Broken(lc.Checker):
+        def check(self, row):
+            raise ValueError("surprise")
+
+    doc = lc.candidates(18, [row()], Broken(server({}), None), datetime(2026, 11, 22, tzinfo=timezone.utc))
+    assert doc["rows"][0]["check"] == "review" and doc["rows"][0]["why"] == ["確かめられなかった: ValueError"]
