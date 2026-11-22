@@ -39,6 +39,10 @@ rm -rf out
 # (platform REQ-WIKIDATA F-7b, REQ-LOCAL-EVENTS F-6a).
 python /app/make_tiles.py filtered.osm.pbf japan.poly out --timestamp "$timestamp"   --wikidata-state "s3://$BUCKET/_state/wikidata.json.gz"   --events-state "s3://$BUCKET/_state/events.json.gz" --isj-cache "s3://$BUCKET/_state/isj"
 
+# The municipalities' representative points from the same 位置参照情報 (platform ADR-AGENT A-14); a
+# prefecture that can't be had keeps last week's file.
+python /app/municipality_points.py out --isj-cache "s3://$BUCKET/_state/isj"
+
 echo '{"event":"publish"}'
 # shellcheck disable=SC2086
 python /app/publish.py out ${PUBLISH_ARGS:-}
