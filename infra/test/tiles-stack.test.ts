@@ -49,6 +49,12 @@ describe('TilesStack', () => {
     expect(policies).not.toMatch(/"cloudfront:CreateInvalidation","Resource":"\*"/);
   });
 
+  it("reads JMA's feed every hour for the season's observations, and tells the operator when it keeps failing (ADR-AGENT A-27)", () => {
+    prod.hasResourceProperties('AWS::Lambda::Function', { Handler: 'season_obs.handler', Runtime: 'python3.12' });
+    prod.hasResourceProperties('AWS::Scheduler::Schedule', { ScheduleExpression: 'cron(17 * * * ? *)', ScheduleExpressionTimezone: 'Asia/Tokyo' });
+    prod.hasResourceProperties('AWS::CloudWatch::Alarm', { EvaluationPeriods: 3, Threshold: 1 });
+  });
+
   it('tells the operator when the batch fails', () => {
     prod.hasResourceProperties('AWS::Events::Rule', {
       EventPattern: Match.objectLike({ source: ['aws.ecs'], detail: Match.objectLike({ lastStatus: ['STOPPED'] }) }),
