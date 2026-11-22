@@ -14,12 +14,17 @@ The events layer (platform REQ-LOCAL-EVENTS) is published by its own list in the
 week. When the manifest has no `eventTiles` (the events failed, F-6b), last week's events tiles
 stay as they were. With TOPIC_ARN in the environment, the week's summary of the events goes to
 the operator (F-21, F-22).
+
+The other delivered files (the municipalities' representative points, platform ADR-AGENT A-14) are
+put at their own paths when their content changed, and never deleted: a prefecture not made this
+week keeps last week's file.
 """
 
 from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 import sys
@@ -33,6 +38,8 @@ from botocore.exceptions import ClientError
 STATE = "_state/manifest.json"
 CACHE_CONTROL = "public, max-age=3600"
 MAX_DROP = 0.1
+# The delivered files outside v1/ and their types (platform ADR-AGENT A-14・A-26).
+FILES = {"municipality-points": "text/csv; charset=utf-8"}
 
 LICENSE = """yorisoi spot tiles
 
@@ -82,12 +89,35 @@ def changes(old: dict | None, new: dict, key: str = "tiles") -> tuple[list[str],
     return upload, delete
 
 
+def delivered(out: Path) -> dict[str, str]:
+    """The delivered files made this week, by their path, with their content's hash."""
+    found = {}
+    for folder in FILES:
+        for f in sorted((out / folder).glob("*")) if (out / folder).is_dir() else []:
+            found[f"{folder}/{f.name}"] = hashlib.sha256(f.read_bytes()).hexdigest()
+    return found
+
+
+def keep_files(old: dict | None, new: dict, made: dict[str, str]) -> tuple[dict, list[str]]:
+    """The manifest with the delivered files (last week's stay when not made), and the ones to upload."""
+    before = (old or {}).get("files", {})
+    upload = [k for k, h in made.items() if before.get(k) != h]
+    return {**new, "files": {**before, **made}}, upload
+
+
 def keep_events(old: dict | None, new: dict) -> dict:
     """When the events failed (no `eventTiles`), last week's events layer and its sources stay (F-6b)."""
     if "eventTiles" in new or not old or "eventTiles" not in old:
         return new
     kept = {k: v for k, v in (old.get("events") or {}).items() if k in ("sources", "isjFiles")}
     return {**new, "eventTiles": old["eventTiles"], "events": {**(new.get("events") or {}), **kept, "kept": True}}
+
+
+POINTS_LICENSE = """
+The municipalities' representative points (municipality-points/) are made from MLIT's 位置参照情報
+(大字・町丁目レベル), edited by the operator (yorisoi): 位置参照情報（国土交通省）を加工して作成
+Format: https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/api/municipality-points.md
+"""
 
 
 def license_text(manifest: dict) -> str:
@@ -97,6 +127,8 @@ def license_text(manifest: dict) -> str:
         sources = "".join(f"- {s['publisher']}「{s['title']}」 {s['page']} ({s['license']})\n" for s in ev.get("sources", []))
         isj = "".join(f"- {f}\n" for f in ev.get("isjFiles", []))
         events = EVENTS_LICENSE.format(sources=sources, isj=isj)
+    if any(k.startswith("municipality-points/") for k in manifest.get("files", {})):
+        events += POINTS_LICENSE
     return LICENSE.format(timestamp=manifest["osmTimestamp"], events=events)
 
 
@@ -154,6 +186,7 @@ def main(argv: list[str]) -> int:
         return 2
 
     new = keep_events(old, new)
+    new, files = keep_files(old, new, delivered(a.out))
     upload, delete = changes(old, new)
     if "eventTiles" in new:
         up, down = changes(old, new, "eventTiles")
@@ -171,17 +204,24 @@ def main(argv: list[str]) -> int:
         list(pool.map(put, upload))
     for i in range(0, len(delete), 1000):
         s3.delete_objects(Bucket=bucket, Delete={"Objects": [{"Key": f"v1/{k}.json"} for k in delete[i : i + 1000]]})
+    for key in files:
+        s3.put_object(
+            Bucket=bucket, Key=key, Body=gzip.compress((a.out / key).read_bytes(), mtime=0),
+            ContentType=FILES[key.split("/")[0]], ContentEncoding="gzip", CacheControl=CACHE_CONTROL,
+        )
     s3.put_object(
         Bucket=bucket, Key="LICENSE.txt", Body=license_text(new).encode(),
         ContentType="text/plain; charset=utf-8", CacheControl=CACHE_CONTROL,
     )
     s3.put_object(Bucket=bucket, Key=STATE, Body=json.dumps(new).encode(), ContentType="application/json")
-    if upload or delete:
+    paths = (["/v1/*"] if upload or delete else []) + sorted({f"/{k.split('/')[0]}/*" for k in files})
+    if paths:
+        paths.append("/LICENSE.txt")
         boto3.client("cloudfront").create_invalidation(
             DistributionId=distribution,
-            InvalidationBatch={"Paths": {"Quantity": 2, "Items": ["/v1/*", "/LICENSE.txt"]}, "CallerReference": str(time.time())},
+            InvalidationBatch={"Paths": {"Quantity": len(paths), "Items": paths}, "CallerReference": str(time.time())},
         )
-    print(json.dumps({"event": "published", "uploaded": len(upload), "deleted": len(delete), "tiles": len(new["tiles"]), **new["counts"]}), flush=True)
+    print(json.dumps({"event": "published", "uploaded": len(upload), "deleted": len(delete), "files": len(files), "tiles": len(new["tiles"]), **new["counts"]}), flush=True)
     if (topic := os.environ.get("TOPIC_ARN")) and (text := summary(new)):
         boto3.client("sns").publish(TopicArn=topic, Subject="Yorisoi spot tiles: 地域の催しのまとめ", Message=text)
     if new.get("wikidata", {}).get("stale"):

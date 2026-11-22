@@ -20,3 +20,16 @@ def test_a_big_drop_is_refused():
     assert "tiles dropped" in publish.dropped(old, manifest({f"base/{i}": "x" for i in range(80)}, spots=1000))
     assert "elements dropped" in publish.dropped(old, manifest({f"base/{i}": "x" for i in range(100)}, spots=500))
     assert publish.dropped(None, manifest({})) is None
+
+
+def test_delivered_files_are_uploaded_when_changed_and_kept_when_not_made(tmp_path):
+    (tmp_path / "municipality-points").mkdir()
+    (tmp_path / "municipality-points" / "18.csv").write_text("code,name,lat,lon\n", encoding="utf-8")
+    made = publish.delivered(tmp_path)
+    assert list(made) == ["municipality-points/18.csv"]
+    old = {**manifest({}), "files": {"municipality-points/18.csv": "old", "municipality-points/46.csv": "x"}}
+    new, upload = publish.keep_files(old, manifest({}), made)
+    assert upload == ["municipality-points/18.csv"]
+    assert new["files"]["municipality-points/46.csv"] == "x", "a prefecture not made keeps last week's file"
+    assert publish.keep_files(new, manifest({}), made)[1] == []
+    assert "位置参照情報（国土交通省）を加工して作成" in publish.license_text(new)
