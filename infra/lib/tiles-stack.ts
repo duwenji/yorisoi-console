@@ -106,6 +106,42 @@ export class TilesStack extends Stack {
       }),
     });
 
+    // ---- the ledger's candidates, once a year (platform ADR-AGENT A-22) ----
+    // The same image: Wikidata's official sites, the machine check and the feeds or lists to read, for
+    // the operator's screen. An AI ranks the list pages by their numbers only.
+    const ledgerModel = 'qwen.qwen3-235b-a22b-2507-v1:0';
+    const ledgerTask = new ecs.FargateTaskDefinition(this, 'Ledger', {
+      cpu: 512,
+      memoryLimitMiB: 1024,
+      runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.X86_64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
+    });
+    ledgerTask.addContainer('candidates', {
+      image: ecs.ContainerImage.fromAsset(tilesDir, { platform: ecrAssets.Platform.LINUX_AMD64 }),
+      command: ['python', '/app/ledger_candidates.py'],
+      logging: ecs.LogDrivers.awsLogs({
+        streamPrefix: 'ledger',
+        logGroup: new logs.LogGroup(this, 'LedgerLogs', { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
+      }),
+      environment: { BUCKET: bucket.bucketName, LEDGER_MODEL: ledgerModel },
+    });
+    bucket.grantReadWrite(ledgerTask.taskRole);
+    ledgerTask.taskRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        actions: ['bedrock:InvokeModel'],
+        resources: [`arn:${this.partition}:bedrock:${this.region}::foundation-model/${ledgerModel}`],
+      }),
+    );
+    new scheduler.Schedule(this, 'Yearly', {
+      description: "Make the ledger's candidates again (ADR-AGENT A-22); the operator decides each row",
+      schedule: scheduler.ScheduleExpression.cron({ minute: '0', hour: '4', day: '1', month: '4', timeZone: TimeZone.ASIA_TOKYO }),
+      target: new schedulerTargets.EcsRunFargateTask(cluster, {
+        taskDefinition: ledgerTask,
+        assignPublicIp: true,
+        vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
+        securityGroups: [securityGroup],
+      }),
+    });
+
     // A batch that fails, or refuses to publish because the tiles dropped (exit 2), tells the operator.
     const alarms = new sns.Topic(this, 'Alarms', { displayName: `Yorisoi spot tiles (${config.name})` });
     if (config.alarmEmail) alarms.addSubscription(new subscriptions.EmailSubscription(config.alarmEmail));
@@ -131,6 +167,7 @@ export class TilesStack extends Stack {
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
     new CfnOutput(this, 'ClusterName', { value: cluster.clusterName });
     new CfnOutput(this, 'TaskDefinition', { value: task.taskDefinitionArn });
+    new CfnOutput(this, 'LedgerTaskDefinition', { value: ledgerTask.taskDefinitionArn });
     new CfnOutput(this, 'Subnets', { value: vpc.publicSubnets.map((s) => s.subnetId).join(',') });
     new CfnOutput(this, 'SecurityGroup', { value: securityGroup.securityGroupId });
   }
