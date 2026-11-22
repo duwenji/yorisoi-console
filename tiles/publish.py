@@ -40,6 +40,8 @@ CACHE_CONTROL = "public, max-age=3600"
 MAX_DROP = 0.1
 # The delivered files outside v1/ and their types (platform ADR-AGENT A-14・A-26).
 FILES = {"municipality-points": "text/csv; charset=utf-8"}
+# A file of another type in those folders (the points' index).
+TYPES = {".json": "application/json"}
 
 LICENSE = """yorisoi spot tiles
 
@@ -207,7 +209,7 @@ def main(argv: list[str]) -> int:
     for key in files:
         s3.put_object(
             Bucket=bucket, Key=key, Body=gzip.compress((a.out / key).read_bytes(), mtime=0),
-            ContentType=FILES[key.split("/")[0]], ContentEncoding="gzip", CacheControl=CACHE_CONTROL,
+            ContentType=TYPES.get(Path(key).suffix, FILES[key.split("/")[0]]), ContentEncoding="gzip", CacheControl=CACHE_CONTROL,
         )
     s3.put_object(
         Bucket=bucket, Key="LICENSE.txt", Body=license_text(new).encode(),

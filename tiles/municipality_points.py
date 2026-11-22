@@ -21,6 +21,9 @@ import isj
 
 FOLDER = "municipality-points"
 HEADER = "code,name,lat,lon"
+INDEX = "index.json"
+# The apps look 5 km around a point (kit-geo Municipalities), so a prefecture's range is widened by that.
+MARGIN_DEG = 0.05
 
 
 def csv_text(pref: isj.Prefecture) -> str:
@@ -42,16 +45,35 @@ def write(out: Path, store: ev.IsjStore, prefectures: range = range(1, 48)) -> d
     folder = out / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     made, failed = [], {}
+    ranges: dict[str, list[float]] = {}
     for p in prefectures:
         try:
             oaza = store.zip("oaza", p)
             if oaza is None:
                 raise IOError("no 大字・町丁目 data")
-            (folder / f"{p:02d}.csv").write_text(csv_text(isj.read(p, None, oaza)), encoding="utf-8", newline="\n")
+            pref = isj.read(p, None, oaza)
+            (folder / f"{p:02d}.csv").write_text(csv_text(pref), encoding="utf-8", newline="\n")
             made.append(f"{p:02d}")
+            if pref.oaza:
+                ranges[f"{p:02d}"] = bounds(pref)
         except Exception as e:  # noqa: BLE001
             failed[f"{p:02d}"] = str(e)
-    return {"made": made, "failed": failed, "version": store.versions["oaza"]}
+    # Written only when every prefecture was made: otherwise last week's whole index stays.
+    if not failed and len(ranges) == len(prefectures):
+        (folder / INDEX).write_text(index_text(ranges), encoding="utf-8", newline="\n")
+    return {"made": made, "failed": failed, "version": store.versions["oaza"], "index": not failed}
+
+
+def bounds(pref: isj.Prefecture) -> list[float]:
+    """South, west, north, east around the prefecture's points, widened by [MARGIN_DEG]."""
+    lats = [o.lat for o in pref.oaza]
+    lons = [o.lon for o in pref.oaza]
+    return [round(min(lats) - MARGIN_DEG, 3), round(min(lons) - MARGIN_DEG, 3), round(max(lats) + MARGIN_DEG, 3), round(max(lons) + MARGIN_DEG, 3)]
+
+
+def index_text(ranges: dict[str, list[float]]) -> str:
+    """`municipality-points/index.json`: which prefectures' files a point may need (platform municipality-points.md)."""
+    return json.dumps({"version": 1, "prefectures": dict(sorted(ranges.items()))}, separators=(",", ":")) + "\n"
 
 
 def main(argv: list[str]) -> None:
