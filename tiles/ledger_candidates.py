@@ -23,6 +23,7 @@ again when its rows stop passing.
 from __future__ import annotations
 
 import argparse
+import gzip
 import html
 import json
 import os
@@ -57,6 +58,7 @@ MAX_READS = 2
 MAX_FEED_TRIES = 4
 MAX_LIST_CANDIDATES = 10
 SCENES = ["livelihood", "events"]
+GZIP_MAGIC = bytes([0x1F, 0x8B])
 
 Rank = Callable[[list[str]], list[int]]
 
@@ -346,6 +348,11 @@ def _site_order(s: Site) -> tuple:
     return (not gov_domain(u.hostname or ""), u.path not in ("", "/"), u.scheme != "https", len(s.url))
 
 
+def points_text(data: bytes) -> str:
+    """A delivered points file: publish.py puts it gzipped (Content-Encoding), which S3 gives back as is."""
+    return gzip.decompress(data).decode("utf-8") if data[:2] == GZIP_MAGIC else data.decode("utf-8")
+
+
 def names_from_points(csv: str) -> dict[str, str]:
     names: dict[str, str] = {}
     for line in csv.splitlines()[1:]:
@@ -389,7 +396,7 @@ def main(argv: list[str]) -> None:
         if csv is None:
             print(json.dumps({"event": "ledger_candidates", "prefecture": f"{pref:02d}", "error": "no representative points"}), flush=True)
             continue
-        doc = candidates(pref, rows_of(pref, names_from_points(csv.decode("utf-8")), sites), checker, now)
+        doc = candidates(pref, rows_of(pref, names_from_points(points_text(csv)), sites), checker, now)
         save(f"{out}/{pref:02d}.json", json.dumps(doc, ensure_ascii=False).encode(), "application/json")
         print(json.dumps({"event": "ledger_candidates", "prefecture": doc["prefecture"], **doc["counts"]}), flush=True)
 
