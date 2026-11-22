@@ -1,5 +1,7 @@
-import { Annotations, CfnOutput, RemovalPolicy, Stack, TimeZone, type StackProps } from 'aws-cdk-lib';
+import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, TimeZone, type StackProps } from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cloudwatchActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecrAssets from 'aws-cdk-lib/aws-ecr-assets';
@@ -7,6 +9,7 @@ import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as eventTargets from 'aws-cdk-lib/aws-events-targets';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as scheduler from 'aws-cdk-lib/aws-scheduler';
@@ -27,7 +30,8 @@ export interface TilesStackProps extends StackProps {
  * The operator's spot tiles (platform API-SPOT-TILES S-6, S-7): a stack of its own, apart from the
  * console and the AI relay. A bucket served by CloudFront without access logs (S-12), and a weekly
  * Fargate task that makes the tiles from Geofabrik's extract of Japan and puts the changed ones in
- * the bucket (`tiles/`).
+ * the bucket (`tiles/`). An hourly Lambda puts the season's observations from JMA's public data in the
+ * same bucket (platform ADR-AGENT A-27, `tiles/season_obs.py`).
  */
 export class TilesStack extends Stack {
   constructor(scope: Construct, id: string, props: TilesStackProps) {
@@ -125,6 +129,41 @@ export class TilesStack extends Stack {
       },
       targets: [new eventTargets.SnsTopic(alarms)],
     });
+
+    // ---- the season's observations, hourly (platform ADR-AGENT A-27) ----
+    // JMA's long feed changes every hour; a telegram once fetched is never fetched again.
+    const seasonObs = new lambda.Function(this, 'SeasonObs', {
+      description: "The season's observations from JMA's 防災情報 XML and 初冠雪 page (ADR-AGENT A-27)",
+      runtime: lambda.Runtime.PYTHON_3_12,
+      architecture: lambda.Architecture.ARM_64,
+      handler: 'season_obs.handler',
+      code: lambda.Code.fromAsset(tilesDir, { exclude: ['*', '!season_obs.py'] }),
+      memorySize: 256,
+      timeout: Duration.minutes(3),
+      environment: { BUCKET: bucket.bucketName, DISTRIBUTION_ID: distribution.distributionId },
+      logGroup: new logs.LogGroup(this, 'SeasonObsLogs', { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
+    });
+    bucket.grantReadWrite(seasonObs);
+    seasonObs.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['cloudfront:CreateInvalidation'],
+        resources: [`arn:${this.partition}:cloudfront::${this.account}:distribution/${distribution.distributionId}`],
+      }),
+    );
+    new scheduler.Schedule(this, 'Hourly', {
+      description: "Read JMA's long feed for the season's observations (ADR-AGENT A-27)",
+      schedule: scheduler.ScheduleExpression.cron({ minute: '17', timeZone: TimeZone.ASIA_TOKYO }),
+      target: new schedulerTargets.LambdaInvoke(seasonObs, {}),
+    });
+    // Three hours in a row failing tells the operator; one failed hour is read again the next.
+    new cloudwatch.Alarm(this, 'SeasonObsFailing', {
+      alarmDescription: "The season's observations failed three hours in a row; the apps keep the last file",
+      metric: seasonObs.metricErrors({ period: Duration.hours(1), statistic: 'Sum' }),
+      threshold: 1,
+      evaluationPeriods: 3,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(new cloudwatchActions.SnsAction(alarms));
 
     new CfnOutput(this, 'TilesUrl', { value: `https://${distribution.distributionDomainName}/` });
     new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
