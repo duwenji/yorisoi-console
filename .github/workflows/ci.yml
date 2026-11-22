@@ -34,6 +34,12 @@ jobs:
         run: npx tsc -b
       - name: Test
         run: npx vitest run
+      - name: Compare the copies of platform's delivered files' schemas (DES-015 W-14)
+        run: |
+          for f in web-sources web-exclusion; do
+            curl -fsSL -o /tmp/$f.schema.json https://raw.githubusercontent.com/duwenji/yorisoi-platform/main/docs/contracts/api/$f.schema.json
+            diff /tmp/$f.schema.json packages/protocol/src/$f.schema.json
+          done
       - name: Build the SPA
         run: npm run build -w web
       - uses: actions/setup-java@v4

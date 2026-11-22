@@ -1450,6 +1450,248 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 都道府県ごとの台帳の数と版（00 は全国） */
+        get: operations["listLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ledger/{pp}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        /** その都道府県の台帳の行 */
+        get: operations["getLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ledger/{pp}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** タイルのバッチの候補を取り込む（W-2）。決めた行は変えず、候補が違えば印を付ける */
+        post: operations["importLedgerCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ledger/{pp}/adopt-checked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 確かな行をまとめて採用（W-16）。まだ決めていない、確認が ok で読むものがあり除外に当たらない行 */
+        post: operations["adoptCheckedRows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ledger/{pp}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 全国・観光協会・団体の行を手で足す（W-5）。全国の行は 00 にだけ */
+        post: operations["addLedgerRow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ledger/{pp}/rows/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 行の決定（採用・直して採用・使わない、W-3・W-4）。読むものは公式サイトと同じサイトで除外に当たらないこと */
+        put: operations["decideLedgerRow"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ledger/{pp}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** その都道府県の台帳を版を上げて配る（web-sources/{pp}.json、W-13・W-14）。schema・除外と合わなければ 409 */
+        post: operations["publishLedger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/web-exclusion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 除外の行と版 */
+        get: operations["getWebExclusion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/web-exclusion/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 除外を足す（W-8〜W-10）。publish で足してすぐ公開 */
+        post: operations["addWebExclusion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/web-exclusion/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 足す前に、当たる台帳の行を見る（W-9） */
+        post: operations["previewWebExclusion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/web-exclusion/entries/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 除外を外す（公開するまで配らない） */
+        delete: operations["removeWebExclusion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/web-exclusion/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 除外リストを版を上げて配る（web-exclusion.json）。配るのは範囲・種類・日付だけ */
+        post: operations["publishWebExclusion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/web-exclusion/opt-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 読まないでほしいという申し立て（W-11）。当たる台帳の行を使わないにし、opt-out で除外に足し、両方を配る */
+        post: operations["optOutWebSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1705,6 +1947,97 @@ export interface components {
              * @description ないときは期限なし
              */
             until?: string;
+        };
+        /** @enum {unknown} */
+        Scene: "calendar" | "season" | "livelihood" | "events" | "spot";
+        LedgerScope: {
+            /** @enum {unknown} */
+            level: "national" | "prefecture" | "municipality";
+            code?: string;
+        };
+        LedgerRead: {
+            url: string;
+            /** @enum {unknown} */
+            form: "feed" | "list";
+            title?: string;
+        };
+        LedgerSummary: {
+            prefecture: string;
+            version: number;
+            /** Format: date-time */
+            publishedAt?: string;
+            /** Format: date-time */
+            candidatesAt?: string;
+            rows: number;
+            ok: number;
+            review: number;
+            unreadable: number;
+            pending: number;
+            decided: number;
+            changed: number;
+        };
+        LedgerCandidate: {
+            site?: string | null;
+            wikidata?: string | null;
+            /** @enum {unknown} */
+            check: "ok" | "review" | "unreadable";
+            why: string[];
+            reads: components["schemas"]["LedgerRead"][];
+            title?: string;
+            /** Format: date-time */
+            generatedAt?: string;
+        };
+        LedgerRow: {
+            id: string;
+            name: string;
+            /** @enum {unknown} */
+            kind: "national" | "prefecture" | "municipality" | "tourism" | "association";
+            scope: components["schemas"]["LedgerScope"];
+            site?: string;
+            reads: components["schemas"]["LedgerRead"][];
+            scenes: components["schemas"]["Scene"][];
+            /** @enum {unknown} */
+            status: "ok" | "unreadable";
+            /** Format: date */
+            checkedAt?: string;
+            /** @enum {unknown} */
+            decision: "pending" | "adopted" | "edited" | "unused";
+            candidate?: components["schemas"]["LedgerCandidate"];
+            candidateChanged: boolean;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            rev: number;
+        };
+        LedgerHit: {
+            prefecture: string;
+            id: string;
+        };
+        LedgerPublished: {
+            prefecture: string;
+            version: number;
+            sources: number;
+        };
+        /** @description domain（このドメインと下位）か prefix（URL の前方一致）のどちらか */
+        ExclusionMatch: {
+            domain?: string;
+            prefix?: string;
+        };
+        /** @enum {unknown} */
+        ExclusionKind: "aggregator" | "ugc" | "misinformation" | "adult-gambling-illegal" | "incident-gossip" | "ai-generated" | "repeated-errors" | "unsuitable-page" | "opt-out";
+        ExclusionEntry: {
+            entryId: string;
+            match: components["schemas"]["ExclusionMatch"];
+            kind: components["schemas"]["ExclusionKind"];
+            reason: string;
+            trigger: string;
+            /** Format: date */
+            addedAt: string;
+            addedBy: string;
+        };
+        ExclusionPublished: {
+            version: number;
+            entries: number;
         };
         ClosedArea: {
             cell: string;
@@ -2425,6 +2758,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description 都道府県の番号（01〜47）。全国は 00 */
+        Prefecture: string;
         /** @description 取得したときの `ETag`。ないと 428、違うと 412 */
         IfMatch: string;
         Cursor: string;
@@ -4601,6 +4936,379 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listLedger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 都道府県の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["LedgerSummary"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getLedger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 行 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        prefecture: string;
+                        version: number;
+                        /** Format: date-time */
+                        publishedAt?: string;
+                        items: components["schemas"]["LedgerRow"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    importLedgerCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 取り込んだ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        added: number;
+                        replaced: number;
+                        changed: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adoptCheckedRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 採用した */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        adopted: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addLedgerRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id?: string;
+                    /** @enum {unknown} */
+                    kind: "national" | "tourism" | "association";
+                    name: string;
+                    scope: components["schemas"]["LedgerScope"];
+                    reads: components["schemas"]["LedgerRead"][];
+                    scenes: components["schemas"]["Scene"][];
+                };
+            };
+        };
+        responses: {
+            /** @description 足した */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerRow"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    decideLedgerRow: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 取得したときの `ETag`。ないと 428、違うと 412 */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {unknown} */
+                    decision: "adopted" | "edited" | "unused";
+                    name?: string;
+                    reads?: components["schemas"]["LedgerRead"][];
+                    scenes?: components["schemas"]["Scene"][];
+                    /** @enum {unknown} */
+                    status?: "ok" | "unreadable";
+                };
+            };
+        };
+        responses: {
+            /** @description 決めた */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerRow"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    publishLedger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 都道府県の番号（01〜47）。全国は 00 */
+                pp: components["parameters"]["Prefecture"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 配った */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerPublished"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getWebExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 除外リスト */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** Format: date-time */
+                        publishedAt?: string;
+                        items: components["schemas"]["ExclusionEntry"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addWebExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    match: components["schemas"]["ExclusionMatch"];
+                    kind: components["schemas"]["ExclusionKind"];
+                    reason: string;
+                    trigger?: string;
+                    publish?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 足した */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExclusionEntry"] & {
+                        published?: components["schemas"]["ExclusionPublished"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    previewWebExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    match: components["schemas"]["ExclusionMatch"];
+                };
+            };
+        };
+        responses: {
+            /** @description 当たる行 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        hits: components["schemas"]["LedgerHit"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeWebExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 外した */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    publishWebExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 配った */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExclusionPublished"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    optOutWebSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    match: components["schemas"]["ExclusionMatch"];
+                    reason: string;
+                    trigger?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 外して配った */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entry: components["schemas"]["ExclusionEntry"];
+                        unused: components["schemas"]["LedgerHit"][];
+                        exclusion: components["schemas"]["ExclusionPublished"];
+                        ledgers: components["schemas"]["LedgerPublished"][];
+                    };
+                };
             };
             default: components["responses"]["Error"];
         };

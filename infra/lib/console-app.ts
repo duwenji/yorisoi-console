@@ -208,6 +208,9 @@ export class ConsoleApp extends Construct {
     const local = config.localMaterials
       ? { table: localParam('table-name'), intake: localParam('intake-bucket'), check: localParam('check-function') }
       : undefined;
+    // The spot tiles' stack (DES-015 W-12): the ledger and the exclusion list go into its bucket.
+    const tilesParam = (name: string) => ssm.StringParameter.valueForStringParameter(this, `/yorisoi-spot-tiles/${config.name}/${name}`);
+    const tiles = config.spotTiles ? { bucket: tilesParam('bucket'), distribution: tilesParam('distribution-id') } : undefined;
     const localIntake = local ? ` https://${local.intake}.s3.${stack.region}.${stack.urlSuffix}` : '';
 
     // Security headers for the SPA; the CSP allows only this origin and Cognito (aws-auth).
@@ -364,6 +367,20 @@ export class ConsoleApp extends Construct {
       consoleFn.addToRolePolicy(
         new iam.PolicyStatement({ actions: ['lambda:InvokeFunction'], resources: [`arn:${stack.partition}:lambda:${stack.region}:${stack.account}:function:${local.check}`] }),
       );
+    }
+    if (tiles) {
+      consoleFn.addEnvironment('TILES_BUCKET', tiles.bucket);
+      consoleFn.addEnvironment('TILES_DISTRIBUTION_ID', tiles.distribution);
+      const object = (key: string) => `arn:${stack.partition}:s3:::${tiles.bucket}/${key}`;
+      consoleFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [object('_state/ledger-candidates/*')] }));
+      // With ListBucket on the prefix, a missing file is NoSuchKey rather than AccessDenied.
+      consoleFn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['s3:ListBucket'], resources: [`arn:${stack.partition}:s3:::${tiles.bucket}`], conditions: { StringLike: { 's3:prefix': ['_state/ledger-candidates/*'] } },
+      }));
+      consoleFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: [object('web-sources/*'), object('web-exclusion.json')] }));
+      consoleFn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['cloudfront:CreateInvalidation'], resources: [`arn:${stack.partition}:cloudfront::${stack.account}:distribution/${tiles.distribution}`],
+      }));
     }
     props.publisher.grantInvoke(consoleFn);
     for (const key of props.signingKeys) key.grant(consoleFn, 'kms:GetPublicKey', 'kms:DescribeKey');

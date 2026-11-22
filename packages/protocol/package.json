@@ -21,6 +21,10 @@
       "types": "./src/agent-tools.ts",
       "default": "./src/agent-tools.ts"
     },
+    "./web-sources": {
+      "types": "./src/web-sources.ts",
+      "default": "./src/web-sources.ts"
+    },
     "./ecosystem": {
       "types": "./src/ecosystem.ts",
       "default": "./src/ecosystem.ts"

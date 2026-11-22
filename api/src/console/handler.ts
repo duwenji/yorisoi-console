@@ -1,6 +1,7 @@
 import { AdminDeleteUserCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { GetPublicKeyCommand, KMSClient } from '@aws-sdk/client-kms';
+import { CreateInvalidationCommand, CloudFrontClient } from '@aws-sdk/client-cloudfront';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
@@ -13,7 +14,7 @@ import { kmsSigner } from '../publish/aws.js';
 import type { SigningKeyRecord } from '../publish/ports.js';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { createHash } from 'node:crypto';
-import { appsWith, DEFAULT_STAGE_VERSIONS, type AppEntry, type Deps, type LocalDeps } from './deps.js';
+import { appsWith, DEFAULT_STAGE_VERSIONS, type AppEntry, type Deps, type LocalDeps, type WebSourcesDeps } from './deps.js';
 import { ApiError, problem } from './http.js';
 import { callerFrom, route } from './router.js';
 import { CursorCodec } from './util.js';
@@ -170,12 +171,40 @@ async function load(): Promise<Deps> {
       },
     },
     ...(process.env.LOCAL_TABLE ? { local: local() } : {}),
+    ...(process.env.TILES_BUCKET ? { webSources: webSources() } : {}),
     deleteUser: async (sub) => {
       // Sign-in is by email, so the user name is the sub.
       await cognito.send(new AdminDeleteUserCommand({ UserPoolId: env('USER_POOL_ID'), Username: sub }));
     },
     notify: async (notice) => {
       await sqs.send(new SendMessageCommand({ QueueUrl: env('NOTIFY_QUEUE_URL'), MessageBody: JSON.stringify(notice) }));
+    },
+  };
+}
+
+/** The spot tiles' bucket and CloudFront, where the ledger and the exclusion list go (DES-015 W-12). */
+function webSources(): WebSourcesDeps {
+  const cloudfront = new CloudFrontClient({});
+  return {
+    readCandidates: async (pp) => {
+      try {
+        const out = await s3.send(new GetObjectCommand({ Bucket: env('TILES_BUCKET'), Key: `_state/ledger-candidates/${pp}.json` }));
+        return await out.Body!.transformToString('utf-8');
+      } catch (e) {
+        if (e instanceof NoSuchKey) return undefined;
+        throw e;
+      }
+    },
+    put: async (key, body) => {
+      await s3.send(new PutObjectCommand({
+        Bucket: env('TILES_BUCKET'), Key: key, Body: body, ContentType: 'application/json', CacheControl: 'public, max-age=600',
+      }));
+    },
+    invalidate: async (paths) => {
+      await cloudfront.send(new CreateInvalidationCommand({
+        DistributionId: env('TILES_DISTRIBUTION_ID'),
+        InvalidationBatch: { Paths: { Quantity: paths.length, Items: paths }, CallerReference: `${Date.now()}-${paths.join(',')}`.slice(0, 128) },
+      }));
     },
   };
 }

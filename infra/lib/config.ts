@@ -36,6 +36,12 @@ export interface EnvConfig {
    * deployed after it.
    */
   localMaterials: boolean;
+  /**
+   * Whether the spot tiles' stack (`YorisoiSpotTiles-<env>`) is deployed in this account: the console then
+   * delivers the ledger and the exclusion list into its bucket (DES-015 W-12), reading its bucket and
+   * CloudFront from Parameter Store, and must be deployed after it.
+   */
+  spotTiles: boolean;
   /** What this environment pays for (see docs/operations/cost.md). Production keeps every protection. */
   cost: {
     /** AWS WAF on the user pool (ARCH-001 A-18): about 7 USD a month. */
@@ -67,6 +73,7 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     // CycleGuide reads out a cue's text from versionCode 7 (1.4.0, F-32; images are passed over).
     appStageVersions: { sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 }, cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 } },
     localMaterials: true,
+    spotTiles: true,
     // Development keeps cost to the minimum.
     cost: {
       waf: false,
@@ -89,6 +96,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     appStageVersions: { sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 }, cycleguide: { 0: 1, 1: 9999, 2: 9999, 3: 9999 } },
     // Until the studio's production stack is deployed (production preparation).
     localMaterials: false,
+    // Until the spot tiles' production stack is deployed (production preparation).
+    spotTiles: false,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },
   },
 };

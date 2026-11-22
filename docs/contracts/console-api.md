@@ -226,6 +226,19 @@ sequenceDiagram
 | POST | `/api/admin/collections/{collectionId}/submissions/{submissionId}/reject` | 却下（If-Match） | — |
 | POST | `/api/admin/collections/{collectionId}/revoke` | 取り下げ（If-Match） | AP-27 |
 | GET | `/api/admin/publishers/{publisherId}/collections` | アカウントの素材集 | AP-23 |
+| GET | `/api/admin/ledger` | 出どころの台帳の都道府県ごとの数と版（DES-015） | — |
+| GET | `/api/admin/ledger/{pp}` | その都道府県の台帳の行 | — |
+| POST | `/api/admin/ledger/{pp}/import` | タイルのバッチの候補を取り込む（W-2） | — |
+| POST | `/api/admin/ledger/{pp}/adopt-checked` | 確かな行をまとめて採用（W-16） | — |
+| POST | `/api/admin/ledger/{pp}/rows` | 全国・観光協会・団体の行を手で足す（W-5） | — |
+| PUT | `/api/admin/ledger/{pp}/rows/{id}` | 行の決定（If-Match、W-3・W-4） | — |
+| POST | `/api/admin/ledger/{pp}/publish` | 台帳を配る（`web-sources/{pp}.json`、W-13・W-14） | — |
+| GET | `/api/admin/web-exclusion` | 除外の行と版 | — |
+| POST | `/api/admin/web-exclusion/entries` | 除外を足す（`publish` で足してすぐ公開、W-10） | — |
+| POST | `/api/admin/web-exclusion/preview` | 当たる台帳の行を見る（W-9） | — |
+| DELETE | `/api/admin/web-exclusion/entries/{entryId}` | 除外を外す | — |
+| POST | `/api/admin/web-exclusion/publish` | 除外リストを配る（`web-exclusion.json`） | — |
+| POST | `/api/admin/web-exclusion/opt-out` | 読まないでほしいという申し立て（W-11） | — |
 
 ## リクエスト・レスポンス仕様
 

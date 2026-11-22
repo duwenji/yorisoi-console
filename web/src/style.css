@@ -99,3 +99,8 @@ section.editor { overflow: visible; }
 .editor-nav { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
 .point-marker { fill: #b3261e; stroke: #fff; stroke-width: 2; }
 .point-radius { fill: rgba(179, 38, 30, 0.15); stroke: #b3261e; stroke-width: 1; }
+
+/* The ledger and the exclusion list (DES-015). */
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+form.action fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; display: grid; gap: 6px; }
+form.action fieldset .row { display: grid; grid-template-columns: 9em 1fr 12em auto; gap: 6px; }

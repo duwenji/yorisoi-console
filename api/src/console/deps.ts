@@ -48,6 +48,18 @@ export interface Deps {
   local?: LocalDeps;
   /** Drafts and the files to start one from (DES-014). */
   drafts: DraftDeps;
+  /** The spot tiles' bucket, where the ledger and the exclusion list are delivered (DES-015 W-12); absent where it isn't deployed. */
+  webSources?: WebSourcesDeps;
+}
+
+/** What the ledger and the exclusion list use of the spot tiles' stack (DES-015 W-12). */
+export interface WebSourcesDeps {
+  /** The batch's candidates for a prefecture (`_state/ledger-candidates/{pp}.json`), or undefined. */
+  readCandidates: (pp: string) => Promise<string | undefined>;
+  /** Puts a delivered file (`web-sources/{pp}.json`, `web-exclusion.json`). */
+  put: (key: string, body: string) => Promise<void>;
+  /** Invalidates the delivered paths in the spot tiles' CloudFront. */
+  invalidate: (paths: string[]) => Promise<void>;
 }
 
 /** What the drafts use (DES-014 R-4・R-12・R-18): the intake bucket's `drafts/`, and the machine review. */

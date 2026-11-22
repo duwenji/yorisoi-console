@@ -31,6 +31,8 @@
     "@aws-sdk/s3-request-presigner": "^3.1146.0",
     "@yorisoi-console/api-types": "0.1.0",
     "@yorisoi-console/protocol": "0.1.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "fflate": "^0.8.3"
   },
   "devDependencies": {
