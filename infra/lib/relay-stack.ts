@@ -61,6 +61,17 @@ export class RelayStack extends Stack {
       stringValue: config.model,
       description: `The model of the operator’s AI, one of: ${config.models.map((m) => m.id).join(', ')} (API-AI-RELAY R-5)`,
     });
+    // The preparer's and the hint maker's (platform ADR-AGENT A-16), one of the same models.
+    const agentModel = new ssm.StringParameter(this, 'ModelAgent', {
+      parameterName: `/yorisoi-ai-relay/${config.name}/model-agent`,
+      stringValue: config.agentModel,
+      description: `The preparer’s model (kind agent), one of: ${config.models.map((m) => m.id).join(', ')} (API-AI-RELAY R-5)`,
+    });
+    const hintsModel = new ssm.StringParameter(this, 'ModelHints', {
+      parameterName: `/yorisoi-ai-relay/${config.name}/model-hints`,
+      stringValue: config.hintsModel,
+      description: `The hint maker’s model (kind hints), one of: ${config.models.map((m) => m.id).join(', ')} (API-AI-RELAY R-5)`,
+    });
 
     const installSecret =
       config.installKey === 'secret'
@@ -92,9 +103,13 @@ export class RelayStack extends Stack {
         PARAM_DAILY_LIMIT: dailyLimit.parameterName,
         PARAM_MONTHLY_BUDGET: monthlyBudget.parameterName,
         PARAM_MODEL: model.parameterName,
+        PARAM_MODEL_AGENT: agentModel.parameterName,
+        PARAM_MODEL_HINTS: hintsModel.parameterName,
         DEFAULT_MONTHLY_BUDGET_USD: String(config.monthlyBudgetUsd),
         MODELS: JSON.stringify(config.models.map(({ id, profile, price }) => ({ id, profile, price }))),
         DEFAULT_MODEL: config.model,
+        DEFAULT_MODEL_AGENT: config.agentModel,
+        DEFAULT_MODEL_HINTS: config.hintsModel,
         ...(installSecret ? { INSTALL_KEY_SECRET_ARN: installSecret.secretArn } : { INSTALL_KEY: randomBytes(32).toString('base64url') }),
         ...(config.integritySecretName ? { INTEGRITY_SECRET_ID: config.integritySecretName } : {}),
         NODE_OPTIONS: '--enable-source-maps',
@@ -104,6 +119,8 @@ export class RelayStack extends Stack {
     dailyLimit.grantRead(fn);
     monthlyBudget.grantRead(fn);
     model.grantRead(fn);
+    agentModel.grantRead(fn);
+    hintsModel.grantRead(fn);
     installSecret?.grantRead(fn);
     if (config.integritySecretName) {
       // Put in by hand (docs/operations/ai-relay.md): it holds a Google private key.
@@ -140,6 +157,7 @@ export class RelayStack extends Stack {
     sessionResource.addResource('challenge').addMethod('POST', integration);
     v1.addResource('quota').addMethod('GET', integration);
     v1.addResource('generate').addMethod('POST', integration);
+    v1.addResource('agent').addMethod('POST', integration);
 
     if (config.waf) {
       const waf = new wafv2.CfnWebACL(this, 'ApiWaf', {

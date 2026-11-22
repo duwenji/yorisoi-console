@@ -21,8 +21,12 @@ export interface RelayConfig {
   region: 'ap-northeast-1';
   /** The models the operator may switch to in Parameter Store; the role may call only these. */
   models: RelayModel[];
-  /** The model the relay starts with, and uses when the parameter names no model in `models`. */
+  /** The speaker's model (`guide`・`chat`) the relay starts with, and uses when the parameter names no model in `models`. */
   model: string;
+  /** The preparer's model (`agent`; platform ADR-AGENT A-16), likewise. */
+  agentModel: string;
+  /** The hint maker's model (`hints`; ADR-AGENT A-16), likewise. */
+  hintsModel: string;
   /** Apps that may open a session. */
   packages: string[];
   /**
@@ -42,7 +46,11 @@ export interface RelayConfig {
   alarmEmail?: string;
 }
 
-/** DeepSeek V3.2 in Tokyo for now, and Claude Haiku 4.5 to switch to (API-AI-RELAY R-5). */
+/**
+ * The models the operator may choose per use (API-AI-RELAY R-5): DeepSeek V3.2 for the speaker, Qwen3 235B
+ * for the preparer and Kimi K2.5 for the hint maker (platform ADR-AGENT A-16), all in Tokyo, and Claude Haiku 4.5
+ * to switch to. Prices are Bedrock's standard ones in Tokyo (Pricing API, 2026-11-22).
+ */
 export const MODELS: RelayModel[] = [
   {
     id: 'deepseek-v3-2',
@@ -58,6 +66,20 @@ export const MODELS: RelayModel[] = [
     inferenceProfile: true,
     price: { inputPerMTok: 1.1, outputPerMTok: 5.5 },
   },
+  {
+    id: 'qwen3-235b',
+    profile: 'qwen.qwen3-235b-a22b-2507-v1:0',
+    foundationModel: 'qwen.qwen3-235b-a22b-2507-v1:0',
+    inferenceProfile: false,
+    price: { inputPerMTok: 0.27, outputPerMTok: 1.06 },
+  },
+  {
+    id: 'kimi-k2-5',
+    profile: 'moonshotai.kimi-k2.5',
+    foundationModel: 'moonshotai.kimi-k2.5',
+    inferenceProfile: false,
+    price: { inputPerMTok: 0.72, outputPerMTok: 3.6 },
+  },
 ];
 
 export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
@@ -66,6 +88,8 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     region: 'ap-northeast-1',
     models: MODELS,
     model: 'deepseek-v3-2',
+    agentModel: 'qwen3-235b',
+    hintsModel: 'kimi-k2-5',
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
     dailyLimit: 100,
     monthlyBudgetUsd: 10,
@@ -79,6 +103,8 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     region: 'ap-northeast-1',
     models: MODELS,
     model: 'deepseek-v3-2',
+    agentModel: 'qwen3-235b',
+    hintsModel: 'kimi-k2-5',
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
     integritySecretName: 'yorisoi-ai-relay/prod/play-integrity',
     dailyLimit: 100,

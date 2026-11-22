@@ -1,22 +1,27 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { readSettings } from '../src/relay/aws.js';
+import { agentRequest, readSettings } from '../src/relay/aws.js';
 import { route } from '../src/relay/handler.js';
 import { checkVerdict, type IntegrityPayload } from '../src/relay/integrity.js';
-import { resetsAt, type ModelChoice, type ModelReply, type RelayPorts, type Settings } from '../src/relay/relay.js';
+import { AGENT_TOOLS } from '@yorisoi-console/protocol/agent-tools';
+import { resetsAt, type AgentCall, type AgentReply, type ModelChoice, type ModelReply, type RelayPorts, type Settings } from '../src/relay/relay.js';
 import { freshTable, startDynamoLocal } from './dynamo-local.js';
 
 const PKG = 'io.github.duwenji.yorisoi.sanpoguide';
 const INSTALL = '0b6f3c1e-8a2d-4f0b-9a57-3c2e1d4b5a69';
 const HAIKU_45: ModelChoice = { id: 'haiku-4-5', profile: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0', price: { inputPerMTok: 1.1, outputPerMTok: 5.5 } };
 const DEEPSEEK: ModelChoice = { id: 'deepseek-v3-2', profile: 'deepseek.v3.2', price: { inputPerMTok: 0.74, outputPerMTok: 2.22 } };
+const QWEN: ModelChoice = { id: 'qwen3-235b', profile: 'qwen.qwen3-235b-a22b-2507-v1:0', price: { inputPerMTok: 0.27, outputPerMTok: 1.06 } };
+const KIMI: ModelChoice = { id: 'kimi-k2-5', profile: 'moonshotai.kimi-k2.5', price: { inputPerMTok: 0.72, outputPerMTok: 3.6 } };
 
 let local: Awaited<ReturnType<typeof startDynamoLocal>>;
 let ports: RelayPorts;
 let now: Date;
 let reply: ModelReply | Error;
-let calls: { model: string; system: string; user: string }[];
+let calls: { model: string; system: string; user: string; maxTokens: number }[];
+let agentReply: AgentReply | Error;
+let agentCalls: { model: string; call: AgentCall; maxTokens: number }[];
 let metrics: Record<string, number>;
 let integrity: ((token: string) => string | undefined) | undefined;
 let settings: Settings;
@@ -34,7 +39,9 @@ beforeEach(async () => {
   calls = [];
   metrics = {};
   integrity = undefined;
-  settings = { dailyLimit: 3, monthlyBudgetUsd: 5, model: DEEPSEEK };
+  settings = { dailyLimit: 3, monthlyBudgetUsd: 5, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI };
+  agentReply = { toolUses: [{ id: 't1', name: 'read_page', input: { ids: ['P1'] } }], stop: 'end', inputTokens: 1500, outputTokens: 80 };
+  agentCalls = [];
   counter = 0;
   ports = {
     db: fresh.db,
@@ -47,11 +54,17 @@ beforeEach(async () => {
     get verifyIntegrity() {
       return integrity ? async (token: string) => integrity!(token) : undefined;
     },
-    generate: async (model, system, user) => {
-      calls.push({ model: model.profile, system, user });
+    generate: async (model, system, user, maxTokens) => {
+      calls.push({ model: model.profile, system, user, maxTokens });
       if (reply instanceof Error) throw reply;
       return reply;
     },
+    converse: async (model, c, maxTokens) => {
+      agentCalls.push({ model: model.profile, call: c, maxTokens });
+      if (agentReply instanceof Error) throw agentReply;
+      return agentReply;
+    },
+    tools: AGENT_TOOLS,
     metric: (name, value) => {
       metrics[name] = (metrics[name] ?? 0) + value;
     },
@@ -153,7 +166,7 @@ describe('generating', () => {
     const res = await narrate(t, { system: '固定の指示', user: 'スポット' });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ text: 'こんにちは', quota: { limit: 3, remaining: 2, resetsAt: '2026-10-19T15:00:00.000Z' }, usage: { inputTokens: 2000, outputTokens: 300 } });
-    expect(calls).toEqual([{ model: 'deepseek.v3.2', system: '固定の指示', user: 'スポット' }]);
+    expect(calls).toEqual([{ model: 'deepseek.v3.2', system: '固定の指示', user: 'スポット', maxTokens: 1024 }]);
   });
 
   it('stops at the limit and starts again after midnight in Japan (V-03, V-04)', async () => {
@@ -199,7 +212,7 @@ describe('generating', () => {
   });
 
   it('pauses when the month’s spend reaches the budget (V-07)', async () => {
-    settings = { dailyLimit: 100, monthlyBudgetUsd: 0.005, model: DEEPSEEK };
+    settings = { ...settings, dailyLimit: 100, monthlyBudgetUsd: 0.005, model: DEEPSEEK };
     const t = await token();
     // 2,000 × 0.74 + 300 × 2.22 = 2,146 micro-USD a call: the third call passes the budget.
     expect((await narrate(t)).status).toBe(200);
@@ -213,7 +226,7 @@ describe('generating', () => {
   });
 
   it('calls the model the operator chose and counts its price (R-5)', async () => {
-    settings = { dailyLimit: 100, monthlyBudgetUsd: 0.01, model: HAIKU_45 };
+    settings = { ...settings, dailyLimit: 100, monthlyBudgetUsd: 0.01, model: HAIKU_45 };
     const t = await token();
     // 2,000 × 1.1 + 300 × 5.5 = 3,850 micro-USD a call: the budget of 10,000 lasts three calls.
     for (let i = 0; i < 3; i++) expect((await narrate(t)).status).toBe(200);
@@ -238,13 +251,13 @@ describe('generating', () => {
 });
 
 describe('settings (R-5, R-14, V-12)', () => {
-  const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45], model: 'deepseek-v3-2' };
+  const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45, QWEN, KIMI], model: 'deepseek-v3-2', agentModel: 'qwen3-235b', hintsModel: 'kimi-k2-5' };
   let seen: Record<string, number>;
   const metric = (name: string, value: number) => (seen[name] = value);
   beforeEach(() => (seen = {}));
 
   it('uses 5 to 100 as set, and 30 with a report otherwise', () => {
-    expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, monthlyBudgetUsd: 20, model: DEEPSEEK });
+    expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, monthlyBudgetUsd: 20, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI });
     expect(seen.InvalidSetting).toBe(0);
     for (const bad of ['4', '101', '30.5', 'many', undefined]) {
       expect(readSettings({ dailyLimit: bad, monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric).dailyLimit).toBe(100);
@@ -259,6 +272,89 @@ describe('settings (R-5, R-14, V-12)', () => {
       expect(readSettings({ dailyLimit: '30', monthlyBudgetUsd: '5', model: bad }, defaults, metric).model).toBe(DEEPSEEK);
       expect(seen.InvalidSetting).toBe(1);
     }
+  });
+});
+
+describe('models per use (platform ADR-AGENT A-16)', () => {
+  const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45, QWEN, KIMI], model: 'deepseek-v3-2', agentModel: 'qwen3-235b', hintsModel: 'kimi-k2-5' };
+  let seen: Record<string, number>;
+  const metric = (name: string, value: number) => (seen[name] = value);
+  beforeEach(() => (seen = {}));
+
+  it('takes each use’s parameter, its default when unset, and reports a bad one', () => {
+    const set = readSettings({ dailyLimit: '30', monthlyBudgetUsd: '5', model: 'deepseek-v3-2', agentModel: 'haiku-4-5', hintsModel: 'deepseek-v3-2' }, defaults, metric);
+    expect([set.model, set.agentModel, set.hintsModel]).toEqual([DEEPSEEK, HAIKU_45, DEEPSEEK]);
+    expect(seen.InvalidSetting).toBe(0);
+    const unset = readSettings({ dailyLimit: '30', monthlyBudgetUsd: '5', model: 'deepseek-v3-2' }, defaults, metric);
+    expect([unset.agentModel, unset.hintsModel]).toEqual([QWEN, KIMI]);
+    expect(seen.InvalidSetting).toBe(0);
+    expect(readSettings({ dailyLimit: '30', monthlyBudgetUsd: '5', model: 'deepseek-v3-2', agentModel: 'gpt-5' }, defaults, metric).agentModel).toBe(QWEN);
+    expect(seen.InvalidSetting).toBe(1);
+  });
+});
+
+describe('hints and the preparer (platform ADR-AGENT A-45)', () => {
+  async function token() {
+    const { body } = await call('POST', '/v1/session/challenge');
+    return (await call('POST', '/v1/session', { installId: INSTALL, nonce: body.nonce, app: { package: PKG, versionCode: 1 } })).body.token as string;
+  }
+  const conversation = [
+    { role: 'user', text: '日付: 2026-11-22。市区町村: 福井県福井市。' },
+    { role: 'assistant', toolUses: [{ id: 't1', name: 'read_page', input: { ids: ['P1'] } }] },
+    { role: 'tool', results: [{ id: 't1', text: 'R5 11月下旬から越前水仙の出荷が始まる' }] },
+  ];
+
+  it('hints go to the hint maker’s model and may be longer', async () => {
+    const t = await token();
+    const res = await call('POST', '/v1/generate', { kind: 'hints', system: 's', user: 'あ'.repeat(12000) }, t);
+    expect(res.status).toBe(200);
+    expect(calls[0]!.model).toBe(KIMI.profile);
+    expect((await call('POST', '/v1/generate', { kind: 'chat', system: 's', user: 'あ'.repeat(6001) }, t)).body.code).toBe('input_too_long');
+    expect((await call('POST', '/v1/generate', { kind: 'hints', system: 's', user: 'あ'.repeat(12001) }, t)).body.code).toBe('input_too_long');
+  });
+
+  it('a turn goes to the preparer’s model with the relay’s own definitions, and only tools come back', async () => {
+    const t = await token();
+    agentReply = { toolUses: [{ id: 'u1', name: 'read_page', input: { ids: ['P1'] } }, { id: 'u2', name: 'web_search', input: {} }], stop: 'end', inputTokens: 1500, outputTokens: 80 };
+    const res = await call('POST', '/v1/agent', { toolsVersion: 1, tools: ['read_page', 'submit_threads'], mustUse: false, system: 's', messages: conversation }, t);
+    expect(res.status).toBe(200);
+    expect(res.body.toolUses).toEqual([{ id: 'u1', name: 'read_page', input: { ids: ['P1'] } }]);
+    expect(res.body.text).toBeUndefined();
+    expect(res.body.quota.remaining).toBe(2);
+    const sent = agentCalls[0]!;
+    expect(sent.model).toBe(QWEN.profile);
+    expect(sent.maxTokens).toBe(2048);
+    expect(sent.call.tools.map((d) => d.name)).toEqual(['read_page', 'submit_threads']);
+    expect(sent.call.tools[0]).toEqual(AGENT_TOOLS[1]!.find((d) => d.name === 'read_page'));
+  });
+
+  it('refuses an unknown version, a tool not in it, a bad conversation, and a long one', async () => {
+    const t = await token();
+    const body = { toolsVersion: 1, tools: ['submit_threads'], mustUse: true, system: 's', messages: conversation };
+    expect((await call('POST', '/v1/agent', { ...body, toolsVersion: 9 }, t)).body.code).toBe('invalid_request');
+    expect((await call('POST', '/v1/agent', { ...body, tools: ['web_search'] }, t)).body.code).toBe('invalid_request');
+    expect((await call('POST', '/v1/agent', { ...body, tools: ['submit_threads', 'submit_threads'] }, t)).body.code).toBe('invalid_request');
+    expect((await call('POST', '/v1/agent', { ...body, messages: [{ role: 'assistant', toolUses: [] }] }, t)).body.code).toBe('invalid_request');
+    expect((await call('POST', '/v1/agent', { ...body, messages: [{ role: 'user', text: 'あ'.repeat(16000) }] }, t)).body.code).toBe('input_too_long');
+    expect((await call('POST', '/v1/agent', body)).body.code).toBe('token_invalid');
+    expect(agentCalls).toHaveLength(0);
+  });
+
+  it('counts a turn, and gives it back when Bedrock fails', async () => {
+    const t = await token();
+    agentReply = new Error('throttled');
+    expect((await call('POST', '/v1/agent', { toolsVersion: 1, tools: ['submit_threads'], mustUse: true, system: 's', messages: conversation }, t)).body.code).toBe('upstream_error');
+    expect((await call('GET', '/v1/quota', undefined, t)).body.remaining).toBe(3);
+  });
+
+  it('builds Converse’s toolConfig: the tool by name for Claude, any for the others, only on the last turn', () => {
+    const c: AgentCall = { system: 's', messages: conversation as AgentCall['messages'], tools: AGENT_TOOLS[1]!.filter((d) => d.name === 'submit_threads'), mustUse: true };
+    expect(agentRequest(HAIKU_45, c, 2048).toolConfig.toolChoice).toEqual({ tool: { name: 'submit_threads' } });
+    expect(agentRequest(QWEN, c, 2048).toolConfig.toolChoice).toEqual({ any: {} });
+    expect(agentRequest(QWEN, { ...c, mustUse: false }, 2048).toolConfig.toolChoice).toBeUndefined();
+    const m = agentRequest(QWEN, c, 2048).messages;
+    expect(m[1]).toEqual({ role: 'assistant', content: [{ toolUse: { toolUseId: 't1', name: 'read_page', input: { ids: ['P1'] } } }] });
+    expect(m[2]).toEqual({ role: 'user', content: [{ toolResult: { toolUseId: 't1', content: [{ text: 'R5 11月下旬から越前水仙の出荷が始まる' }] } }] });
   });
 });
 
