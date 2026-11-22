@@ -43,6 +43,15 @@ describe('TilesStack', () => {
     prod.hasResourceProperties('AWS::ECS::TaskDefinition', { Cpu: '4096', Memory: '16384', EphemeralStorage: { SizeInGiB: 40 } });
   });
 
+  it("makes the ledger's candidates once a year, and may call only its ranking model (ADR-AGENT A-22)", () => {
+    prod.hasResourceProperties('AWS::Scheduler::Schedule', { ScheduleExpression: 'cron(0 4 1 4 ? *)', ScheduleExpressionTimezone: 'Asia/Tokyo' });
+    prod.hasResourceProperties('AWS::ECS::TaskDefinition', {
+      ContainerDefinitions: [Match.objectLike({ Command: ['python', '/app/ledger_candidates.py'] })],
+    });
+    const policies = JSON.stringify(prod.findResources('AWS::IAM::Policy'));
+    expect(policies).toContain('foundation-model/qwen.qwen3-235b-a22b-2507-v1:0');
+  });
+
   it('may invalidate its own distribution only', () => {
     const policies = JSON.stringify(prod.findResources('AWS::IAM::Policy'));
     expect(policies).toContain('cloudfront:CreateInvalidation');
