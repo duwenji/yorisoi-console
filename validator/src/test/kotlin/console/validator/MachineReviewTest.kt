@@ -185,6 +185,19 @@ class MachineReviewTest {
     }
 
     @Test
+    fun `a channel's preparer settings are checked the way the apps read them (platform ADR-AGENT A-6・A-8)`() {
+        val agent = JSONObject(
+            """{ "mode": "plan", "web": "on", "scenes": ["calendar", "season", "events"], "paths": ["calendar>season"],
+                 "sources": [{ "name": "鎌倉市観光協会", "urls": ["https://www.trip-kamakura.example/"], "scenes": ["events"] }],
+                 "skip": ["matome.example.com"], "topics": ["鎌倉彫"] }""",
+        )
+        val outcome = MachineReview.review(upload, pkg(manifest().put("agent", agent)), png())
+        assertTrue("$outcome", outcome is Outcome.Passed)
+        assertEquals(listOf("bad_value"), codes(MachineReview.review(upload, pkg(manifest().put("agent", JSONObject().put("mode", "auto"))), png())))
+        assertEquals(listOf("bad_value"), codes(MachineReview.review(upload, pkg(manifest().put("agent", JSONObject(agent.toString()).put("paths", JSONArray(listOf("calendar>spot"))))), png())))
+    }
+
+    @Test
     fun `a channel that turns local events off passes, and has no scene of them (API-CHANNEL-PACKAGE V-30)`() {
         val events = manifest().getJSONObject("talk").getJSONObject("events").put("localEvent", false)
         val outcome = MachineReview.review(upload, pkg(manifest().put("talk", manifest().getJSONObject("talk").put("events", events))), png())
