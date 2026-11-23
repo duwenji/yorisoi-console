@@ -11,6 +11,7 @@ npx tsx tools/e2e/collections.ts      # 外部の音声つきの素材集 → �
 npx tsx tools/e2e/ecosystem.ts        # walk だけ・walk と cycle・cycle だけのチャンネル → 機械審査の見本（walk は SanpoGuide、cycle は CycleGuide の ride-）→ 承認 → リストの activities・minAppVersions（DES-011）→ 準拠テスト（V-27・V-29）→ 後片付け。--keep で残してアプリで確かめ（CycleGuide には walk だけのものが出ない）、--cleanup で片付ける
 npx tsx tools/e2e/transfer.ts         # 鍵 A の版 1 を承認 → 鍵 B への移し替えを承認 → 鍵 B の版 2 を承認 → リストに publisherChange（V-16）→ メールの記録 → 後片付け
 npx tsx tools/e2e/drafts.ts          # 下書きの保存（ZIP の本文、If-None-Match・If-Match）と読み込み → 下書きの機械審査（合格・publisher_mismatch・icon_missing、素材集は外部の音声のハッシュ）→ 自分の差し戻された申請のパッケージ → 削除 → 後片付け（DES-014）
+npx tsx tools/e2e/agent-samples.ts    # 準備役の筋を作るチャンネル → 機械審査の agentPlan → 審査を始めて準備役の見本 → AgentSamples が運営の Bedrock で見本の市区町村 3 つを準備 → 筋と話し手の見本のプロンプト → 後片付け（DES-016、platform ADR-AGENT AC-12。AI を最大 15 回ほど呼ぶ）
 npx tsx tools/e2e/app-check.ts        # AI の根拠に使ってよい素材集（鶴岡八幡宮の付近）とそれを使うチャンネルをリストに残し、SanpoGuide で費用の目安・通報・資料の出典を確かめる（platform AI-ROLES）。--cycle で自転車のチャンネル（同じ地点のきっかけと、スポットのきっかけ。CycleGuide の AC-31・AC-32）にする。--cleanup で片付ける
 ```
 

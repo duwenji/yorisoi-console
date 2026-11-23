@@ -193,6 +193,8 @@ class MachineReviewTest {
         )
         val outcome = MachineReview.review(upload, pkg(manifest().put("agent", agent)), png())
         assertTrue("$outcome", outcome is Outcome.Passed)
+        assertEquals("the preparer's samples can be made (DES-016 G-1)", true, JSONObject((outcome as Outcome.Passed).samplePrompts).getBoolean("agentPlan"))
+        assertEquals(false, JSONObject((MachineReview.review(upload, pkg(), png()) as Outcome.Passed).samplePrompts).getBoolean("agentPlan"))
         assertEquals(listOf("bad_value"), codes(MachineReview.review(upload, pkg(manifest().put("agent", JSONObject().put("mode", "auto"))), png())))
         assertEquals(listOf("bad_value"), codes(MachineReview.review(upload, pkg(manifest().put("agent", JSONObject(agent.toString()).put("paths", JSONArray(listOf("calendar>spot"))))), png())))
     }

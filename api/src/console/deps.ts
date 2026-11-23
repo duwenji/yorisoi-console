@@ -50,6 +50,16 @@ export interface Deps {
   drafts: DraftDeps;
   /** The spot tiles' bucket, where the ledger and the exclusion list are delivered (DES-015 W-12); absent where it isn't deployed. */
   webSources?: WebSourcesDeps;
+  /** The preparer's samples for the review (DES-016); absent where the AgentSamples Lambda isn't deployed. */
+  agentSamples?: AgentSamplesDeps;
+}
+
+/** What the preparer's samples use (DES-016 G-1・G-8): the AgentSamples Lambda and the records bucket's `agent-samples/`. */
+export interface AgentSamplesDeps {
+  /** Starts the AgentSamples Lambda without waiting, for a run already recorded as running. */
+  invoke: (event: { channelId: string; submissionId: string; runId: string }) => Promise<void>;
+  /** The keys in the records bucket under [prefix]. */
+  listRecords: (prefix: string) => Promise<string[]>;
 }
 
 /** What the ledger and the exclusion list use of the spot tiles' stack (DES-015 W-12). */

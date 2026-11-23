@@ -558,6 +558,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/channels/{channelId}/submissions/{submissionId}/agent-samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: components["parameters"]["ChannelId"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        /** 準備役の見本の一覧（新しい順） */
+        get: operations["listAgentSamples"];
+        put?: never;
+        /**
+         * 準備役の見本を作る（DES-016 G-1。待たずに返す）
+         * @description `agent.mode` が `plan` のチャンネルの準備役を、見本の市区町村 3 つと審査の日で動かす。`plan` でないチャンネルは 409 `not_planned`、同じ申請で動いている最中は 409 `already_running`。審査中（`in_review`）の申請だけ。
+         */
+        post: operations["requestAgentSamples"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/channels/{channelId}/submissions/{submissionId}/samples": {
         parameters: {
             query?: never;
@@ -1738,7 +1762,7 @@ export interface components {
             /** @description 問い合わせ用の要求 ID */
             instance?: string;
             /** @enum {string} */
-            code: "invalid_request" | "invalid_signature" | "challenge_invalid" | "keyset_invalid" | "unauthorized" | "forbidden" | "publisher_not_active" | "role_required" | "not_found" | "already_registered" | "channel_id_taken" | "collection_id_taken" | "producer_not_verified" | "resource_in_use" | "account_id_taken" | "key_already_bound" | "transfer_pending" | "limit_reached" | "pending_submission_exists" | "invalid_state" | "version_not_newer" | "precondition_failed" | "precondition_required" | "payload_too_large" | "quota_exceeded" | "throttled" | "studio_not_approved" | "internal";
+            code: "invalid_request" | "invalid_signature" | "challenge_invalid" | "keyset_invalid" | "unauthorized" | "forbidden" | "publisher_not_active" | "role_required" | "not_found" | "already_registered" | "channel_id_taken" | "collection_id_taken" | "producer_not_verified" | "resource_in_use" | "account_id_taken" | "key_already_bound" | "transfer_pending" | "limit_reached" | "pending_submission_exists" | "invalid_state" | "version_not_newer" | "not_planned" | "already_running" | "precondition_failed" | "precondition_required" | "payload_too_large" | "quota_exceeded" | "throttled" | "studio_not_approved" | "internal";
             errors?: {
                 /** @description JSON Pointer */
                 path: string;
@@ -2483,6 +2507,8 @@ export interface components {
         SamplePrompts: {
             /** @description 組み立てた core-format とプロンプト・パックの版 */
             generatedBy: string;
+            /** @description DES-016 G-1。チャンネルの `agent.mode` が `plan` か（準備役の見本を作れるか） */
+            agentPlan?: boolean;
             /** @description DES-011 N-8。代表のアプリがまだない過ごし方（このときは scenarios が空。語り手の文章を読んで確かめる） */
             noRepresentativeApp?: string[];
             scenarios: {
@@ -2491,6 +2517,74 @@ export interface components {
                 system: string;
                 user: string;
             }[];
+        };
+        AgentSampleRun: {
+            runId: string;
+            /** @enum {string} */
+            state: "running" | "done" | "failed";
+            /** Format: date */
+            date: string;
+            requestedBy: string;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** @description failed のときの理由 */
+            error?: string;
+            result?: components["schemas"]["AgentSamples"];
+        };
+        /** @description DES-016 G-8。見本の市区町村ごとの筋と、筋の各段の話し手の見本のプロンプト */
+        AgentSamples: {
+            generatedBy: string;
+            /** Format: date */
+            date: string;
+            models: {
+                agent: string;
+                hints: string;
+            };
+            places: {
+                /** @enum {string} */
+                activity: "walk" | "cycle";
+                code: string;
+                label: string;
+                name?: string;
+                /** @enum {string} */
+                outcome: "ready" | "none";
+                /** @description none のとき: no_municipality・not_prepared・no_thread_scenes・failed など */
+                reason?: string;
+                sources?: {
+                    name: string;
+                    kind: string;
+                    urls: string[];
+                }[];
+                record?: {
+                    calls: number;
+                    toolCalls: string[];
+                    refused: string[];
+                    dropped: string[];
+                    budgetCuts: number;
+                    ms: number;
+                };
+                threads?: {
+                    path: string;
+                    steps: {
+                        scene: string;
+                        topic: string;
+                        bridge: string;
+                        facts: {
+                            text: string;
+                            tool: string;
+                            role: string;
+                            source?: string;
+                            kind?: string;
+                            title?: string;
+                            url?: string;
+                            date?: string;
+                        }[];
+                    }[];
+                }[];
+            }[];
+            samplePrompts: components["schemas"]["SamplePrompts"];
         };
         SamplesInput: {
             service: string;
@@ -3751,6 +3845,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SamplePrompts"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAgentSamples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: components["parameters"]["ChannelId"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 見本 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AgentSampleRun"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    requestAgentSamples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: components["parameters"]["ChannelId"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: date
+                     * @description 審査の日（日本時間）。今日から前後 30 日。書かなければ今日
+                     */
+                    date?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 始めた */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runId: string;
+                    };
                 };
             };
             default: components["responses"]["Error"];

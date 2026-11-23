@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { Schemas } from '@yorisoi-console/api-types';
 import { describe, ifMatch } from '../api';
@@ -124,6 +124,7 @@ export function ReviewPage() {
             />
           )}
           {s.state === 'in_review' && <Samples channelId={channelId} submissionId={submissionId} onSaved={(id) => { setSamplesIds((ids) => [...ids, id]); reviews.reload(); }} />}
+          {s.state === 'in_review' && <AgentSamples channelId={channelId} submissionId={submissionId} onSaved={(id) => { setSamplesIds((ids) => [...ids, id]); reviews.reload(); }} />}
           {s.state === 'in_review' && <Decision sub={s} samplesIds={samplesIds} onDone={() => { setSamplesIds([]); sub.reload(); reviews.reload(); }} />}
           {s.decision && (
             <div className="action">
@@ -194,8 +195,15 @@ function PackageView({ channelId, submissionId }: { channelId: string; submissio
   );
 }
 
-/** Has the AI speak the review policy's scenes with the operator's key (審査基準 2.7). */
-function Samples({ channelId, submissionId, onSaved }: { channelId: string; submissionId: string; onSaved: (samplesId: string) => void }) {
+type Scenario = Schemas['SamplePrompts']['scenarios'][number];
+
+/**
+ * Has the AI speak the review policy's scenes with the operator's key (審査基準 2.7): the machine review's, or
+ * [scenarios] given (the preparer's threads, DES-016 G-9).
+ */
+function Samples({ channelId, submissionId, onSaved, scenarios, title = '話させた見本（審査基準 2.7）' }: {
+  channelId: string; submissionId: string; onSaved: (samplesId: string) => void; scenarios?: Scenario[]; title?: string;
+}) {
   const { api } = useSession();
   const [service, setService] = useState<AiService>(AI_SERVICES[0]!);
   // One key per service, in this page's memory only.
@@ -210,7 +218,9 @@ function Samples({ channelId, submissionId, onSaved }: { channelId: string; subm
     setError(undefined);
     setSamples([]);
     try {
-      const { data } = await api.GET('/api/admin/channels/{channelId}/submissions/{submissionId}/sample-prompts', { params: { path: { channelId, submissionId } } });
+      const { data } = scenarios
+        ? { data: { scenarios, noRepresentativeApp: undefined } }
+        : await api.GET('/api/admin/channels/{channelId}/submissions/{submissionId}/sample-prompts', { params: { path: { channelId, submissionId } } });
       if (!data) return;
       // No representative app for its activities yet (DES-011 N-8): nothing to have the AI speak.
       if (data.noRepresentativeApp?.length) {
@@ -243,7 +253,7 @@ function Samples({ channelId, submissionId, onSaved }: { channelId: string; subm
   };
   return (
     <div className="action">
-      <h3>話させた見本（審査基準 2.7）</h3>
+      <h3>{title}</h3>
       <p className="muted">
         あなたの API キーで、ブラウザから直接 AI を呼びます。キーはこのページの中だけに置き、管理システムには送りません。ページを開き直すと消えます。審査基準 2.7 のとおり、2 つのサービスで試してください。
       </p>
@@ -282,6 +292,118 @@ function Samples({ channelId, submissionId, onSaved }: { channelId: string; subm
         </>
       )}
     </div>
+  );
+}
+
+type AgentRun = Schemas['AgentSampleRun'];
+type AgentPlace = NonNullable<AgentRun['result']>['places'][number];
+
+const PLACE_REASON: Record<string, string> = {
+  no_municipality: '市区町村の代表点の表にない',
+  not_prepared: 'チャンネルの方針で準備しない（agent・talk の設定）',
+  no_thread_scenes: '筋の場面がない（spot だけ）',
+  failed: '筋ができなかった（AI が型を守らなかった、事実の照らしで落ちた、など）',
+  nothing: '筋ができなかった',
+};
+
+/** Japan's today as YYYY-MM-DD (the review's day, DES-016 G-2). */
+const japanToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+
+/**
+ * The preparer's samples (DES-016): runs the channel's preparer on the sample places and the review's day, shows its
+ * threads with their sources, and has the speaker say each step with the operator's key (G-9・G-10).
+ */
+function AgentSamples({ channelId, submissionId, onSaved }: { channelId: string; submissionId: string; onSaved: (samplesId: string) => void }) {
+  const { api } = useSession();
+  const path = { channelId, submissionId };
+  const prompts = useLoad(async () => (await api.GET('/api/admin/channels/{channelId}/submissions/{submissionId}/sample-prompts', { params: { path } })).data, [api, channelId, submissionId]);
+  const runs = useLoad(async () => (await api.GET('/api/admin/channels/{channelId}/submissions/{submissionId}/agent-samples', { params: { path } })).data, [api, channelId, submissionId]);
+  const [date, setDate] = useState(japanToday);
+  const [error, setError] = useState<string>();
+  const running = (runs.data?.items ?? []).some((r) => r.state === 'running');
+  // While a run is going, look again every 5 seconds.
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => runs.reload(), 5000);
+    return () => clearInterval(t);
+  }, [running]);
+  if (!prompts.data?.agentPlan) return null;
+  const start = async () => {
+    setError(undefined);
+    try {
+      await api.POST('/api/admin/channels/{channelId}/submissions/{submissionId}/agent-samples', { params: { path }, body: { date } });
+      runs.reload();
+    } catch (e) {
+      setError(describe(e));
+    }
+  };
+  const latest = runs.data?.items.find((r) => r.state !== 'running');
+  return (
+    <div className="action">
+      <h3>準備役の見本（審査基準 2.7・DES-016）</h3>
+      <p className="muted">
+        このチャンネルの準備役を、見本の市区町村 3 つ（都市・郊外・いなか）と審査の日で、アプリと同じ部品と運営の AI で動かします。3 か所で 1 分ほどかかります。
+        できた筋の各段は、下で話し手に話させられます。
+      </p>
+      <div className="inline">
+        <label>審査の日 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <button disabled={running} onClick={() => void start()}>{running ? '作っています…' : '準備役の見本を作る'}</button>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <Status error={runs.error} loading={runs.loading && !runs.data} />
+      {latest?.state === 'failed' && <p className="error" role="alert">作れませんでした（<Time value={latest.finishedAt ?? latest.requestedAt} />）: {latest.error}</p>}
+      {latest?.state === 'done' && latest.result && (
+        <>
+          <p className="muted">{latest.result.date} の見本（<Time value={latest.finishedAt ?? latest.requestedAt} />、準備役 {latest.result.models.agent}・手がかり作り {latest.result.models.hints}）</p>
+          {latest.result.places.map((place) => <AgentPlaceView key={`${place.activity}-${place.code}`} place={place} />)}
+          {latest.result.samplePrompts.scenarios.length > 0 && (
+            <Samples
+              channelId={channelId} submissionId={submissionId} onSaved={onSaved}
+              scenarios={latest.result.samplePrompts.scenarios} title="準備役の筋を話させた見本"
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function AgentPlaceView({ place }: { place: AgentPlace }) {
+  const who = `${place.activity === 'cycle' ? '自転車' : '散歩'}・${place.label}・${place.name ?? place.code}`;
+  return (
+    <details open={place.outcome === 'ready'}>
+      <summary>
+        {who}: {place.outcome === 'ready' ? `筋 ${place.threads?.length ?? 0} 本` : `筋なし（${PLACE_REASON[place.reason ?? ''] ?? place.reason}）`}
+      </summary>
+      {(place.threads ?? []).map((thread, i) => (
+        <table key={i}>
+          <caption>筋 {i + 1}: {thread.path}</caption>
+          <thead><tr><th>段</th><th>話題・つなぎ</th><th>事実と出どころ</th></tr></thead>
+          <tbody>
+            {thread.steps.map((step, j) => (
+              <tr key={j}>
+                <td>{j + 1}（{step.scene}）</td>
+                <td>{step.topic}{step.bridge && <><br /><span className="muted">つなぎ: {step.bridge}</span></>}</td>
+                <td>
+                  <ul>
+                    {step.facts.filter((f) => f.role === 'fact').map((f, k) => (
+                      <li key={k}>
+                        {f.text}（{f.url ? <a href={f.url} target="_blank" rel="noreferrer">{f.title ?? f.source ?? f.url}</a> : f.source ?? f.tool}{f.date && `、${f.date}`}）
+                      </li>
+                    ))}
+                  </ul>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+      <p className="muted">
+        読める出どころ: {(place.sources ?? []).map((s) => s.name).join('、') || 'なし'}
+        {place.record && ` ／ AI ${place.record.calls} 回・道具 ${place.record.toolCalls.join('、') || 'なし'}・${(place.record.ms / 1000).toFixed(1)} 秒`}
+        {place.record?.dropped.length ? ` ／ 捨てたもの: ${place.record.dropped.join(' / ')}` : ''}
+      </p>
+    </details>
   );
 }
 

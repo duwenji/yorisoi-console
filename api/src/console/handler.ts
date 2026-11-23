@@ -5,7 +5,7 @@ import { CreateInvalidationCommand, CloudFrontClient } from '@aws-sdk/client-clo
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
-import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, NoSuchKey, NotFound, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, NoSuchKey, NotFound, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
@@ -172,6 +172,26 @@ async function load(): Promise<Deps> {
     },
     ...(process.env.LOCAL_TABLE ? { local: local() } : {}),
     ...(process.env.TILES_BUCKET ? { webSources: webSources() } : {}),
+    // The preparer's samples (DES-016 G-1・G-8).
+    ...(process.env.AGENT_SAMPLES_FUNCTION
+      ? {
+          agentSamples: {
+            invoke: async (event) => {
+              await lambda.send(new InvokeCommand({ FunctionName: env('AGENT_SAMPLES_FUNCTION'), InvocationType: 'Event', Payload: JSON.stringify(event) }));
+            },
+            listRecords: async (prefix) => {
+              const keys: string[] = [];
+              let token: string | undefined;
+              do {
+                const out = await s3.send(new ListObjectsV2Command({ Bucket: env('RECORDS_BUCKET'), Prefix: prefix, ContinuationToken: token }));
+                keys.push(...(out.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : [])));
+                token = out.NextContinuationToken;
+              } while (token);
+              return keys;
+            },
+          },
+        }
+      : {}),
     deleteUser: async (sub) => {
       // Sign-in is by email, so the user name is the sub.
       await cognito.send(new AdminDeleteUserCommand({ UserPoolId: env('USER_POOL_ID'), Username: sub }));

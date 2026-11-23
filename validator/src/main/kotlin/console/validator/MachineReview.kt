@@ -156,7 +156,7 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.53.0, sanpoguide prompts 4.15.1, cycleguide prompts 0.12.0"
+    const val VALIDATOR = "core-format 2.55.0, sanpoguide prompts 4.16.0, cycleguide prompts 0.13.0"
     const val MAX_PACKAGE = 2 * 1024 * 1024
     const val MAX_ICON = 100 * 1024
     const val MAX_ICON_SIDE = 256
@@ -373,7 +373,8 @@ object MachineReview {
         for ((id, label, system, user) in samples) {
             scenarios.put(JSONObject().put("id", id).put("label", label).put("system", system).put("user", user))
         }
-        return JSONObject().put("generatedBy", VALIDATOR).put("scenarios", scenarios)
+        // Whether the preparer's samples can be made (DES-016 G-1).
+        return JSONObject().put("generatedBy", VALIDATOR).put("agentPlan", ok.station.manifest.agent.plan).put("scenarios", scenarios)
             .apply { if (!walking && !cycling) put("noRepresentativeApp", JSONArray(activities.map { it.json })) }
             .toString()
     }
