@@ -99,6 +99,11 @@ describe('ConsoleStack', () => {
     dev.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-console/dev/agent-sample-places' });
     const json = JSON.stringify(dev.toJSON());
     expect(json).toContain('AGENT_SAMPLES_FUNCTION');
+    // The console API writes the run as running, so it may put there too.
+    const policies = Object.entries(dev.findResources('AWS::IAM::Policy')) as [string, { Properties: { PolicyDocument: { Statement: { Action: string | string[]; Resource: unknown }[] } } }][];
+    const consolePolicy = policies.find(([id]) => id.startsWith('ConsoleConsoleApiServiceRoleDefaultPolicy'))![1];
+    const puts = consolePolicy.Properties.PolicyDocument.Statement.filter((st) => [st.Action].flat().some((a) => a.startsWith('s3:PutObject')));
+    expect(puts.some((st) => JSON.stringify(st.Resource).includes('agent-samples/*'))).toBe(true);
     expect(json).toContain('foundation-model/qwen.qwen3-235b-a22b-2507-v1:0');
     expect(JSON.stringify(prod.toJSON())).not.toContain('AgentSamplesHandler');
   });

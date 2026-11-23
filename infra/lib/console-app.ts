@@ -532,7 +532,8 @@ export class ConsoleApp extends Construct {
             : [`arn:${stack.partition}:bedrock:${stack.region}::foundation-model/${m.foundationModel}`],
         ),
       }));
-      props.recordsBucket.grantRead(consoleFn, 'agent-samples/*');
+      // The console API records a run as running before it starts the Lambda (G-1).
+      props.recordsBucket.grantReadWrite(consoleFn, 'agent-samples/*');
       consoleFn.addToRolePolicy(new iam.PolicyStatement({
         actions: ['s3:ListBucket'], resources: [props.recordsBucket.bucketArn], conditions: { StringLike: { 's3:prefix': ['agent-samples/*'] } },
       }));
