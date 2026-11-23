@@ -32,6 +32,8 @@ infra の 4 つの CDK アプリを [cdk-dia](https://github.com/pistazie/cdk-di
 
 - **管理の面（枠の中）**: 運営・提供者は ConsoleDistribution から画面（WebBucket）と `/api/*` に入る。UserPool でログインし、HttpApi が JWT を確かめて ConsoleApi を呼ぶ。登録した人は PostConfirmation が提供者のグループに入れる
 - **申請と審査**: 提供者は IntakeBucket にパッケージを直接置き、届くと MachineReview が審査する。ConsoleApi・MachineReview はどちらも Table に状態を書き、RecordsBucket に見本を残す
+- **下書きと準備役の見本**: ConsoleApi は、保存した下書きの機械審査を DraftReview に、審査の画面に出す準備役の筋の見本を AgentSamples に頼む（どちらも待たない。DES-014・DES-016）。AgentSamples は AgentSamplePlaces の場所で、スポットのタイルの置き場の配信ファイルと自治体のサイトを読み、Bedrock で筋を作る
+- **台帳と除外リスト**: ConsoleApi は、運営が決めた出どころの台帳と除外リストを、スポットのタイルの置き場に置く（DES-015）
 - **知らせ**: ConsoleApi は NotifyQueue に知らせを積み、Notify がメールにする。3 回送れなかったものは NotifyDeadLetters に残る
 - **公開（枠の外）**: 承認・取り下げのあとと毎日 03:00（DailyPublish）に PublishFunction が動き、Table から承認済みチャンネル・リストを作って SigningKey で署名し、PublicBucket に置く。アプリは PublicDistribution から読む。ConsoleApi も試用チケットの署名に SigningKey を使う
 - **警報**: 公開の失敗・2 日公開がない・知らせが送れない、は OperatorAlarms からメールで運営に届く
@@ -42,9 +44,9 @@ infra の 4 つの CDK アプリを [cdk-dia](https://github.com/pistazie/cdk-di
 
 全部の図: [relay-all.png](diagrams/relay-all.png)
 
-- アプリは Api（API Gateway の REST API）を呼び、Relay が Bedrock のモデルで語りを作って返す
-- Relay は 5 分ごとに Parameter Store の DailyLimit・MonthlyBudget・Model を読む。運営は配備し直さずにこの 3 つを変えられる
-- Table は回数・nonce・トークンを持ち、どれも期限で消える
+- アプリは Api（API Gateway の REST API）を呼び、Relay が Bedrock のモデルで語りを作って返す。準備役（用途 `agent`、道具つき）と手がかり作り（用途 `hints`）も同じ Relay が呼ぶ（platform AGENT A-45）
+- Relay は 5 分ごとに Parameter Store の DailyLimit・MonthlyBudget・Model・ModelAgent・ModelHints を読む。運営は配備し直さずにこの 5 つを変えられる
+- Table は回数・nonce・トークンを持ち、どれも期限で消える。表の名前は TableNameParameter に置き、その場の素材のスタックが配備のときに読む
 - 予算に近い・止まっている・設定がおかしい・上流のエラー、は Alarms からメールで運営に届く（警報そのものは主要な図では省いている）
 
 ## その場の素材（YorisoiLocalMaterials）
@@ -67,6 +69,9 @@ infra の 4 つの CDK アプリを [cdk-dia](https://github.com/pistazie/cdk-di
 - Weekly（EventBridge Scheduler）が毎週 Batch（Fargate のタスク）を Cluster の上で動かす。Batch は Vpc の公開サブネットで外向きの通信だけを使う
 - Batch はタイルを作って Tiles に置き、アプリは Cdn から読む
 - バッチが失敗する、またはタイルが減りすぎて公開をやめると、BatchFailed（EventBridge のルール）が拾って Alarms から運営にメールする
+- Hourly が毎時 SeasonObs（Lambda）を動かし、気象庁の季節の観測を Tiles に置く（platform AGENT A-27）。3 時間続けて失敗すると Alarms から運営にメールする（警報そのものは主要な図では省いている）
+- Yearly が毎年 4 月 1 日に Ledger（Fargate のタスク）を動かし、Wikidata と自治体のサイトから出どころの台帳の候補を作る。順位付けだけに Bedrock を使う。候補は配らず、運営が管理システムの画面で決める（AGENT A-22）
+- 管理システムは、決めた台帳と除外リストを Tiles に置き、Cdn の古い写しを消す。置き場の名前と配信の ID は BucketParam・DistributionParam から配備のときに読む（DES-015）
 
 ## 図を作り直す
 
