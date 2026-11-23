@@ -17,9 +17,9 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.duwenji.yorisoi:core-format:2.40.0")
-    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.14.0")
-    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.11.0")
+    implementation("io.github.duwenji.yorisoi:core-format:2.53.0")
+    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.15.1")
+    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.12.0")
     // core-format leaves org.json to its users (Android ships one).
     implementation("org.json:json:20240303")
     implementation("com.amazonaws:aws-lambda-java-core:1.4.0")
@@ -38,7 +38,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     // Only to check the relay's copy of the tools' definitions is core-agent's own (platform ADR-AGENT A-45).
-    testImplementation("io.github.duwenji.yorisoi:core-agent:2.44.0")
+    testImplementation("io.github.duwenji.yorisoi:core-agent:2.53.0")
 }
 
 /** The Lambda deployment package: classes at the root, dependencies in lib/. */
