@@ -7,7 +7,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Platform ADR-AGENT A-45: the relay builds Bedrock's toolConfig from its own copy of the tools' definitions
+ * Platform AGENT A-45: the relay builds Bedrock's toolConfig from its own copy of the tools' definitions
  * (packages/protocol/src/agent-tools.v1.json). The copy must be core-agent's, which the apps run.
  */
 class AgentToolsCopyTest {

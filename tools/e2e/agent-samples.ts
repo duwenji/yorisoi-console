@@ -9,7 +9,7 @@ import { ulid } from '../../api/src/console/util.js';
 import { createKey, signPackage } from '../../web/src/publisher-crypto.js';
 
 /**
- * The preparer's samples on the dev environment (DES-016, platform ADR-AGENT AC-12): a channel that plans passes the
+ * The preparer's samples on the dev environment (DES-016, platform AGENT AC-12): a channel that plans passes the
  * machine review with `agentPlan`, the operator starts the review and the preparer's samples (calling the console
  * Lambda as API Gateway would), AgentSamples runs the preparer on the sample places with the operator's Bedrock, and
  * the threads and the speaker's sample prompts come back. Then the test data is removed. The run's AI calls are real

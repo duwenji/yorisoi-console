@@ -20,7 +20,7 @@ dependencies {
     implementation("io.github.duwenji.yorisoi:core-format:2.55.0")
     implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.16.0")
     implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.13.0")
-    // The preparer as the apps run it, for the review's samples (DES-016 G-4・G-7, platform ADR-AGENT A-54).
+    // The preparer as the apps run it, for the review's samples (DES-016 G-4・G-7, platform AGENT A-54).
     implementation("io.github.duwenji.yorisoi:kit-agent:2.55.0")
     implementation("io.github.duwenji.yorisoi:kit-agent-tools:2.55.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
@@ -49,7 +49,7 @@ dependencies {
     implementation("software.amazon.awssdk:url-connection-client")
 
     testImplementation("junit:junit:4.13.2")
-    // Only to check the relay's copy of the tools' definitions is core-agent's own (platform ADR-AGENT A-45).
+    // Only to check the relay's copy of the tools' definitions is core-agent's own (platform AGENT A-45).
     testImplementation("io.github.duwenji.yorisoi:core-agent:2.55.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

@@ -24,9 +24,9 @@ export interface SettingDefaults {
   models: ModelChoice[];
   /** The speaker's (`guide`・`chat`). */
   model: string;
-  /** The preparer's (`agent`; platform ADR-AGENT A-16). */
+  /** The preparer's (`agent`; platform AGENT A-16). */
   agentModel: string;
-  /** The hint maker's (`hints`; ADR-AGENT A-16). */
+  /** The hint maker's (`hints`; AGENT A-16). */
   hintsModel: string;
 }
 
@@ -140,7 +140,7 @@ async function build(): Promise<RelayPorts> {
     },
     converse: async (model, call, maxTokens): Promise<AgentReply> => {
       const out = await bedrock.send(new ConverseCommand(agentRequest(model, call, maxTokens)));
-      // Only the tools come back; the model's words are dropped (platform ADR-AGENT A-15).
+      // Only the tools come back; the model's words are dropped (platform AGENT A-15).
       const toolUses = (out.output?.message?.content ?? []).flatMap((block) =>
         block.toolUse?.toolUseId && block.toolUse.name
           ? [{ id: block.toolUse.toolUseId, name: block.toolUse.name, input: (block.toolUse.input ?? {}) as Record<string, unknown> }]
@@ -161,9 +161,9 @@ function stopOf(reason: StopReason | undefined): ModelReply['stop'] {
 }
 
 /**
- * The Converse request for one preparer's turn (platform ADR-AGENT A-11・A-15): the relay's own definitions as
+ * The Converse request for one preparer's turn (platform AGENT A-11・A-15): the relay's own definitions as
  * toolConfig, and on the last turn a tool the model must use. Claude takes the tool by its name; the other
- * models on the list take 「any」 (both checked on Bedrock in Tokyo, ADR-AGENT A-16).
+ * models on the list take 「any」 (both checked on Bedrock in Tokyo, AGENT A-16).
  */
 export function agentRequest(model: ModelChoice, call: AgentCall, maxTokens: number) {
   const tools: Tool[] = call.tools.map((d) => ({ toolSpec: { name: d.name, description: d.description, inputSchema: { json: d.inputSchema as never } } }));

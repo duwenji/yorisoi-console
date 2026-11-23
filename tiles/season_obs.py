@@ -1,4 +1,4 @@
-"""The season's observations from JMA's public data (platform ADR-AGENT A-27, A-28).
+"""The season's observations from JMA's public data (platform AGENT A-27, A-28).
 
 An hourly Lambda (`handler`), apart from the weekly batch because the feed changes every hour:
 

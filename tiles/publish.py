@@ -15,7 +15,7 @@ week. When the manifest has no `eventTiles` (the events failed, F-6b), last week
 stay as they were. With TOPIC_ARN in the environment, the week's summary of the events goes to
 the operator (F-21, F-22).
 
-The other delivered files (the municipalities' representative points, platform ADR-AGENT A-14) are
+The other delivered files (the municipalities' representative points, platform AGENT A-14) are
 put at their own paths when their content changed, and never deleted: a prefecture not made this
 week keeps last week's file.
 """
@@ -38,7 +38,7 @@ from botocore.exceptions import ClientError
 STATE = "_state/manifest.json"
 CACHE_CONTROL = "public, max-age=3600"
 MAX_DROP = 0.1
-# The delivered files outside v1/ and their types (platform ADR-AGENT A-14・A-26).
+# The delivered files outside v1/ and their types (platform AGENT A-14・A-26).
 FILES = {"municipality-points": "text/csv; charset=utf-8"}
 # A file of another type in those folders (the points' index).
 TYPES = {".json": "application/json"}

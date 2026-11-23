@@ -1,4 +1,4 @@
-"""season_obs.py: the season's observations from JMA's public data (platform ADR-AGENT A-27, A-28)."""
+"""season_obs.py: the season's observations from JMA's public data (platform AGENT A-27, A-28)."""
 
 import json
 import os

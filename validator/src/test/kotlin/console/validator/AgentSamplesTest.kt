@@ -32,7 +32,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.time.LocalDate
 
-/** The preparer's samples for the review (DES-016, platform ADR-AGENT A-54・AC-12). */
+/** The preparer's samples for the review (DES-016, platform AGENT A-54・AC-12). */
 class AgentSamplesTest {
     @get:Rule val tmp = TemporaryFolder()
     private lateinit var server: MockWebServer

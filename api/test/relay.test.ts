@@ -275,7 +275,7 @@ describe('settings (R-5, R-14, V-12)', () => {
   });
 });
 
-describe('models per use (platform ADR-AGENT A-16)', () => {
+describe('models per use (platform AGENT A-16)', () => {
   const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45, QWEN, KIMI], model: 'deepseek-v3-2', agentModel: 'qwen3-235b', hintsModel: 'kimi-k2-5' };
   let seen: Record<string, number>;
   const metric = (name: string, value: number) => (seen[name] = value);
@@ -293,7 +293,7 @@ describe('models per use (platform ADR-AGENT A-16)', () => {
   });
 });
 
-describe('hints and the preparer (platform ADR-AGENT A-45)', () => {
+describe('hints and the preparer (platform AGENT A-45)', () => {
   async function token() {
     const { body } = await call('POST', '/v1/session/challenge');
     return (await call('POST', '/v1/session', { installId: INSTALL, nonce: body.nonce, app: { package: PKG, versionCode: 1 } })).body.token as string;

@@ -32,7 +32,7 @@ export interface TilesStackProps extends StackProps {
  * console and the AI relay. A bucket served by CloudFront without access logs (S-12), and a weekly
  * Fargate task that makes the tiles from Geofabrik's extract of Japan and puts the changed ones in
  * the bucket (`tiles/`). An hourly Lambda puts the season's observations from JMA's public data in the
- * same bucket (platform ADR-AGENT A-27, `tiles/season_obs.py`).
+ * same bucket (platform AGENT A-27, `tiles/season_obs.py`).
  */
 export class TilesStack extends Stack {
   constructor(scope: Construct, id: string, props: TilesStackProps) {
@@ -111,7 +111,7 @@ export class TilesStack extends Stack {
       }),
     });
 
-    // ---- the ledger's candidates, once a year (platform ADR-AGENT A-22) ----
+    // ---- the ledger's candidates, once a year (platform AGENT A-22) ----
     // The same image: Wikidata's official sites, the machine check and the feeds or lists to read, for
     // the operator's screen. An AI ranks the list pages by their numbers only.
     const ledgerModel = 'qwen.qwen3-235b-a22b-2507-v1:0';
@@ -137,7 +137,7 @@ export class TilesStack extends Stack {
       }),
     );
     new scheduler.Schedule(this, 'Yearly', {
-      description: "Make the ledger's candidates again (ADR-AGENT A-22); the operator decides each row",
+      description: "Make the ledger's candidates again (AGENT A-22); the operator decides each row",
       schedule: scheduler.ScheduleExpression.cron({ minute: '0', hour: '4', day: '1', month: '4', timeZone: TimeZone.ASIA_TOKYO }),
       target: new schedulerTargets.EcsRunFargateTask(cluster, {
         taskDefinition: ledgerTask,
@@ -167,10 +167,10 @@ export class TilesStack extends Stack {
       targets: [new eventTargets.SnsTopic(alarms)],
     });
 
-    // ---- the season's observations, hourly (platform ADR-AGENT A-27) ----
+    // ---- the season's observations, hourly (platform AGENT A-27) ----
     // JMA's long feed changes every hour; a telegram once fetched is never fetched again.
     const seasonObs = new lambda.Function(this, 'SeasonObs', {
-      description: "The season's observations from JMA's 防災情報 XML and 初冠雪 page (ADR-AGENT A-27)",
+      description: "The season's observations from JMA's 防災情報 XML and 初冠雪 page (AGENT A-27)",
       runtime: lambda.Runtime.PYTHON_3_12,
       architecture: lambda.Architecture.ARM_64,
       handler: 'season_obs.handler',
@@ -188,7 +188,7 @@ export class TilesStack extends Stack {
       }),
     );
     new scheduler.Schedule(this, 'Hourly', {
-      description: "Read JMA's long feed for the season's observations (ADR-AGENT A-27)",
+      description: "Read JMA's long feed for the season's observations (AGENT A-27)",
       schedule: scheduler.ScheduleExpression.cron({ minute: '17', timeZone: TimeZone.ASIA_TOKYO }),
       target: new schedulerTargets.LambdaInvoke(seasonObs, {}),
     });

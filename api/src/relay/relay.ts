@@ -70,20 +70,20 @@ export interface Settings {
   monthlyBudgetUsd: number;
   /** The speaker's model (`guide`・`chat`). */
   model: ModelChoice;
-  /** The preparer's model (`agent`; platform ADR-AGENT A-16). */
+  /** The preparer's model (`agent`; platform AGENT A-16). */
   agentModel: ModelChoice;
-  /** The hint maker's model (`hints`; ADR-AGENT A-16). */
+  /** The hint maker's model (`hints`; AGENT A-16). */
   hintsModel: ModelChoice;
 }
 
-/** A tool the preparer used, as the app sends it back and Bedrock gives it (ADR-AGENT A-11). */
+/** A tool the preparer used, as the app sends it back and Bedrock gives it (AGENT A-11). */
 export interface ToolUse {
   id: string;
   name: string;
   input: Record<string, unknown>;
 }
 
-/** One turn of the preparer's conversation, which the app keeps and sends whole each time (ADR-AGENT A-11). */
+/** One turn of the preparer's conversation, which the app keeps and sends whole each time (AGENT A-11). */
 export type AgentMessage =
   | { role: 'user'; text: string }
   | { role: 'assistant'; toolUses: ToolUse[] }
@@ -94,7 +94,7 @@ export interface AgentCall {
   system: string;
   messages: AgentMessage[];
   tools: ToolDefinition[];
-  /** Whether the model must answer with a tool (the last turn; ADR-AGENT A-15). */
+  /** Whether the model must answer with a tool (the last turn; AGENT A-15). */
   mustUse: boolean;
 }
 
@@ -132,7 +132,7 @@ export interface RelayPorts {
   generate: (model: ModelChoice, system: string, user: string, maxTokens: number) => Promise<ModelReply>;
   /** One preparer's turn with tools (Bedrock Converse's toolConfig); throws when the model's service fails. */
   converse: (model: ModelChoice, call: AgentCall, maxTokens: number) => Promise<AgentReply>;
-  /** The tools' definitions by version (a copy of platform's agent-tools; ADR-AGENT A-45). */
+  /** The tools' definitions by version (a copy of platform's agent-tools; AGENT A-45). */
   tools: Record<number, ToolDefinition[]>;
   /** A CloudWatch metric (embedded metric format); never carries prompts or ids. */
   metric: (name: string, value: number) => void;
@@ -142,9 +142,9 @@ export interface RelayPorts {
 export const MAX_SYSTEM_CHARS = 8000;
 export const MAX_USER_CHARS = 6000;
 export const MAX_OUTPUT_TOKENS = 1024;
-/** The hint maker reads up to 5 pages at once (platform ADR-AGENT A-18・A-45). */
+/** The hint maker reads up to 5 pages at once (platform AGENT A-18・A-45). */
 export const MAX_HINTS_USER_CHARS = 12000;
-/** The preparer's whole conversation and its output (ADR-AGENT A-36・A-45). */
+/** The preparer's whole conversation and its output (AGENT A-36・A-45). */
 export const MAX_AGENT_CHARS = 16000;
 export const MAX_AGENT_OUTPUT_TOKENS = 2048;
 export const SESSIONS_PER_DAY = 5;
@@ -273,7 +273,7 @@ export async function quota(ports: RelayPorts, authorization: string | undefined
   return quotaOf(ports, install, (await ports.settings()).dailyLimit);
 }
 
-/** The uses the relay counts and logs (API-AI-RELAY `kind`; platform ADR-AGENT A-45). */
+/** The uses the relay counts and logs (API-AI-RELAY `kind`; platform AGENT A-45). */
 type Kind = 'guide' | 'chat' | 'hints' | 'agent';
 
 /**
@@ -413,7 +413,7 @@ function messagesOf(raw: unknown): { messages: AgentMessage[]; chars: number } {
 }
 
 /**
- * POST /v1/agent: one preparer's turn (platform ADR-AGENT A-11・A-15・A-45). The app sends the conversation,
+ * POST /v1/agent: one preparer's turn (platform AGENT A-11・A-15・A-45). The app sends the conversation,
  * the version of the tools' definitions and the names of the tools offered; the definitions are the relay's
  * own, so the app can't hand in a tool of its own. Only the tools the model asked for come back, never its words.
  */

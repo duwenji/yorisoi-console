@@ -61,7 +61,7 @@ export class RelayStack extends Stack {
       stringValue: config.model,
       description: `The model of the operator’s AI, one of: ${config.models.map((m) => m.id).join(', ')} (API-AI-RELAY R-5)`,
     });
-    // The preparer's and the hint maker's (platform ADR-AGENT A-16), one of the same models.
+    // The preparer's and the hint maker's (platform AGENT A-16), one of the same models.
     const agentModel = new ssm.StringParameter(this, 'ModelAgent', {
       parameterName: `/yorisoi-ai-relay/${config.name}/model-agent`,
       stringValue: config.agentModel,
