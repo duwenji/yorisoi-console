@@ -43,7 +43,7 @@ describe('TilesStack', () => {
     prod.hasResourceProperties('AWS::ECS::TaskDefinition', { Cpu: '4096', Memory: '16384', EphemeralStorage: { SizeInGiB: 40 } });
   });
 
-  it("makes the ledger's candidates once a year, and may call only its ranking model (ADR-AGENT A-22)", () => {
+  it("makes the ledger's candidates once a year, and may call only its ranking model (AGENT A-22)", () => {
     prod.hasResourceProperties('AWS::Scheduler::Schedule', { ScheduleExpression: 'cron(0 4 1 4 ? *)', ScheduleExpressionTimezone: 'Asia/Tokyo' });
     prod.hasResourceProperties('AWS::ECS::TaskDefinition', {
       ContainerDefinitions: [Match.objectLike({ Command: ['python', '/app/ledger_candidates.py'] })],
@@ -58,7 +58,7 @@ describe('TilesStack', () => {
     expect(policies).not.toMatch(/"cloudfront:CreateInvalidation","Resource":"\*"/);
   });
 
-  it("reads JMA's feed every hour for the season's observations, and tells the operator when it keeps failing (ADR-AGENT A-27)", () => {
+  it("reads JMA's feed every hour for the season's observations, and tells the operator when it keeps failing (AGENT A-27)", () => {
     prod.hasResourceProperties('AWS::Lambda::Function', { Handler: 'season_obs.handler', Runtime: 'python3.12' });
     prod.hasResourceProperties('AWS::Scheduler::Schedule', { ScheduleExpression: 'cron(17 * * * ? *)', ScheduleExpressionTimezone: 'Asia/Tokyo' });
     prod.hasResourceProperties('AWS::CloudWatch::Alarm', { EvaluationPeriods: 3, Threshold: 1 });

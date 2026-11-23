@@ -13,7 +13,7 @@
 
 ## 目的・背景
 
-チャンネルの `agent.mode` が `plan` のとき、アプリの準備役は、そのチャンネルの方針（場面・つなぎ方・出どころ・`skip`・話題）と運営の台帳で、その日の話の筋を作って話す（platform [ADR-AGENT](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-AGENT.md)）。方針を読むだけでは、実際にどんな話が出るかは分からない。
+チャンネルの `agent.mode` が `plan` のとき、アプリの準備役は、そのチャンネルの方針（場面・つなぎ方・出どころ・`skip`・話題）と運営の台帳で、その日の話の筋を作って話す（platform [AGENT](https://github.com/duwenji/yorisoi-platform/blob/main/docs/overview/agent.md)）。方針を読むだけでは、実際にどんな話が出るかは分からない。
 
 本書は、審査する運営が、見本の市区町村 3 つ（都市・郊外・いなか）と審査の日で準備役を動かし、できた筋と、その筋を話し手が話した見本を、審査の画面で見られるようにする（A-54）までを決める。準備役は、アプリと同じ JVM の部品（kit-web・kit-agent・kit-agent-tools、platform 2.54.0）で動かす（A-51）。
 
@@ -34,10 +34,10 @@
 
 | 対応元ID | 内容 | 対応状況 |
 |---|---|---|
-| platform ADR-AGENT A-54 | 見本の市区町村 3 つと審査の日で準備役を動かし、筋と話を審査の画面に並べる。アプリには配らない | G-1〜G-12 |
-| platform ADR-AGENT A-51 | アプリと validator が同じコードで判断する | G-4・G-7 |
-| platform ADR-AGENT A-16・A-33 | 用途ごとのモデル、1 回の準備の回数の上限 | G-5・G-6 |
-| platform ADR-AGENT A-19・A-20 | ページを読む作法（robots.txt・User-Agent・同時の数） | G-7 |
+| platform AGENT A-54 | 見本の市区町村 3 つと審査の日で準備役を動かし、筋と話を審査の画面に並べる。アプリには配らない | G-1〜G-12 |
+| platform AGENT A-51 | アプリと validator が同じコードで判断する | G-4・G-7 |
+| platform AGENT A-16・A-33 | 用途ごとのモデル、1 回の準備の回数の上限 | G-5・G-6 |
+| platform AGENT A-19・A-20 | ページを読む作法（robots.txt・User-Agent・同時の数） | G-7 |
 | platform AC-12 | validator が見本の筋と話を審査の画面に出す（console の e2e） | G-10・テスト |
 | API-001 C-1・C-13 | 見本のプロンプト、運営の API キーを残さない | G-8 |
 | 審査基準 2.7 | 話させた見本の確認 | G-9・G-10 |
@@ -101,6 +101,6 @@
 
 ## 関連ドキュメント
 
-- platform [ADR-AGENT](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-AGENT.md) A-16・A-19・A-20・A-33・A-51・A-54、AC-12
+- platform [AGENT](https://github.com/duwenji/yorisoi-platform/blob/main/docs/overview/agent.md) A-16・A-19・A-20・A-33・A-51・A-54、AC-12
 - [DES-004 機械審査](DES-004-machine-review.md)、[DES-005 審査](DES-005-review.md)、[DES-015 出どころの台帳と除外リスト](DES-015-web-sources.md)
 - [審査基準](https://github.com/duwenji/yorisoi-platform/blob/main/docs/policies/channel-review.md) 2.7

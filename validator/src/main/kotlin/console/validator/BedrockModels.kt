@@ -33,7 +33,7 @@ import java.math.BigDecimal
  * use; the hint maker with a plain message. Thinking stays off, its default.
  */
 class BedrockModels(private val bedrock: BedrockRuntimeClient) {
-    /** The preparer on [profile] (platform ADR-AGENT A-15): only the tools come back, its words are dropped. */
+    /** The preparer on [profile] (platform AGENT A-15): only the tools come back, its words are dropped. */
     fun preparer(profile: String): PreparerModel = PreparerModel { system, turns, tools, mustUse ->
         val reply = bedrock.converse(agentRequest(profile, system, turns, tools, mustUse))
         Reply(toolUses(reply), "")
@@ -59,7 +59,7 @@ class BedrockModels(private val bedrock: BedrockRuntimeClient) {
 
         /**
          * One preparer's turn. Claude takes the one tool by its name; the other models take 「any」 (as the relay,
-         * platform ADR-AGENT A-16).
+         * platform AGENT A-16).
          */
         fun agentRequest(profile: String, system: String, turns: List<Turn>, tools: List<ToolDef>, mustUse: Boolean): ConverseRequest {
             val specs = tools.map { d ->

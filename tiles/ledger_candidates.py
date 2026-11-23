@@ -1,4 +1,4 @@
-"""The candidates for the ledger's municipal rows (platform ADR-AGENT A-21, A-22).
+"""The candidates for the ledger's municipal rows (platform AGENT A-21, A-22).
 
     python ledger_candidates.py <out dir> [--prefecture 18 ...]   (BUCKET in the environment: read and write S3)
 

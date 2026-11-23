@@ -9,7 +9,7 @@ import type { Item } from './shared.js';
 import { ulid } from './util.js';
 
 // The ledger of the pages the apps' preparer may read and the exclusion list over them (console DES-015,
-// platform ADR-AGENT A-21〜A-26): kept row by row, decided by the operator, delivered as versioned files where
+// platform AGENT A-21〜A-26): kept row by row, decided by the operator, delivered as versioned files where
 // the spot tiles are served.
 
 type Scene = (typeof SCENES)[number];

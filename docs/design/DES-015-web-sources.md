@@ -13,7 +13,7 @@
 
 ## 目的・背景
 
-アプリの準備役（platform [ADR-AGENT](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-AGENT.md)）が読んでよいページは、運営の**出どころの台帳**（A-21・A-22）とチャンネルの出どころだけで、どれにも運営の**除外リスト**（A-24・A-25）がかかる。台帳の市区町村・都道府県の行は、タイルのバッチが候補を作る（`tiles/ledger_candidates.py`、`_state/ledger-candidates/{pp}.json`）。
+アプリの準備役（platform [AGENT](https://github.com/duwenji/yorisoi-platform/blob/main/docs/overview/agent.md)）が読んでよいページは、運営の**出どころの台帳**（A-21・A-22）とチャンネルの出どころだけで、どれにも運営の**除外リスト**（A-24・A-25）がかかる。台帳の市区町村・都道府県の行は、タイルのバッチが候補を作る（`tiles/ledger_candidates.py`、`_state/ledger-candidates/{pp}.json`）。
 
 本書は、運営がその候補を見て行ごとに決め、除外リストを足し、どちらも版つきのファイルにしてアプリに配る（A-26）までを決める。
 
@@ -35,11 +35,11 @@
 
 | 対応元ID | 内容 | 対応状況 |
 |---|---|---|
-| platform ADR-AGENT A-21・A-22 | 台帳の行、候補は運営が画面で決める、行ごとの記録 | W-1〜W-7 |
-| platform ADR-AGENT A-24・A-25 | 除外リストの行と種類、運営が見て足す、急ぎはすぐ公開、申し立て | W-8〜W-11 |
-| platform ADR-AGENT A-26 | タイルと同じ配信で版つきのファイル。最初の除外リストは空 | W-12〜W-15 |
+| platform AGENT A-21・A-22 | 台帳の行、候補は運営が画面で決める、行ごとの記録 | W-1〜W-7 |
+| platform AGENT A-24・A-25 | 除外リストの行と種類、運営が見て足す、急ぎはすぐ公開、申し立て | W-8〜W-11 |
+| platform AGENT A-26 | タイルと同じ配信で版つきのファイル。最初の除外リストは空 | W-12〜W-15 |
 | platform `web-sources.schema.json`・`web-exclusion.schema.json`・`web-url-vectors.json` | 配るファイルの形、読んでよい URL・同じサイトの見本 | W-14 |
-| platform `docs/policies/web-exclusion.md`（ADR-AGENT の下書き） | 除外の基準 | 画面に種類の説明として出す |
+| platform `docs/policies/web-exclusion.md`（AGENT の下書き） | 除外の基準 | 画面に種類の説明として出す |
 | DM-001 M-3・M-11 | 操作の記録、`rev` の条件付き書き込み | W-6・W-7 |
 
 ## 方針・決定事項
@@ -128,7 +128,7 @@
 
 ## 関連ドキュメント・参照リンク
 
-- platform [ADR-AGENT](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-AGENT.md) A-21〜A-26
+- platform [AGENT](https://github.com/duwenji/yorisoi-platform/blob/main/docs/overview/agent.md) A-21〜A-26
 - platform `docs/contracts/api/web-sources.schema.json`・`web-exclusion.schema.json`・`web-url-vectors.json`
 - [DM-001](data-model.md)、[API-001](../contracts/console-api.md)
 - [DES-011](DES-011-ecosystem.md)（エコシステムの中の管理システム）

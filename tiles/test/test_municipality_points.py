@@ -1,4 +1,4 @@
-"""municipality_points.py: the representative points the apps find their municipality with (platform ADR-AGENT A-14)."""
+"""municipality_points.py: the representative points the apps find their municipality with (platform AGENT A-14)."""
 
 import events as ev
 import isj

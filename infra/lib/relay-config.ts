@@ -23,9 +23,9 @@ export interface RelayConfig {
   models: RelayModel[];
   /** The speaker's model (`guide`・`chat`) the relay starts with, and uses when the parameter names no model in `models`. */
   model: string;
-  /** The preparer's model (`agent`; platform ADR-AGENT A-16), likewise. */
+  /** The preparer's model (`agent`; platform AGENT A-16), likewise. */
   agentModel: string;
-  /** The hint maker's model (`hints`; ADR-AGENT A-16), likewise. */
+  /** The hint maker's model (`hints`; AGENT A-16), likewise. */
   hintsModel: string;
   /** Apps that may open a session. */
   packages: string[];
@@ -48,7 +48,7 @@ export interface RelayConfig {
 
 /**
  * The models the operator may choose per use (API-AI-RELAY R-5): DeepSeek V3.2 for the speaker, Qwen3 235B
- * for the preparer and Kimi K2.5 for the hint maker (platform ADR-AGENT A-16), all in Tokyo, and Claude Haiku 4.5
+ * for the preparer and Kimi K2.5 for the hint maker (platform AGENT A-16), all in Tokyo, and Claude Haiku 4.5
  * to switch to. Prices are Bedrock's standard ones in Tokyo (Pricing API, 2026-11-22).
  */
 export const MODELS: RelayModel[] = [

@@ -55,7 +55,7 @@ interface SampleData {
 data class SampleModels(val agentId: String, val hintsId: String, val preparer: PreparerModel, val hints: suspend (String, String) -> String)
 
 /**
- * The preparer's samples for a channel (DES-016, platform ADR-AGENT A-54): its preparer run with each activity's
+ * The preparer's samples for a channel (DES-016, platform AGENT A-54): its preparer run with each activity's
  * representative app's instructions on the sample places and the review's day, the same parts and narrowing as the
  * app (kit-agent, kit-agent-tools' ResearchPolicy and StandardTools), and each thread's steps as the speaker's sample
  * prompts (the prompt pack's ReviewSamples.researched). Nothing it reads or makes is kept but in the result.

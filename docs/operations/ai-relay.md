@@ -6,7 +6,7 @@
 
 | 部品 | 内容 |
 |---|---|
-| API Gateway（REST API、ステージ `api`） | `/v1/session/challenge`・`/v1/session`・`/v1/quota`・`/v1/generate`（話し手と手がかり作り）・`/v1/agent`（準備役。platform ADR-AGENT）。本番は AWS WAF で送信元ごとに 5 分 300 回まで |
+| API Gateway（REST API、ステージ `api`） | `/v1/session/challenge`・`/v1/session`・`/v1/quota`・`/v1/generate`（話し手と手がかり作り）・`/v1/agent`（準備役。platform AGENT）。本番は AWS WAF で送信元ごとに 5 分 300 回まで |
 | Lambda（`api/src/relay/`） | 端末の確認、回数、長さの確認、Bedrock の呼び出し。準備役は、中継が持つ道具の定義（`packages/protocol/src/agent-tools.v1.json`。platform の写しで、validator のテストで比べる）で Converse の `toolConfig` を組む。プロンプトと出力はログに書かない |
 | Bedrock | 下の表のモデルを、日本の中で処理する形（東京リージョンのモデルか jp 推論プロファイル）で、Converse API で呼ぶ。Lambda のロールで呼び（キーを持たない）、ロールは表のモデルしか呼べない |
 | DynamoDB | nonce・トークン・端末ごとの 1 日の回数・月の費用。どれも期限で消える |
@@ -24,7 +24,7 @@
 | `kimi-k2-5` | `moonshotai.kimi-k2.5` | 東京 | 0.72 / 3.60 USD | 手がかり作りの既定 |
 | `haiku-4-5` | `jp.anthropic.claude-haiku-4-5-20251001-v1:0` | 東京・大阪 | 1.10 / 5.50 USD | 切り替え先。使う前に Anthropic のユースケースを申告する |
 
-どれも開発用で呼べることを確かめた（準備役の道具の呼び出しも、2026-11-22 に 4 つとも確かめた。platform ADR-AGENT A-16）。どの用途にも、表のどのモデルでも選べる。表にないモデルを足すときは、`models` に足して配備する（ロールが呼べるモデルも一緒に増える）。単価は月の費用の足し上げに使うので、Bedrock の価格表の東京（推論プロファイルなら jp）の値を入れる。日本の外で処理するモデル・プロファイルは足さない（API-AI-RELAY R-5）。
+どれも開発用で呼べることを確かめた（準備役の道具の呼び出しも、2026-11-22 に 4 つとも確かめた。platform AGENT A-16）。どの用途にも、表のどのモデルでも選べる。表にないモデルを足すときは、`models` に足して配備する（ロールが呼べるモデルも一緒に増える）。単価は月の費用の足し上げに使うので、Bedrock の価格表の東京（推論プロファイルなら jp）の値を入れる。日本の外で処理するモデル・プロファイルは足さない（API-AI-RELAY R-5）。
 
 ## 配備
 

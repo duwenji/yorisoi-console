@@ -1,4 +1,4 @@
-"""ledger_candidates.py: the candidates for the ledger's municipal rows (platform ADR-AGENT A-22)."""
+"""ledger_candidates.py: the candidates for the ledger's municipal rows (platform AGENT A-22)."""
 
 import json
 from datetime import datetime, timezone

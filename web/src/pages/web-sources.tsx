@@ -283,7 +283,7 @@ export function OperatorExclusion() {
   return (
     <section>
       <h1>除外リスト</h1>
-      <p className="muted">台帳・チャンネルの出どころ・たどったリンクのどれにも、どのチャンネルでもかかります（platform ADR-AGENT A-24）。足す・外すは「公開」を押すまでアプリに届きません。理由ときっかけは配りません。</p>
+      <p className="muted">台帳・チャンネルの出どころ・たどったリンクのどれにも、どのチャンネルでもかかります（platform AGENT A-24）。足す・外すは「公開」を押すまでアプリに届きません。理由ときっかけは配りません。</p>
       <p className="muted small">版 {list.data?.version ?? 0}{list.data?.publishedAt && <>・公開 <Time value={list.data.publishedAt} /></>}</p>
       <div className="actions">
         <button onClick={act(async () => {

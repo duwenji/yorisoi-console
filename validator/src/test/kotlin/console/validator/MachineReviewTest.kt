@@ -185,7 +185,7 @@ class MachineReviewTest {
     }
 
     @Test
-    fun `a channel's preparer settings are checked the way the apps read them (platform ADR-AGENT A-6・A-8)`() {
+    fun `a channel's preparer settings are checked the way the apps read them (platform AGENT A-6・A-8)`() {
         val agent = JSONObject(
             """{ "mode": "plan", "web": "on", "scenes": ["calendar", "season", "events"], "paths": ["calendar>season"],
                  "sources": [{ "name": "鎌倉市観光協会", "urls": ["https://www.trip-kamakura.example/"], "scenes": ["events"] }],
