@@ -716,6 +716,53 @@ paths:
               schema: { $ref: '#/components/schemas/SamplePrompts' }
         default: { $ref: '#/components/responses/Error' }
 
+  /api/admin/channels/{channelId}/submissions/{submissionId}/agent-samples:
+    parameters:
+      - { $ref: '#/components/parameters/ChannelId' }
+      - { $ref: '#/components/parameters/SubmissionId' }
+    post:
+      tags: [review]
+      operationId: requestAgentSamples
+      summary: 準備役の見本を作る（DES-016 G-1。待たずに返す）
+      description: >-
+        `agent.mode` が `plan` のチャンネルの準備役を、見本の市区町村 3 つと審査の日で動かす。`plan` でないチャンネルは
+        409 `not_planned`、同じ申請で動いている最中は 409 `already_running`。審査中（`in_review`）の申請だけ。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                date: { type: string, format: date, description: 審査の日（日本時間）。今日から前後 30 日。書かなければ今日 }
+      responses:
+        '202':
+          description: 始めた
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runId]
+                properties:
+                  runId: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      tags: [review]
+      operationId: listAgentSamples
+      summary: 準備役の見本の一覧（新しい順）
+      responses:
+        '200':
+          description: 見本
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AgentSampleRun' }
+        default: { $ref: '#/components/responses/Error' }
+
   /api/admin/channels/{channelId}/submissions/{submissionId}/samples:
     parameters:
       - { $ref: '#/components/parameters/ChannelId' }
@@ -1983,6 +2030,8 @@ components:
             - pending_submission_exists
             - invalid_state
             - version_not_newer
+            - not_planned
+            - already_running
             - precondition_failed
             - precondition_required
             - payload_too_large
@@ -2815,6 +2864,7 @@ components:
       required: [generatedBy, scenarios]
       properties:
         generatedBy: { type: string, description: 組み立てた core-format とプロンプト・パックの版 }
+        agentPlan: { type: boolean, description: DES-016 G-1。チャンネルの `agent.mode` が `plan` か（準備役の見本を作れるか） }
         noRepresentativeApp:
           type: array
           items: { type: string }
@@ -2829,6 +2879,93 @@ components:
               label: { type: string }
               system: { type: string }
               user: { type: string }
+    AgentSampleRun:
+      type: object
+      required: [runId, state, date, requestedBy, requestedAt]
+      properties:
+        runId: { type: string }
+        state: { type: string, enum: [running, done, failed] }
+        date: { type: string, format: date }
+        requestedBy: { type: string }
+        requestedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        error: { type: string, description: failed のときの理由 }
+        result: { $ref: '#/components/schemas/AgentSamples' }
+    AgentSamples:
+      type: object
+      description: DES-016 G-8。見本の市区町村ごとの筋と、筋の各段の話し手の見本のプロンプト
+      required: [generatedBy, date, models, places, samplePrompts]
+      properties:
+        generatedBy: { type: string }
+        date: { type: string, format: date }
+        models:
+          type: object
+          required: [agent, hints]
+          properties:
+            agent: { type: string }
+            hints: { type: string }
+        places:
+          type: array
+          items:
+            type: object
+            required: [activity, code, label, outcome]
+            properties:
+              activity: { type: string, enum: [walk, cycle] }
+              code: { type: string }
+              label: { type: string }
+              name: { type: string }
+              outcome: { type: string, enum: [ready, none] }
+              reason: { type: string, description: 'none のとき: no_municipality・not_prepared・no_thread_scenes・failed など' }
+              sources:
+                type: array
+                items:
+                  type: object
+                  required: [name, kind, urls]
+                  properties:
+                    name: { type: string }
+                    kind: { type: string }
+                    urls: { type: array, items: { type: string } }
+              record:
+                type: object
+                required: [calls, toolCalls, refused, dropped, budgetCuts, ms]
+                properties:
+                  calls: { type: integer }
+                  toolCalls: { type: array, items: { type: string } }
+                  refused: { type: array, items: { type: string } }
+                  dropped: { type: array, items: { type: string } }
+                  budgetCuts: { type: integer }
+                  ms: { type: integer }
+              threads:
+                type: array
+                items:
+                  type: object
+                  required: [path, steps]
+                  properties:
+                    path: { type: string }
+                    steps:
+                      type: array
+                      items:
+                        type: object
+                        required: [scene, topic, bridge, facts]
+                        properties:
+                          scene: { type: string }
+                          topic: { type: string }
+                          bridge: { type: string }
+                          facts:
+                            type: array
+                            items:
+                              type: object
+                              required: [text, tool, role]
+                              properties:
+                                text: { type: string }
+                                tool: { type: string }
+                                role: { type: string }
+                                source: { type: string }
+                                kind: { type: string }
+                                title: { type: string }
+                                url: { type: string }
+                                date: { type: string }
+        samplePrompts: { $ref: '#/components/schemas/SamplePrompts' }
     SamplesInput:
       type: object
       required: [service, model, items]

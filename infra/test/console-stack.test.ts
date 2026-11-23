@@ -90,6 +90,19 @@ describe('ConsoleStack', () => {
     expect(JSON.stringify(prod.toJSON())).not.toContain('yorisoi-spot-tiles');
   });
 
+  it("runs the preparer's samples only where the spot tiles are, on the relay's models (DES-016)", () => {
+    const dev = template('dev');
+    dev.hasResourceProperties('AWS::Lambda::Function', {
+      Handler: 'console.validator.AgentSamplesHandler::handleRequest', Timeout: 300,
+      Environment: { Variables: Match.objectLike({ MODEL_AGENT_PARAM: '/yorisoi-ai-relay/dev/model-agent', MODEL_HINTS_PARAM: '/yorisoi-ai-relay/dev/model-hints' }) },
+    });
+    dev.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-console/dev/agent-sample-places' });
+    const json = JSON.stringify(dev.toJSON());
+    expect(json).toContain('AGENT_SAMPLES_FUNCTION');
+    expect(json).toContain('foundation-model/qwen.qwen3-235b-a22b-2507-v1:0');
+    expect(JSON.stringify(prod.toJSON())).not.toContain('AgentSamplesHandler');
+  });
+
   it('keeps production data on stack deletion, but not development data', () => {
     prod.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Retain' });
     const dev = template('dev');

@@ -8,6 +8,11 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories {
         mavenCentral()
+        // Astronomy Engine (kit-calendar's, for the preparer's samples) is only on JitPack; nothing else is taken from there.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("io.github.cosinekitty") }
+        }
         // core-format from yorisoi-platform, the prompt packs from yorisoi-sanpoguide and yorisoi-cycleguide.
         // Both are public repositories. Reading GitHub Packages needs a token with read:packages: $GITHUB_TOKEN in CI,
         // or gpr.user / gpr.key in ~/.gradle/gradle.properties. Without one, only locally published

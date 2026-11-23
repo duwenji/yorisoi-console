@@ -17,15 +17,27 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.duwenji.yorisoi:core-format:2.53.0")
-    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.15.1")
-    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.12.0")
+    implementation("io.github.duwenji.yorisoi:core-format:2.55.0")
+    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.16.0")
+    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.13.0")
+    // The preparer as the apps run it, for the review's samples (DES-016 G-4・G-7, platform ADR-AGENT A-54).
+    implementation("io.github.duwenji.yorisoi:kit-agent:2.55.0")
+    implementation("io.github.duwenji.yorisoi:kit-agent-tools:2.55.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     // core-format leaves org.json to its users (Android ships one).
     implementation("org.json:json:20240303")
     implementation("com.amazonaws:aws-lambda-java-core:1.4.0")
     implementation("com.amazonaws:aws-lambda-java-events:3.16.1")
     implementation(platform("software.amazon.awssdk:bom:2.55.11"))
     implementation("software.amazon.awssdk:s3") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+    }
+    implementation("software.amazon.awssdk:bedrockruntime") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+    }
+    implementation("software.amazon.awssdk:ssm") {
         exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
         exclude(group = "software.amazon.awssdk", module = "apache-client")
     }
@@ -38,7 +50,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     // Only to check the relay's copy of the tools' definitions is core-agent's own (platform ADR-AGENT A-45).
-    testImplementation("io.github.duwenji.yorisoi:core-agent:2.53.0")
+    testImplementation("io.github.duwenji.yorisoi:core-agent:2.55.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
 /** The Lambda deployment package: classes at the root, dependencies in lib/. */

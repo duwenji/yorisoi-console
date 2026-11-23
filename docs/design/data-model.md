@@ -525,7 +525,7 @@ DynamoDB なので DDL はなく、テーブルとインデックスは CDK（`i
 | 公開用（CloudFront） | `.well-known/sanpo-channels`、`v1/channels.json` | 毎回上書き |
 | 公開用（CloudFront） | `pkg/{sha256}.zip`、`icons/{sha256}.png` | 消さない（取り下げても、URL は残る。アプリはリストで止める） |
 | 公開用（CloudFront） | `trial/{sha256}.zip` | 7 日で消す |
-| 記録用（非公開） | `published/{seq}.json`、`keysets/{seq}.json`、`samples/{submissionId}/prompts.json`（見本用のプロンプト）、`reviews/{submissionId}/{samplesId}.json`（見本） | 消さない |
+| 記録用（非公開） | `published/{seq}.json`、`keysets/{seq}.json`、`samples/{submissionId}/prompts.json`（見本用のプロンプト）、`reviews/{submissionId}/{samplesId}.json`（見本）、`agent-samples/{submissionId}/{runId}.json`（準備役の見本、DES-016 G-8） | 消さない |
 | 受付用（非公開） | `intake/{channelId}/{submissionId}.png`（アイコン） | パッケージと同じ |
 | 受付用（非公開） | `intake-col/{collectionId}/{submissionId}.zip`、`archive-col/{collectionId}/{submissionId}.zip` | チャンネルと同じ（M-4）。素材集の ID はチャンネルの ID と重なりうるので、接頭辞を分ける |
 | 公開用（CloudFront） | `col/{sha256}.zip` | 消さない（チャンネルのパッケージと同じ） |

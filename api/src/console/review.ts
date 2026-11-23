@@ -84,6 +84,56 @@ export async function getSamplePrompts(deps: Deps, req: Request): Promise<Respon
   return json(200, JSON.parse(body));
 }
 
+/** A run left running this long is taken as stopped: AgentSamples gives up within 5 minutes (DES-016 G-12). */
+const AGENT_RUN_STALE_MS = 10 * 60_000;
+/** How far the review's day may be from today (G-2). */
+const AGENT_DATE_DAYS = 30;
+
+/** Today in Japan, as YYYY-MM-DD. */
+const japanDay = (at: Date) => new Date(at.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+
+/** The preparer's samples' runs of a submission, newest first (DES-016 G-8). */
+async function agentRuns(deps: Deps, submissionId: string): Promise<Record<string, unknown>[]> {
+  const keys = await deps.agentSamples!.listRecords(`agent-samples/${submissionId}/`);
+  const runs = await Promise.all(keys.map(async (k) => deps.readRecord(k)));
+  return runs.flatMap((r) => (r ? [JSON.parse(r) as Record<string, unknown>] : [])).sort((a, b) => String(b.runId).localeCompare(String(a.runId)));
+}
+
+/**
+ * Starts the preparer's samples (DES-016 G-1・G-2・G-12): a channel that plans, in review, one run at a time. The run
+ * is recorded as running before the Lambda is started; the Lambda writes it again, done or failed.
+ */
+export async function requestAgentSamples(deps: Deps, req: Request): Promise<Response> {
+  requireOperator(req);
+  if (!deps.agentSamples) fail('not_found', "the preparer's samples are not deployed here");
+  const channelId = req.params.channelId!;
+  const sub = await loadSubmission(deps, channelId, req.params.submissionId!);
+  const submissionId = String(sub.submissionId);
+  if (sub.state !== 'in_review') fail('invalid_state', `the submission is ${String(sub.state)}, not in_review`);
+  const prompts = sub.samplesKey ? await deps.readRecord(String(sub.samplesKey)) : undefined;
+  if (!prompts || (JSON.parse(prompts) as { agentPlan?: boolean }).agentPlan !== true) fail('not_planned', "the channel's agent.mode is not plan");
+  const now = deps.now();
+  const body = req.body === undefined || req.body === null ? {} : object(req.body);
+  const today = japanDay(now);
+  const date = text(body, 'date', { max: 10, optional: true, pattern: /^\d{4}-\d{2}-\d{2}$/ }) ?? today;
+  const days = (Date.parse(date) - Date.parse(today)) / 86_400_000;
+  if (Number.isNaN(days) || Math.abs(days) > AGENT_DATE_DAYS) fail('invalid_request', `date must be a day within ${AGENT_DATE_DAYS} days of ${today}`);
+  const running = (await agentRuns(deps, submissionId)).find((r) => r.state === 'running' && now.getTime() - Date.parse(String(r.requestedAt)) < AGENT_RUN_STALE_MS);
+  if (running) fail('already_running', `run ${String(running.runId)} is still running`);
+  const runId = ulid(now.getTime());
+  await deps.writeRecord(`agent-samples/${submissionId}/${runId}.json`, JSON.stringify({ runId, state: 'running', date, requestedBy: req.caller.sub, requestedAt: now.toISOString() }));
+  await deps.agentSamples!.invoke({ channelId, submissionId, runId });
+  return json(202, { runId });
+}
+
+/** The preparer's samples of a submission, newest first (DES-016 G-8・G-10). */
+export async function listAgentSamples(deps: Deps, req: Request): Promise<Response> {
+  requireOperator(req);
+  const sub = await loadSubmission(deps, req.params.channelId!, req.params.submissionId!);
+  if (!deps.agentSamples) return json(200, { items: [] });
+  return json(200, { items: await agentRuns(deps, String(sub.submissionId)) });
+}
+
 /** Keeps the AI's replies (never the operator's API key, API-001 C-13) for the review record. */
 export async function saveSamples(deps: Deps, req: Request): Promise<Response> {
   requireOperator(req);

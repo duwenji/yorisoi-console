@@ -26,6 +26,7 @@ import { existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import type { EnvConfig } from './config.js';
 import { logGroupFor } from './common.js';
+import { MODELS } from './relay-config.js';
 
 export interface ConsoleAppProps {
   config: EnvConfig;
@@ -463,6 +464,81 @@ export class ConsoleApp extends Construct {
     props.publicBucket.grantRead(draftCheck, 'col/*');
     consoleFn.addEnvironment('DRAFT_CHECK_FUNCTION', draftCheck.functionName);
     draftCheck.grantInvoke(consoleFn);
+
+    // The preparer's samples for the review (DES-016): the validator's code, started by the console API without
+    // waiting. It reads the tiles' delivered files, so it is only where the spot tiles are.
+    if (tiles) {
+      const places = new ssm.StringParameter(this, 'AgentSamplePlaces', {
+        parameterName: `/yorisoi-console/${config.name}/agent-sample-places`,
+        description: "The sample places of the preparer's samples (DES-016 G-3): a city, a suburb and the countryside",
+        // Fukui: the first prefecture whose ledger is published. Changed here, so a deploy keeps it.
+        stringValue: JSON.stringify([
+          { code: '182010', label: '都市' },
+          { code: '182079', label: '郊外' },
+          { code: '183822', label: 'いなか' },
+        ]),
+      });
+      const relayParam = (name: string) => `/yorisoi-ai-relay/${config.name}/${name}`;
+      const agentSamples = new lambda.Function(this, 'AgentSamples', {
+        runtime: lambda.Runtime.JAVA_21,
+        architecture: lambda.Architecture.ARM_64,
+        handler: 'console.validator.AgentSamplesHandler::handleRequest',
+        code: lambda.Code.fromAsset(props.validatorZip),
+        memorySize: 1536,
+        timeout: Duration.minutes(5),
+        // A run is written failed by itself; one that never finishes is taken as stopped after 10 minutes (G-12).
+        retryAttempts: 0,
+        ...logGroupFor(this, 'AgentSamplesLogs', config),
+        environment: {
+          TABLE_NAME: props.table.tableName,
+          INTAKE_BUCKET: intakeBucket.bucketName,
+          RECORDS_BUCKET: props.recordsBucket.bucketName,
+          TILES_BUCKET: tiles.bucket,
+          SAMPLE_PLACES_PARAM: places.parameterName,
+          MODEL_AGENT_PARAM: relayParam('model-agent'),
+          MODEL_HINTS_PARAM: relayParam('model-hints'),
+          MODELS: JSON.stringify(MODELS.map(({ id, profile }) => ({ id, profile }))),
+          JAVA_TOOL_OPTIONS: '-XX:+TieredCompilation -XX:TieredStopAtLevel=1',
+        },
+      });
+      props.table.grantReadData(agentSamples);
+      intakeBucket.grantRead(agentSamples, 'intake/*');
+      props.recordsBucket.grantReadWrite(agentSamples, 'agent-samples/*');
+      const tilesObject = (key: string) => `arn:${stack.partition}:s3:::${tiles.bucket}/${key}`;
+      agentSamples.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['s3:GetObject'],
+        resources: [tilesObject('web-sources/*'), tilesObject('web-exclusion.json'), tilesObject('season-obs/*'), tilesObject('municipality-points/*')],
+      }));
+      // With ListBucket on these prefixes, a file not delivered yet is NoSuchKey rather than AccessDenied.
+      agentSamples.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['s3:ListBucket'], resources: [`arn:${stack.partition}:s3:::${tiles.bucket}`],
+        conditions: { StringLike: { 's3:prefix': ['web-sources/*', 'web-exclusion.json', 'season-obs/*', 'municipality-points/*'] } },
+      }));
+      places.grantRead(agentSamples);
+      agentSamples.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['ssm:GetParameter'],
+        resources: ['model-agent', 'model-hints'].map((n) => `arn:${stack.partition}:ssm:${stack.region}:${stack.account}:parameter${relayParam(n)}`),
+      }));
+      // The relay's models (API-AI-RELAY R-5), the same resources as the relay's grant.
+      agentSamples.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['bedrock:InvokeModel'],
+        resources: MODELS.flatMap((m) =>
+          m.inferenceProfile
+            ? [
+                `arn:${stack.partition}:bedrock:${stack.region}:${stack.account}:inference-profile/${m.profile}`,
+                `arn:${stack.partition}:bedrock:ap-northeast-1::foundation-model/${m.foundationModel}`,
+                `arn:${stack.partition}:bedrock:ap-northeast-3::foundation-model/${m.foundationModel}`,
+              ]
+            : [`arn:${stack.partition}:bedrock:${stack.region}::foundation-model/${m.foundationModel}`],
+        ),
+      }));
+      props.recordsBucket.grantRead(consoleFn, 'agent-samples/*');
+      consoleFn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['s3:ListBucket'], resources: [props.recordsBucket.bucketArn], conditions: { StringLike: { 's3:prefix': ['agent-samples/*'] } },
+      }));
+      consoleFn.addEnvironment('AGENT_SAMPLES_FUNCTION', agentSamples.functionName);
+      agentSamples.grantInvoke(consoleFn);
+    }
 
     // ---- the publishers' emails (ARCH-001 A-19, API-001 C-14) ----
     const deadNotices = new sqs.Queue(this, 'NotifyDeadLetters', { retentionPeriod: Duration.days(14), enforceSSL: true });

@@ -49,6 +49,8 @@ const STATUS: Record<ProblemCode, number> = {
   pending_submission_exists: 409,
   invalid_state: 409,
   version_not_newer: 409,
+  not_planned: 409,
+  already_running: 409,
   precondition_failed: 412,
   precondition_required: 428,
   payload_too_large: 413,

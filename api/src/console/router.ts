@@ -84,6 +84,8 @@ const ROUTES: [string, string, Handler][] = [
   ['GET', '/api/admin/channels/{channelId}/submissions/{submissionId}/package', review.getSubmissionPackage],
   ['GET', '/api/admin/channels/{channelId}/submissions/{submissionId}/sample-prompts', review.getSamplePrompts],
   ['POST', '/api/admin/channels/{channelId}/submissions/{submissionId}/samples', review.saveSamples],
+  ['POST', '/api/admin/channels/{channelId}/submissions/{submissionId}/agent-samples', review.requestAgentSamples],
+  ['GET', '/api/admin/channels/{channelId}/submissions/{submissionId}/agent-samples', review.listAgentSamples],
   ['GET', '/api/admin/channels/{channelId}/submissions/{submissionId}/reviews', review.listReviews],
   ['POST', '/api/admin/channels/{channelId}/submissions/{submissionId}/start', review.startReview],
   ['POST', '/api/admin/channels/{channelId}/submissions/{submissionId}/release', review.releaseReview],

@@ -363,3 +363,51 @@ describe('key transfers', () => {
     expect((await call(alice, 'GET', '/api/publisher')).body.activeAccountId).toBe(first.body.fromAccountId);
   });
 });
+
+describe("the preparer's samples (DES-016)", () => {
+  async function inReview(agentPlan: boolean) {
+    const sid = await awaitingReview();
+    records.set(`samples/${sid}/prompts.json`, JSON.stringify({ generatedBy: 'v', agentPlan, scenarios: [] }));
+    await call(operator, 'POST', `${base(sid)}/start`, { ifMatch: 2 });
+    return sid;
+  }
+  let invoked: { channelId: string; submissionId: string; runId: string }[];
+  beforeEach(() => {
+    invoked = [];
+    deps.agentSamples = {
+      invoke: async (e) => void invoked.push(e),
+      listRecords: async (prefix) => [...records.keys()].filter((k) => k.startsWith(prefix)),
+    };
+  });
+
+  it('starts a run for a channel that plans, recorded as running, one at a time', async () => {
+    const sid = await inReview(true);
+    expect((await call(alice, 'POST', `${base(sid)}/agent-samples`)).body.code).toBe('forbidden');
+    const started = await call(operator, 'POST', `${base(sid)}/agent-samples`, { body: { date: '2026-10-20' } });
+    expect(started.status).toBe(202);
+    expect(invoked).toEqual([{ channelId: 'kamakura-history', submissionId: sid, runId: started.body.runId }]);
+    expect(JSON.parse(records.get(`agent-samples/${sid}/${started.body.runId}.json`)!)).toMatchObject({ state: 'running', date: '2026-10-20', requestedBy: 'op-1' });
+    expect((await call(operator, 'POST', `${base(sid)}/agent-samples`)).body.code).toBe('already_running');
+
+    // The Lambda writes the run again; the list is newest first.
+    const key = `agent-samples/${sid}/${started.body.runId}.json`;
+    records.set(key, JSON.stringify({ ...JSON.parse(records.get(key)!), state: 'done', result: { places: [] } }));
+    const again = await call(operator, 'POST', `${base(sid)}/agent-samples`);
+    expect(again.status).toBe(202);
+    const list = await call(operator, 'GET', `${base(sid)}/agent-samples`);
+    expect(list.body.items.map((r: { runId: string; state: string }) => [r.runId, r.state])).toEqual([[again.body.runId, 'running'], [started.body.runId, 'done']]);
+  });
+
+  it("turns away a submission not in review, a channel that doesn't plan, and a day too far", async () => {
+    const sid = await awaitingReview();
+    expect((await call(operator, 'POST', `${base(sid)}/agent-samples`)).body.code).toBe('invalid_state');
+    records.set(`samples/${sid}/prompts.json`, JSON.stringify({ generatedBy: 'v', agentPlan: false, scenarios: [] }));
+    await call(operator, 'POST', `${base(sid)}/start`, { ifMatch: 2 });
+    const off = await call(operator, 'POST', `${base(sid)}/agent-samples`);
+    expect([off.status, off.body.code]).toEqual([409, 'not_planned']);
+    records.set(`samples/${sid}/prompts.json`, JSON.stringify({ generatedBy: 'v', agentPlan: true, scenarios: [] }));
+    expect((await call(operator, 'POST', `${base(sid)}/agent-samples`, { body: { date: '2027-03-01' } })).body.code).toBe('invalid_request');
+    expect((await call(operator, 'POST', `${base(sid)}/agent-samples`, { body: { date: '11/23' } })).body.code).toBe('invalid_request');
+    expect(invoked).toEqual([]);
+  });
+});
