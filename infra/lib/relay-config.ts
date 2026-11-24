@@ -91,7 +91,7 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     agentModel: 'qwen3-235b',
     hintsModel: 'kimi-k2-5',
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
-    dailyLimit: 100,
+    dailyLimit: 30,
     monthlyBudgetUsd: 10,
     // Development keeps cost to the minimum: no WAF, and a key that changes with each deploy.
     waf: false,
@@ -107,7 +107,7 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     hintsModel: 'kimi-k2-5',
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
     integritySecretName: 'yorisoi-ai-relay/prod/play-integrity',
-    dailyLimit: 100,
+    dailyLimit: 30,
     // Decided before production (API-AI-RELAY 未決事項 No.2).
     monthlyBudgetUsd: 20,
     waf: true,

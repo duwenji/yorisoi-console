@@ -51,7 +51,7 @@ export class RelayStack extends Stack {
     const dailyLimit = new ssm.StringParameter(this, 'DailyLimit', {
       parameterName: `/yorisoi-ai-relay/${config.name}/daily-limit`,
       stringValue: String(config.dailyLimit),
-      description: 'Calls a day per install on the operator’s AI: an integer from 5 to 100 (API-AI-RELAY R-14)',
+      description: 'Calls a day per install on the operator’s AI: an integer from 5 to 300, 30 by default (API-AI-RELAY R-2, R-14)',
     });
     const monthlyBudget = new ssm.StringParameter(this, 'MonthlyBudget', {
       parameterName: `/yorisoi-ai-relay/${config.name}/monthly-budget-usd`,

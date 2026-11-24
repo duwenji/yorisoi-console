@@ -15,7 +15,7 @@ const env = (name: string) => {
 };
 
 /** The daily limit the operator may set (API-AI-RELAY R-14), and what is used otherwise. */
-export const LIMIT_RANGE = { min: 5, max: 100, fallback: 100 } as const;
+export const LIMIT_RANGE = { min: 5, max: 300, fallback: 30 } as const;
 const SETTINGS_SECONDS = 300;
 
 /** What a bad value falls back to: the configured budget, and the configured models and defaults. */

@@ -256,11 +256,11 @@ describe('settings (R-5, R-14, V-12)', () => {
   const metric = (name: string, value: number) => (seen[name] = value);
   beforeEach(() => (seen = {}));
 
-  it('uses 5 to 100 as set, and 30 with a report otherwise', () => {
+  it('uses 5 to 300 as set, and 30 with a report otherwise', () => {
     expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, monthlyBudgetUsd: 20, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI });
     expect(seen.InvalidSetting).toBe(0);
-    for (const bad of ['4', '101', '30.5', 'many', undefined]) {
-      expect(readSettings({ dailyLimit: bad, monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric).dailyLimit).toBe(100);
+    for (const bad of ['4', '301', '30.5', 'many', undefined]) {
+      expect(readSettings({ dailyLimit: bad, monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric).dailyLimit).toBe(30);
       expect(seen.InvalidSetting).toBe(1);
     }
     expect(readSettings({ dailyLimit: '30', monthlyBudgetUsd: '-1', model: 'deepseek-v3-2' }, defaults, metric).monthlyBudgetUsd).toBe(5);
