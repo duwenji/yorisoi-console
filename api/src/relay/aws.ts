@@ -165,14 +165,35 @@ async function build(): Promise<RelayPorts> {
   };
 }
 
-/** The Play billing client, when its secret is there; a missing secret isn't an error yet (R-20). */
+/**
+ * The Play billing client, when its secret is there and holds a service account key (R-20). Without one,
+ * only POST /v1/plan fails (upstream_error); the rest of the relay goes on, and the operator is told.
+ */
 async function playBilling(secrets: SecretsManagerClient, id: string | undefined): Promise<PlayBilling | undefined> {
   if (!id) return undefined;
+  let raw: string;
   try {
-    return new PlayBilling(JSON.parse(await secret(secrets, id)) as ServiceAccount);
+    raw = await secret(secrets, id);
   } catch (e) {
     if ((e as { name?: string })?.name === 'ResourceNotFoundException') return undefined;
     throw e;
+  }
+  const account = parseAccount(raw);
+  if (!account) {
+    console.error(JSON.stringify({ event: 'error', error: 'PlayBillingSecret', message: 'The secret is not a service account key (JSON with client_email and private_key)' }));
+    emitMetric('InvalidSetting', 1);
+    return undefined;
+  }
+  return new PlayBilling(account);
+}
+
+/** A service account key, or undefined when the text isn't one. */
+export function parseAccount(raw: string): ServiceAccount | undefined {
+  try {
+    const v = JSON.parse(raw) as Partial<ServiceAccount>;
+    return typeof v?.client_email === 'string' && typeof v.private_key === 'string' ? (v as ServiceAccount) : undefined;
+  } catch {
+    return undefined;
   }
 }
 

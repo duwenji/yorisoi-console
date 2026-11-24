@@ -110,7 +110,7 @@ aws secretsmanager create-secret --name yorisoi-ai-relay/prod/play-integrity --s
 MSYS_NO_PATHCONV=1 aws secretsmanager create-secret --profile sanpo-dev --region ap-northeast-1   --name yorisoi-ai-relay/dev/play-billing --secret-string file://service-account.json
 ```
 
-Lambda は、新しいコンテナで鍵を読む。入れたあとは配備し直すか、数時間待つ。Play Console の権限は、付けてから効くまで 1 日ほどかかることがある（それまでは Google が 401・403 を返し、`/v1/plan` は `upstream_error`）。
+PowerShell では頭の `MSYS_NO_PATHCONV=1` を外し、`file://C:/…/service-account.json` と `//` と `/` で書く（`file:C:\…` だとパスの文字列がそのまま入る。そのときは中継は動き続け、`/v1/plan` だけが `upstream_error` になり、「設定の値が正しくない」の警報が届く）。Lambda は、新しいコンテナで鍵を読む。入れたあとは配備し直すか、数時間待つ。Play Console の権限は、付けてから効くまで 1 日ほどかかることがある（それまでは Google が 401・403 を返し、`/v1/plan` は `upstream_error`）。
 
 開発用の中継はライセンス テスター（Play Console → 設定 → ライセンス テスト）の試し購入も受け、本番は受けない（R-19）。商品 `plus` とその基本プラン（`monthly`・`yearly`）は、SanpoGuide の Play Console の手順（`docs/play-console.md`）で作る。
 
