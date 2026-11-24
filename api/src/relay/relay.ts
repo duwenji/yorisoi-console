@@ -172,6 +172,11 @@ const TOKEN_SECONDS = 24 * 3600;
 const QUOTA_DAYS = 7;
 /** A subscription's record is kept this long after it expires (R-13). */
 const PLAN_DAYS = 30;
+/**
+ * While Google renews a subscription it can still say active with the last period's expiry; the plan then
+ * holds this long, and the app sends the purchase again after it (R-18).
+ */
+const RENEWAL_MINUTES = 15;
 
 const JST_MS = 9 * 3600 * 1000;
 /** The day in Japan, `YYYY-MM-DD`; counts go back to zero at midnight there. */
@@ -336,14 +341,17 @@ export async function plan(ports: RelayPorts, authorization: string | undefined,
   const check = await ports.purchases.check(caller.packageName, purchaseToken);
   if (!check || !check.productIds.includes(productId)) throw new RelayError('invalid_request', 'The purchase is not this app’s plan');
   const now = ports.now();
-  if (!check.active || !check.expiresAt || check.expiresAt <= now.toISOString() || (check.test && !ports.acceptTestPurchases)) {
+  if (!check.active || !check.expiresAt || (check.test && !ports.acceptTestPurchases)) {
     ports.metric('PlanNotActive', 1);
     throw new RelayError('plan_not_active', 'The plan is not active');
   }
   if (!check.acknowledged) await ports.purchases.acknowledge(caller.packageName, productId, purchaseToken);
 
   const hash = sha256(purchaseToken);
-  const expires = new Date(check.expiresAt);
+  // Active as Google says, until its expiry or, while a renewal is pending, a little longer.
+  const renewing = new Date(now.getTime() + RENEWAL_MINUTES * 60 * 1000);
+  const expires = new Date(Math.max(new Date(check.expiresAt).getTime(), renewing.getTime()));
+  const expiresAt = expires.toISOString();
   await ports.db.send(
     new PutCommand({
       TableName: ports.table,
@@ -352,7 +360,7 @@ export async function plan(ports: RelayPorts, authorization: string | undefined,
         SK: 'PLAN',
         package: caller.packageName,
         productId,
-        expiresAt: check.expiresAt,
+        expiresAt,
         checkedAt: now.toISOString(),
         ttl: epoch(expires) + PLAN_DAYS * 24 * 3600,
       },
@@ -364,12 +372,12 @@ export async function plan(ports: RelayPorts, authorization: string | undefined,
       Key: key,
       UpdateExpression: 'SET #p = :p, planExpiresAt = :e',
       ExpressionAttributeNames: { '#p': 'plan' },
-      ExpressionAttributeValues: { ':p': hash, ':e': check.expiresAt },
+      ExpressionAttributeValues: { ':p': hash, ':e': expiresAt },
     }),
   );
   ports.metric('PlanChecked', 1);
   const plus: Caller = { ...caller, plan: 'plus', counter: `P-${hash}` };
-  return { plan: { name: 'plus', expiresAt: check.expiresAt }, quota: await quotaOf(ports, plus, (await ports.settings()).plusLimit) };
+  return { plan: { name: 'plus', expiresAt }, quota: await quotaOf(ports, plus, (await ports.settings()).plusLimit) };
 }
 
 /** The uses the relay counts and logs (API-AI-RELAY `kind`; platform AGENT A-45). */

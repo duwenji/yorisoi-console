@@ -469,6 +469,19 @@ describe('たっぷりプラン (API-AI-RELAY R-15〜R-18)', () => {
     expect(await call('POST', '/v1/plan', { purchaseToken: 'pt', productId: 'plus' }, t)).toMatchObject({ status: 502, body: { code: 'upstream_error' } });
   });
 
+  it('holds while Google still says active with the last period’s expiry (a renewal pending)', async () => {
+    // now is 03:00; the period ended at 02:59 but Google hasn't renewed it yet.
+    purchase = () => active({ expiresAt: '2026-10-19T02:59:00.000Z' });
+    const t = await token();
+    const res = await call('POST', '/v1/plan', { purchaseToken: 'pt', productId: 'plus' }, t);
+    expect(res.status).toBe(200);
+    expect(res.body.plan.expiresAt).toBe('2026-10-19T03:15:00.000Z');
+    now = new Date('2026-10-19T03:14:00.000Z');
+    expect((await call('GET', '/v1/quota', undefined, t)).body.plan).toBe('plus');
+    now = new Date('2026-10-19T03:15:01.000Z');
+    expect((await call('GET', '/v1/quota', undefined, t)).body.plan).toBe('free');
+  });
+
   it('is free again after the expiry, and in a new session until the purchase is sent again (R-18)', async () => {
     purchase = () => active({ expiresAt: '2026-10-19T04:00:00.000Z' });
     const t = await token();
