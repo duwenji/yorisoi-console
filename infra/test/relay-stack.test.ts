@@ -15,6 +15,16 @@ describe('RelayStack', () => {
   const prod = template('prod');
   const dev = template('dev');
 
+  it('keeps each day’s distribution of calls, at 00:30 JST (platform value-proposition H-9)', () => {
+    for (const t of [prod, dev]) {
+      t.hasResourceProperties('AWS::Scheduler::Schedule', { ScheduleExpression: 'cron(30 15 * * ? *)' });
+      t.hasResourceProperties('AWS::Lambda::Function', {
+        Environment: { Variables: Match.objectLike({ PARAM_DAILY_LIMIT: Match.anyValue(), TABLE_NAME: Match.anyValue() }) },
+        Timeout: 300,
+      });
+    }
+  });
+
   it('calls only the listed models in Japan, starting with DeepSeek V3.2 in Tokyo (API-AI-RELAY R-5)', () => {
     const policies = JSON.stringify(prod.findResources('AWS::IAM::Policy'));
     for (const name of [':bedrock:ap-northeast-1::foundation-model/deepseek.v3.2', 'inference-profile/jp.anthropic.claude-haiku-4-5-20251001-v1:0', 'ap-northeast-3::foundation-model/anthropic.claude-haiku-4-5']) {

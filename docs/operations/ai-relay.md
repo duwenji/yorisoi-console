@@ -9,7 +9,8 @@
 | API Gateway（REST API、ステージ `api`） | `/v1/session/challenge`・`/v1/session`・`/v1/quota`・`/v1/generate`（話し手と手がかり作り）・`/v1/agent`（準備役。platform AGENT）。本番は AWS WAF で送信元ごとに 5 分 300 回まで |
 | Lambda（`api/src/relay/`） | 端末の確認、回数、長さの確認、Bedrock の呼び出し。準備役は、中継が持つ道具の定義（`packages/protocol/src/agent-tools.v1.json`。platform の写しで、validator のテストで比べる）で Converse の `toolConfig` を組む。プロンプトと出力はログに書かない |
 | Bedrock | 下の表のモデルを、日本の中で処理する形（東京リージョンのモデルか jp 推論プロファイル）で、Converse API で呼ぶ。Lambda のロールで呼び（キーを持たない）、ロールは表のモデルしか呼べない |
-| DynamoDB | nonce・トークン・端末ごとの 1 日の回数・月の費用。どれも期限で消える |
+| DynamoDB | nonce・トークン・端末ごとの 1 日の回数（7 日）・月の費用・日ごとの回数の分布（400 日）。どれも期限で消える |
+| 日ごとの集計（Lambda `api/src/relay/usage-handler.ts`、毎日 0 時 30 分） | 前の日の端末ごとの回数から、端末を区別しない分布だけを残し、CloudWatch のメトリクスにも出す（[回数の分布を見る](#回数の分布を見る)） |
 | Parameter Store | `/yorisoi-ai-relay/<env>/model`（話し手のモデル）・`/yorisoi-ai-relay/<env>/model-agent`（準備役のモデル）・`/yorisoi-ai-relay/<env>/model-hints`（手がかり作りのモデル）・`/yorisoi-ai-relay/<env>/daily-limit`（1 日の上限）・`/yorisoi-ai-relay/<env>/monthly-budget-usd`（月の予算） |
 | CloudWatch の警報 → SNS（メール） | 予算の 80%、予算に達して止まった、設定の値が正しくない、Bedrock の失敗が 5 分で 10 回 |
 
@@ -96,6 +97,34 @@ aws secretsmanager create-secret --name yorisoi-ai-relay/prod/play-integrity --s
 ```
 
 鍵を入れ替えるときは、新しい鍵で `put-secret-value` し、Lambda の新しいコンテナが読むまで（長くて数時間）古い鍵を残してから Google Cloud で古い鍵を消す。
+
+## 回数の分布を見る
+
+アプリ利用者 1 人の 1 日あたりの回数（platform value-proposition H-9）を見る。端末ごとの回数は 7 日で消えるので、毎日 0 時 30 分（日本時間）に、前の日の分布を `USAGE` / `DAY#{日付}` に残す（400 日）。中身は次のとおりで、インストール ID は入らない。
+
+| 項目 | 内容 |
+|---|---|
+| `installs` | その日に運営の AI を使った端末の数 |
+| `calls` | 回数の合計 |
+| `median`・`p90`・`max` | 端末ごとの回数の中央値・90% の値・最大 |
+| `limit`・`atLimit` | 集計したときの 1 日の上限と、上限に達した端末の数 |
+
+```sh
+# Git Bash ではパスの書き換えを止める
+export MSYS_NO_PATHCONV=1
+P="--profile sanpo-dev --region ap-northeast-1"
+T=$(aws ssm get-parameter $P --name /yorisoi-ai-relay/dev/table-name --query Parameter.Value --output text)
+aws dynamodb query $P --table-name "$T" --key-condition-expression "PK = :u"   --expression-attribute-values '{":u":{"S":"USAGE"}}'   --query "Items[].[SK.S, installs.N, calls.N, median.N, p90.N, max.N, atLimit.N]" --output text
+```
+
+CloudWatch では、名前空間 `YorisoiAiRelay` の `UsageInstalls`・`UsageCalls`・`UsageMedian`・`UsageP90`・`UsageMax`・`UsageAtLimit`（集計した時刻に 1 点）で見られる。集計し損ねた日は、7 日以内なら日付を渡して Lambda（`YorisoiAiRelay-<env>-DailyUsage…`）を動かし直す（`{"day":"2026-11-24"}`）。
+
+1 回あたりの費用は、ログ（`YorisoiAiRelay-<env>-RelayLogs…`）の `generate` の行のトークン数と、上の表の単価から出す。CloudWatch Logs Insights で次のように集める。
+
+```
+filter event = "generate"
+| stats count(*) as calls, sum(inputTokens) as inTok, sum(outputTokens) as outTok by kind, model
+```
 
 ## 確かめる
 
