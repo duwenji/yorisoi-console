@@ -1,5 +1,5 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
+import { GetParametersCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { emitMetric, LIMIT_RANGE } from './aws.js';
 import { recordDailyUsage, type DailyUsage } from './usage.js';
@@ -15,10 +15,13 @@ export async function handler(event: { day?: unknown } = {}): Promise<DailyUsage
       db,
       table: process.env.TABLE_NAME!,
       now: () => new Date(),
-      dailyLimit: async () => {
-        const out = await ssm.send(new GetParameterCommand({ Name: process.env.PARAM_DAILY_LIMIT! }));
-        const limit = Number(out.Parameter?.Value);
-        return Number.isInteger(limit) && limit >= LIMIT_RANGE.min && limit <= LIMIT_RANGE.max ? limit : LIMIT_RANGE.fallback;
+      limits: async () => {
+        const out = await ssm.send(new GetParametersCommand({ Names: [process.env.PARAM_DAILY_LIMIT!, process.env.PARAM_DAILY_LIMIT_PLUS!] }));
+        const read = (name: string, fallback: number) => {
+          const limit = Number(out.Parameters?.find((p) => p.Name === name)?.Value);
+          return Number.isInteger(limit) && limit >= LIMIT_RANGE.min && limit <= LIMIT_RANGE.max ? limit : fallback;
+        };
+        return { free: read(process.env.PARAM_DAILY_LIMIT!, LIMIT_RANGE.fallback), plus: read(process.env.PARAM_DAILY_LIMIT_PLUS!, LIMIT_RANGE.plusFallback) };
       },
       metric: emitMetric,
     },

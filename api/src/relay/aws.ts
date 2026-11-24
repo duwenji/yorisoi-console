@@ -5,6 +5,7 @@ import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-sec
 import { GetParametersCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { PlayIntegrity, type ServiceAccount } from './integrity.js';
+import { PlayBilling } from './play-billing.js';
 import { AGENT_TOOLS } from '@yorisoi-console/protocol/agent-tools';
 import type { AgentCall, AgentMessage, AgentReply, ModelChoice, ModelReply, RelayPorts, Settings } from './relay.js';
 
@@ -14,8 +15,8 @@ const env = (name: string) => {
   return value;
 };
 
-/** The daily limit the operator may set (API-AI-RELAY R-14), and what is used otherwise. */
-export const LIMIT_RANGE = { min: 5, max: 300, fallback: 30 } as const;
+/** The daily limits the operator may set (API-AI-RELAY R-2, R-14), and what is used otherwise. */
+export const LIMIT_RANGE = { min: 5, max: 300, fallback: 30, plusFallback: 200 } as const;
 const SETTINGS_SECONDS = 300;
 
 /** What a bad value falls back to: the configured budget, and the configured models and defaults. */
@@ -32,12 +33,16 @@ export interface SettingDefaults {
 
 /** Checks the operator's values; a bad one is replaced and reported (R-5, R-14). */
 export function readSettings(
-  raw: { dailyLimit?: string; monthlyBudgetUsd?: string; model?: string; agentModel?: string; hintsModel?: string },
+  raw: { dailyLimit?: string; plusLimit?: string; monthlyBudgetUsd?: string; model?: string; agentModel?: string; hintsModel?: string },
   defaults: SettingDefaults,
   metric: (name: string, value: number) => void,
 ): Settings {
+  const inRange = (n: number) => Number.isInteger(n) && n >= LIMIT_RANGE.min && n <= LIMIT_RANGE.max;
   const limit = Number(raw.dailyLimit);
-  const limitOk = Number.isInteger(limit) && limit >= LIMIT_RANGE.min && limit <= LIMIT_RANGE.max;
+  const limitOk = inRange(limit);
+  // たっぷりプラン's limit may be left unset: its default is used then (R-14).
+  const plus = Number(raw.plusLimit);
+  const plusOk = raw.plusLimit === undefined || inRange(plus);
   const budget = Number(raw.monthlyBudgetUsd);
   const budgetOk = Number.isFinite(budget) && budget > 0;
   const find = (id: string | undefined) => defaults.models.find((m) => m.id === id);
@@ -45,9 +50,10 @@ export function readSettings(
   // The preparer's and the hint maker's parameters may be left unset: their defaults are used then (R-14).
   const agentChosen = raw.agentModel === undefined ? find(defaults.agentModel) : find(raw.agentModel);
   const hintsChosen = raw.hintsModel === undefined ? find(defaults.hintsModel) : find(raw.hintsModel);
-  metric('InvalidSetting', limitOk && budgetOk && chosen && agentChosen && hintsChosen ? 0 : 1);
+  metric('InvalidSetting', limitOk && plusOk && budgetOk && chosen && agentChosen && hintsChosen ? 0 : 1);
   return {
     dailyLimit: limitOk ? limit : LIMIT_RANGE.fallback,
+    plusLimit: raw.plusLimit !== undefined && plusOk ? plus : LIMIT_RANGE.plusFallback,
     monthlyBudgetUsd: budgetOk ? budget : defaults.monthlyBudgetUsd,
     model: chosen ?? find(defaults.model)!,
     agentModel: agentChosen ?? find(defaults.agentModel)!,
@@ -87,8 +93,11 @@ async function build(): Promise<RelayPorts> {
   const db = DynamoDBDocumentClient.from(new DynamoDBClient({ region }), { marshallOptions: { removeUndefinedValues: true } });
   const installKey = process.env.INSTALL_KEY ?? (await secret(secrets, env('INSTALL_KEY_SECRET_ARN')));
   const integrity = process.env.INTEGRITY_SECRET_ID ? new PlayIntegrity(JSON.parse(await secret(secrets, process.env.INTEGRITY_SECRET_ID)) as ServiceAccount) : undefined;
+  // R-20: its own service account, put in by hand; until then POST /v1/plan answers upstream_error.
+  const billing = await playBilling(secrets, process.env.PLAY_BILLING_SECRET_ID);
   const bedrock = new BedrockRuntimeClient({ region });
   const limitParam = env('PARAM_DAILY_LIMIT');
+  const plusLimitParam = env('PARAM_DAILY_LIMIT_PLUS');
   const budgetParam = env('PARAM_MONTHLY_BUDGET');
   const modelParam = env('PARAM_MODEL');
   const agentModelParam = env('PARAM_MODEL_AGENT');
@@ -111,10 +120,10 @@ async function build(): Promise<RelayPorts> {
     packages: env('PACKAGES').split(','),
     settings: async () => {
       if (settings && settings.until > Date.now()) return settings.value;
-      const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, budgetParam, modelParam, agentModelParam, hintsModelParam] }));
+      const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, plusLimitParam, budgetParam, modelParam, agentModelParam, hintsModelParam] }));
       const value = (name: string) => out.Parameters?.find((p) => p.Name === name)?.Value;
       const read = readSettings(
-        { dailyLimit: value(limitParam), monthlyBudgetUsd: value(budgetParam), model: value(modelParam), agentModel: value(agentModelParam), hintsModel: value(hintsModelParam) },
+        { dailyLimit: value(limitParam), plusLimit: value(plusLimitParam), monthlyBudgetUsd: value(budgetParam), model: value(modelParam), agentModel: value(agentModelParam), hintsModel: value(hintsModelParam) },
         defaults,
         emitMetric,
       );
@@ -150,7 +159,21 @@ async function build(): Promise<RelayPorts> {
     },
     tools: AGENT_TOOLS,
     metric: emitMetric,
+    ...(billing ? { purchases: { check: (pkg, token) => billing.check(pkg, token), acknowledge: (pkg, id, token) => billing.acknowledge(pkg, id, token) } } : {}),
+    plusProducts: env('PLUS_PRODUCTS').split(','),
+    acceptTestPurchases: process.env.ACCEPT_TEST_PURCHASES === 'true',
   };
+}
+
+/** The Play billing client, when its secret is there; a missing secret isn't an error yet (R-20). */
+async function playBilling(secrets: SecretsManagerClient, id: string | undefined): Promise<PlayBilling | undefined> {
+  if (!id) return undefined;
+  try {
+    return new PlayBilling(JSON.parse(await secret(secrets, id)) as ServiceAccount);
+  } catch (e) {
+    if ((e as { name?: string })?.name === 'ResourceNotFoundException') return undefined;
+    throw e;
+  }
 }
 
 /** Bedrock's stop reason as the relay's: cut off, refused, or done (a tool use is done). */

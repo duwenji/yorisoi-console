@@ -21,7 +21,7 @@ beforeEach(async () => {
     db,
     table: fresh.table,
     now: () => new Date('2026-11-24T15:30:00.000Z'), // 00:30 on the 25th in Japan
-    dailyLimit: async () => 100,
+    limits: async () => ({ free: 100, plus: 200 }),
     metric: (name, value) => {
       metrics[name] = value;
     },
@@ -69,7 +69,17 @@ describe('recordDailyUsage', () => {
     expect(kept).toMatchObject(usage);
     expect(Object.keys(kept).some((k) => k.includes('QUOTA'))).toBe(false);
     expect(kept.ttl).toBe(Date.UTC(2026, 10, 24) / 1000 + USAGE_DAYS * 24 * 3600);
-    expect(metrics).toEqual({ UsageInstalls: 3, UsageCalls: 135, UsageMedian: 29, UsageP90: 100, UsageMax: 100, UsageAtLimit: 1 });
+    expect(metrics).toEqual({ UsageInstalls: 3, UsageCalls: 135, UsageMedian: 29, UsageP90: 100, UsageMax: 100, UsageAtLimit: 1, UsagePlusSubscriptions: 0, UsagePlusCalls: 0 });
+  });
+
+  it('keeps たっぷりプラン’s subscriptions apart from free installs', async () => {
+    await put({ PK: 'QUOTA#a', SK: 'DAY#2026-11-24', count: 10 });
+    await put({ PK: 'QUOTA#P-x', SK: 'DAY#2026-11-24', count: 120 });
+    await put({ PK: 'QUOTA#P-y', SK: 'DAY#2026-11-24', count: 200 });
+    const usage = await recordDailyUsage(ports);
+    expect(usage).toMatchObject({ installs: 1, calls: 10, limit: 100 });
+    expect(usage.plus).toEqual({ installs: 2, calls: 320, median: 120, p90: 200, max: 200, limit: 200, atLimit: 1 });
+    expect(metrics).toMatchObject({ UsagePlusSubscriptions: 2, UsagePlusCalls: 320 });
   });
 
   it('redoes a given day', async () => {

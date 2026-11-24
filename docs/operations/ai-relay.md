@@ -6,12 +6,12 @@
 
 | 部品 | 内容 |
 |---|---|
-| API Gateway（REST API、ステージ `api`） | `/v1/session/challenge`・`/v1/session`・`/v1/quota`・`/v1/generate`（話し手と手がかり作り）・`/v1/agent`（準備役。platform AGENT）。本番は AWS WAF で送信元ごとに 5 分 300 回まで |
+| API Gateway（REST API、ステージ `api`） | `/v1/session/challenge`・`/v1/session`・`/v1/quota`・`/v1/generate`（話し手と手がかり作り）・`/v1/agent`（準備役。platform AGENT）・`/v1/plan`（たっぷりプランの購入の確認。R-15）。本番は AWS WAF で送信元ごとに 5 分 300 回まで |
 | Lambda（`api/src/relay/`） | 端末の確認、回数、長さの確認、Bedrock の呼び出し。準備役は、中継が持つ道具の定義（`packages/protocol/src/agent-tools.v1.json`。platform の写しで、validator のテストで比べる）で Converse の `toolConfig` を組む。プロンプトと出力はログに書かない |
 | Bedrock | 下の表のモデルを、日本の中で処理する形（東京リージョンのモデルか jp 推論プロファイル）で、Converse API で呼ぶ。Lambda のロールで呼び（キーを持たない）、ロールは表のモデルしか呼べない |
-| DynamoDB | nonce・トークン・端末ごとの 1 日の回数（7 日）・月の費用・日ごとの回数の分布（400 日）。どれも期限で消える |
+| DynamoDB | nonce・トークン・1 日の回数（無料は端末ごと、たっぷりプランは定期購入ごと。7 日）・たっぷりプランの購入（購入トークンのハッシュ・商品・期限。期限から 30 日）・月の費用・日ごとの回数の分布（400 日）。どれも期限で消える |
 | 日ごとの集計（Lambda `api/src/relay/usage-handler.ts`、毎日 0 時 30 分） | 前の日の端末ごとの回数から、端末を区別しない分布だけを残し、CloudWatch のメトリクスにも出す（[回数の分布を見る](#回数の分布を見る)） |
-| Parameter Store | `/yorisoi-ai-relay/<env>/model`（話し手のモデル）・`/yorisoi-ai-relay/<env>/model-agent`（準備役のモデル）・`/yorisoi-ai-relay/<env>/model-hints`（手がかり作りのモデル）・`/yorisoi-ai-relay/<env>/daily-limit`（1 日の上限）・`/yorisoi-ai-relay/<env>/monthly-budget-usd`（月の予算） |
+| Parameter Store | `/yorisoi-ai-relay/<env>/model`（話し手のモデル）・`/yorisoi-ai-relay/<env>/model-agent`（準備役のモデル）・`/yorisoi-ai-relay/<env>/model-hints`（手がかり作りのモデル）・`/yorisoi-ai-relay/<env>/daily-limit`（無料の 1 日の上限）・`/yorisoi-ai-relay/<env>/daily-limit-plus`（たっぷりプランの 1 日の上限）・`/yorisoi-ai-relay/<env>/monthly-budget-usd`（月の予算） |
 | CloudWatch の警報 → SNS（メール） | 予算の 80%、予算に達して止まった、設定の値が正しくない、Bedrock の失敗が 5 分で 10 回 |
 
 設定は `infra/lib/relay-config.ts` にある。開発用は Play Integrity を確かめず（AR-4）、WAF もない。
@@ -65,7 +65,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-ai-relay/dev/monthly-bu
 ```
 
 - モデルは用途ごとに上の表の値（API-AI-RELAY R-5）。準備役と手がかり作りの値は、消すと `relay-config.ts` の既定（`agentModel`・`hintsModel`）で動く。ほかの値では `relay-config.ts` の既定のモデルで動き、「設定の値が正しくない」の警報が届く。切り替える前に、そのモデルを呼べること（クォータ）を確かめる。呼べないと、すべての生成が `upstream_error` になる
-- 1 日の上限（無料）は 5〜300 の整数で、既定は 30 回（API-AI-RELAY R-2・R-14）。ほかの値では 30 回で動き、「設定の値が正しくない」の警報が届く
+- 1 日の上限は、無料（`daily-limit`、既定 30 回）もたっぷりプラン（`daily-limit-plus`、既定 200 回）も 5〜300 の整数（API-AI-RELAY R-2・R-14）。ほかの値では既定の回数で動き、「設定の値が正しくない」の警報が届く
 - 月の予算は 0 より大きい数（USD）。正しくないときは `relay-config.ts` の値で動く
 - その日の途中で上限を変えても、その日に使った回数はそのまま。新しい上限との差が残りになる
 - CloudFormation は、`relay-config.ts` の値を変えて配備したときだけパラメータを書き換える。手で変えた値は、配備し直しても残る
@@ -98,6 +98,22 @@ aws secretsmanager create-secret --name yorisoi-ai-relay/prod/play-integrity --s
 
 鍵を入れ替えるときは、新しい鍵で `put-secret-value` し、Lambda の新しいコンテナが読むまで（長くて数時間）古い鍵を残してから Google Cloud で古い鍵を消す。
 
+## たっぷりプランの購入の確認の鍵
+
+中継は、アプリが `POST /v1/plan` で送った購入トークンを Google Play Developer API で確かめ、承認する（platform API-AI-RELAY R-15〜R-20）。鍵がないうちは `/v1/plan` が `upstream_error` を返し、アプリは無料のまま動く。開発用と本番で別の鍵にし、配信に使う鍵（SanpoGuide の `tools/play.mjs`）とも分ける（R-20）。
+
+1. Google Cloud のプロジェクトで、サービス アカウント（例: `yorisoi-ai-relay-billing-dev`）を作り、JSON の鍵を作る。Google Cloud の役割は要らない。プロジェクトで Google Play Android Developer API を有効にする
+2. Play Console → ユーザーと権限 → 新しいユーザーを招待 で、サービス アカウントのメールを入れる。アプリの権限で、SanpoGuide に「財務データ、注文、解約アンケートの回答を表示」と「注文と定期購入の管理」だけを付ける
+3. 鍵を Secrets Manager に入れ、手元の JSON は消す
+
+```sh
+MSYS_NO_PATHCONV=1 aws secretsmanager create-secret --profile sanpo-dev --region ap-northeast-1   --name yorisoi-ai-relay/dev/play-billing --secret-string file://service-account.json
+```
+
+Lambda は、新しいコンテナで鍵を読む。入れたあとは配備し直すか、数時間待つ。Play Console の権限は、付けてから効くまで 1 日ほどかかることがある（それまでは Google が 401・403 を返し、`/v1/plan` は `upstream_error`）。
+
+開発用の中継はライセンス テスター（Play Console → 設定 → ライセンス テスト）の試し購入も受け、本番は受けない（R-19）。商品 `plus` とその基本プラン（`monthly`・`yearly`）は、SanpoGuide の Play Console の手順（`docs/play-console.md`）で作る。
+
 ## 回数の分布を見る
 
 アプリ利用者 1 人の 1 日あたりの回数（platform value-proposition H-9）を見る。端末ごとの回数は 7 日で消えるので、毎日 0 時 30 分（日本時間）に、前の日の分布を `USAGE` / `DAY#{日付}` に残す（400 日）。中身は次のとおりで、インストール ID は入らない。
@@ -108,13 +124,14 @@ aws secretsmanager create-secret --name yorisoi-ai-relay/prod/play-integrity --s
 | `calls` | 回数の合計 |
 | `median`・`p90`・`max` | 端末ごとの回数の中央値・90% の値・最大 |
 | `limit`・`atLimit` | 集計したときの 1 日の上限と、上限に達した端末の数 |
+| `plus` | たっぷりプランの同じ数（端末ではなく定期購入ごと）。たっぷりプランが使われた日だけ |
 
 ```sh
 # Git Bash ではパスの書き換えを止める
 export MSYS_NO_PATHCONV=1
 P="--profile sanpo-dev --region ap-northeast-1"
 T=$(aws ssm get-parameter $P --name /yorisoi-ai-relay/dev/table-name --query Parameter.Value --output text)
-aws dynamodb query $P --table-name "$T" --key-condition-expression "PK = :u"   --expression-attribute-values '{":u":{"S":"USAGE"}}'   --query "Items[].[SK.S, installs.N, calls.N, median.N, p90.N, max.N, atLimit.N]" --output text
+aws dynamodb query $P --table-name "$T" --key-condition-expression "PK = :u" \n  --expression-attribute-values '{":u":{"S":"USAGE"}}' \n  --query "Items[].[SK.S, installs.N, calls.N, median.N, p90.N, max.N, atLimit.N]" --output text
 ```
 
 CloudWatch では、名前空間 `YorisoiAiRelay` の `UsageInstalls`・`UsageCalls`・`UsageMedian`・`UsageP90`・`UsageMax`・`UsageAtLimit`（集計した時刻に 1 点）で見られる。集計し損ねた日は、7 日以内なら日付を渡して Lambda（`YorisoiAiRelay-<env>-DailyUsage…`）を動かし直す（`{"day":"2026-11-24"}`）。
