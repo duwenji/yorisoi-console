@@ -7,6 +7,8 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
+import * as scheduler from 'aws-cdk-lib/aws-scheduler';
+import * as targets from 'aws-cdk-lib/aws-scheduler-targets';
 import * as secrets from 'aws-cdk-lib/aws-secretsmanager';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
@@ -142,6 +144,36 @@ export class RelayStack extends Stack {
         ),
       }),
     );
+
+    // H-9 (platform value-proposition): the per-install counts last 7 days, so each day's
+    // distribution, with no install in it, is kept for a year and a month (API-AI-RELAY R-13).
+    const usage = new nodejs.NodejsFunction(this, 'DailyUsage', {
+      projectRoot: repoRoot,
+      depsLockFilePath: `${repoRoot}package-lock.json`,
+      entry: `${repoRoot}api/src/relay/usage-handler.ts`,
+      runtime: lambda.Runtime.NODEJS_22_X,
+      architecture: lambda.Architecture.ARM_64,
+      bundling: { format: nodejs.OutputFormat.ESM, target: 'node22', minify: true, sourceMap: true },
+      memorySize: 256,
+      timeout: Duration.minutes(5),
+      logGroup: new logs.LogGroup(this, 'DailyUsageLogs', {
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+      environment: {
+        RELAY_ENV: config.name,
+        TABLE_NAME: table.tableName,
+        PARAM_DAILY_LIMIT: dailyLimit.parameterName,
+        NODE_OPTIONS: '--enable-source-maps',
+      },
+    });
+    table.grantReadWriteData(usage);
+    dailyLimit.grantRead(usage);
+    new scheduler.Schedule(this, 'DailyUsageSchedule', {
+      schedule: scheduler.ScheduleExpression.cron({ minute: '30', hour: '15' }), // 00:30 JST
+      target: new targets.LambdaInvoke(usage, { input: scheduler.ScheduleTargetInput.fromObject({}) }),
+      description: 'Keep yesterday’s distribution of calls per install (platform value-proposition H-9)',
+    });
 
     const api = new apigw.RestApi(this, 'Api', {
       restApiName: `yorisoi-ai-relay-${config.name}`,
