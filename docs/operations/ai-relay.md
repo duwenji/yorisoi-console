@@ -65,7 +65,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-ai-relay/dev/monthly-bu
 ```
 
 - モデルは用途ごとに上の表の値（API-AI-RELAY R-5）。準備役と手がかり作りの値は、消すと `relay-config.ts` の既定（`agentModel`・`hintsModel`）で動く。ほかの値では `relay-config.ts` の既定のモデルで動き、「設定の値が正しくない」の警報が届く。切り替える前に、そのモデルを呼べること（クォータ）を確かめる。呼べないと、すべての生成が `upstream_error` になる
-- 1 日の上限は 5〜100 の整数（API-AI-RELAY R-14）。ほかの値では既定の 100 回で動き、「設定の値が正しくない」の警報が届く
+- 1 日の上限（無料）は 5〜300 の整数で、既定は 30 回（API-AI-RELAY R-2・R-14）。ほかの値では 30 回で動き、「設定の値が正しくない」の警報が届く
 - 月の予算は 0 より大きい数（USD）。正しくないときは `relay-config.ts` の値で動く
 - その日の途中で上限を変えても、その日に使った回数はそのまま。新しい上限との差が残りになる
 - CloudFormation は、`relay-config.ts` の値を変えて配備したときだけパラメータを書き換える。手で変えた値は、配備し直しても残る
