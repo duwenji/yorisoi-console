@@ -15,6 +15,14 @@ describe('RelayStack', () => {
   const prod = template('prod');
   const dev = template('dev');
 
+  it('checks たっぷりプラン on POST /v1/plan, testers’ purchases on development only (API-AI-RELAY R-15, R-19)', () => {
+    prod.hasResourceProperties('AWS::ApiGateway::Resource', { PathPart: 'plan' });
+    prod.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike({ PLAY_BILLING_SECRET_ID: 'yorisoi-ai-relay/prod/play-billing', PLUS_PRODUCTS: 'plus', ACCEPT_TEST_PURCHASES: 'false' }) },
+    });
+    dev.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ ACCEPT_TEST_PURCHASES: 'true' }) } });
+  });
+
   it('keeps each day’s distribution of calls, at 00:30 JST (platform value-proposition H-9)', () => {
     for (const t of [prod, dev]) {
       t.hasResourceProperties('AWS::Scheduler::Schedule', { ScheduleExpression: 'cron(30 15 * * ? *)' });
@@ -40,12 +48,13 @@ describe('RelayStack', () => {
 
   it('keeps the daily limit and the budget in Parameter Store (R-14)', () => {
     prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/daily-limit', Value: '30' });
+    prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/daily-limit-plus', Value: '200' });
     prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/monthly-budget-usd' });
   });
 
-  it('has the five operations of API-AI-RELAY, the preparer’s included (platform AGENT A-45)', () => {
+  it('has the six operations of API-AI-RELAY, the preparer’s and the plan’s included (platform AGENT A-45, R-15)', () => {
     const methods = Object.values(prod.findResources('AWS::ApiGateway::Method')).map((m) => m.Properties.HttpMethod).sort();
-    expect(methods).toEqual(['GET', 'POST', 'POST', 'POST', 'POST']);
+    expect(methods).toEqual(['GET', 'POST', 'POST', 'POST', 'POST', 'POST']);
   });
 
   it('chooses a model per use: Qwen3 235B for the preparer and Kimi K2.5 for hints, in Tokyo (AGENT A-16)', () => {

@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { awsPorts } from './aws.js';
-import { agent, challenge, generate, quota, RelayError, session, type RelayPorts } from './relay.js';
+import { agent, challenge, generate, plan, quota, RelayError, session, type RelayPorts } from './relay.js';
 
 const HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 
@@ -38,6 +38,8 @@ export async function route(event: APIGatewayProxyEvent, ports: RelayPorts): Pro
         return ok(await generate(ports, auth, parse(event.body)));
       case 'POST /v1/agent':
         return ok(await agent(ports, auth, parse(event.body)));
+      case 'POST /v1/plan':
+        return ok(await plan(ports, auth, parse(event.body)));
       default:
         throw new RelayError('invalid_request', 'Unknown operation');
     }

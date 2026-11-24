@@ -7,6 +7,8 @@ import { checkVerdict, type IntegrityPayload } from '../src/relay/integrity.js';
 import { AGENT_TOOLS } from '@yorisoi-console/protocol/agent-tools';
 import { resetsAt, type AgentCall, type AgentReply, type ModelChoice, type ModelReply, type RelayPorts, type Settings } from '../src/relay/relay.js';
 import { freshTable, startDynamoLocal } from './dynamo-local.js';
+import type { PurchaseCheck } from '../src/relay/play-billing.js';
+import { ScanCommand } from '@aws-sdk/lib-dynamodb';
 
 const PKG = 'io.github.duwenji.yorisoi.sanpoguide';
 const INSTALL = '0b6f3c1e-8a2d-4f0b-9a57-3c2e1d4b5a69';
@@ -26,6 +28,9 @@ let metrics: Record<string, number>;
 let integrity: ((token: string) => string | undefined) | undefined;
 let settings: Settings;
 let counter: number;
+let purchase: ((token: string) => PurchaseCheck | undefined) | undefined;
+let checks: { pkg: string; t: string }[];
+let acks: { pkg: string; id: string; t: string }[];
 
 beforeAll(async () => {
   local = await startDynamoLocal();
@@ -39,10 +44,13 @@ beforeEach(async () => {
   calls = [];
   metrics = {};
   integrity = undefined;
-  settings = { dailyLimit: 3, monthlyBudgetUsd: 5, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI };
+  settings = { dailyLimit: 3, plusLimit: 6, monthlyBudgetUsd: 5, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI };
   agentReply = { toolUses: [{ id: 't1', name: 'read_page', input: { ids: ['P1'] } }], stop: 'end', inputTokens: 1500, outputTokens: 80 };
   agentCalls = [];
   counter = 0;
+  purchase = undefined;
+  checks = [];
+  acks = [];
   ports = {
     db: fresh.db,
     table: fresh.table,
@@ -68,6 +76,11 @@ beforeEach(async () => {
     metric: (name, value) => {
       metrics[name] = (metrics[name] ?? 0) + value;
     },
+    get purchases() {
+      return purchase === undefined ? undefined : { check: async (pkg: string, t: string) => { checks.push({ pkg, t }); return purchase!(t); }, acknowledge: async (pkg: string, id: string, t: string) => void acks.push({ pkg, id, t }) };
+    },
+    plusProducts: ['plus'],
+    acceptTestPurchases: true,
   };
 });
 
@@ -105,7 +118,7 @@ describe('sessions', () => {
     const res = await open();
     expect(res.status).toBe(200);
     expect(res.body.expiresAt).toBe('2026-10-20T03:00:00.000Z');
-    expect(res.body.quota).toEqual({ limit: 3, remaining: 3, resetsAt: '2026-10-19T15:00:00.000Z' });
+    expect(res.body.quota).toEqual({ limit: 3, remaining: 3, resetsAt: '2026-10-19T15:00:00.000Z', plan: 'free' });
   });
 
   it('takes a nonce once and only within 5 minutes (V-02)', async () => {
@@ -165,7 +178,7 @@ describe('generating', () => {
     const t = await token();
     const res = await narrate(t, { system: '固定の指示', user: 'スポット' });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ text: 'こんにちは', quota: { limit: 3, remaining: 2, resetsAt: '2026-10-19T15:00:00.000Z' }, usage: { inputTokens: 2000, outputTokens: 300 } });
+    expect(res.body).toEqual({ text: 'こんにちは', quota: { limit: 3, remaining: 2, resetsAt: '2026-10-19T15:00:00.000Z', plan: 'free' }, usage: { inputTokens: 2000, outputTokens: 300 } });
     expect(calls).toEqual([{ model: 'deepseek.v3.2', system: '固定の指示', user: 'スポット', maxTokens: 1024 }]);
   });
 
@@ -256,8 +269,17 @@ describe('settings (R-5, R-14, V-12)', () => {
   const metric = (name: string, value: number) => (seen[name] = value);
   beforeEach(() => (seen = {}));
 
+  it('uses たっぷりプラン’s limit from 5 to 300, and 200 when unset or bad (R-2, R-14)', () => {
+    expect(readSettings({ dailyLimit: '30', plusLimit: '250', monthlyBudgetUsd: '5', model: 'deepseek-v3-2' }, defaults, metric).plusLimit).toBe(250);
+    expect(seen.InvalidSetting).toBe(0);
+    expect(readSettings({ dailyLimit: '30', monthlyBudgetUsd: '5', model: 'deepseek-v3-2' }, defaults, metric).plusLimit).toBe(200);
+    expect(seen.InvalidSetting).toBe(0);
+    expect(readSettings({ dailyLimit: '30', plusLimit: '301', monthlyBudgetUsd: '5', model: 'deepseek-v3-2' }, defaults, metric).plusLimit).toBe(200);
+    expect(seen.InvalidSetting).toBe(1);
+  });
+
   it('uses 5 to 300 as set, and 30 with a report otherwise', () => {
-    expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, monthlyBudgetUsd: 20, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI });
+    expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, plusLimit: 200, monthlyBudgetUsd: 20, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI });
     expect(seen.InvalidSetting).toBe(0);
     for (const bad of ['4', '301', '30.5', 'many', undefined]) {
       expect(readSettings({ dailyLimit: bad, monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric).dailyLimit).toBe(30);
@@ -384,5 +406,76 @@ describe('days in Japan', () => {
   it('resets at the next midnight in Japan', () => {
     expect(resetsAt(new Date('2026-10-19T14:59:59.000Z'))).toBe('2026-10-19T15:00:00.000Z');
     expect(resetsAt(new Date('2026-10-19T15:00:00.000Z'))).toBe('2026-10-20T15:00:00.000Z');
+  });
+});
+
+describe('たっぷりプラン (API-AI-RELAY R-15〜R-18)', () => {
+  const OTHER = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+  const active = (over: Partial<PurchaseCheck> = {}): PurchaseCheck => ({
+    active: true,
+    productIds: ['plus'],
+    expiresAt: '2026-11-19T03:00:00.000Z',
+    acknowledged: false,
+    test: false,
+    ...over,
+  });
+  const gen = (t: string) => call('POST', '/v1/generate', { kind: 'chat', system: 's', user: 'u' }, t);
+
+  it('checks the purchase with Play, acknowledges it and counts per subscription', async () => {
+    purchase = () => active();
+    const t = await token();
+    const res = await call('POST', '/v1/plan', { purchaseToken: 'pt-1', productId: 'plus' }, t);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ plan: { name: 'plus', expiresAt: '2026-11-19T03:00:00.000Z' }, quota: { limit: 6, remaining: 6, resetsAt: '2026-10-19T15:00:00.000Z', plan: 'plus' } });
+    expect(checks).toEqual([{ pkg: PKG, t: 'pt-1' }]);
+    expect(acks).toEqual([{ pkg: PKG, id: 'plus', t: 'pt-1' }]);
+
+    expect((await gen(t)).body.quota).toMatchObject({ limit: 6, remaining: 5, plan: 'plus' });
+    // Another install with the same subscription shares its calls (R-16).
+    const other = (await open(OTHER)).body.token as string;
+    purchase = () => active({ acknowledged: true });
+    expect((await call('POST', '/v1/plan', { purchaseToken: 'pt-1', productId: 'plus' }, other)).body.quota.remaining).toBe(5);
+    expect(acks).toHaveLength(1);
+  });
+
+  it('keeps only the token’s hash', async () => {
+    purchase = () => active();
+    const t = await token();
+    await call('POST', '/v1/plan', { purchaseToken: 'secret-purchase-token', productId: 'plus' }, t);
+    const all = JSON.stringify((await ports.db.send(new ScanCommand({ TableName: ports.table }))).Items);
+    expect(all).toContain('"productId":"plus"');
+    expect(all).not.toContain('secret-purchase-token');
+    expect(metrics.PlanChecked).toBe(1);
+  });
+
+  it('stays free when the purchase isn’t active, isn’t the plan, or is a tester’s on production', async () => {
+    const t = await token();
+    purchase = () => active({ active: false });
+    expect(await call('POST', '/v1/plan', { purchaseToken: 'pt', productId: 'plus' }, t)).toMatchObject({ status: 403, body: { code: 'plan_not_active' } });
+    purchase = () => active({ productIds: ['other'] });
+    expect(await call('POST', '/v1/plan', { purchaseToken: 'pt', productId: 'plus' }, t)).toMatchObject({ status: 400, body: { code: 'invalid_request' } });
+    purchase = () => undefined;
+    expect(await call('POST', '/v1/plan', { purchaseToken: 'pt', productId: 'plus' }, t)).toMatchObject({ status: 400 });
+    expect(await call('POST', '/v1/plan', { purchaseToken: 'pt', productId: 'gold' }, t)).toMatchObject({ status: 400 });
+    ports = { ...ports, acceptTestPurchases: false };
+    purchase = () => active({ test: true });
+    expect(await call('POST', '/v1/plan', { purchaseToken: 'pt', productId: 'plus' }, t)).toMatchObject({ status: 403, body: { code: 'plan_not_active' } });
+    expect((await call('GET', '/v1/quota', undefined, t)).body).toMatchObject({ limit: 3, plan: 'free' });
+    expect(acks).toEqual([]);
+  });
+
+  it('answers upstream_error while the relay has no service account (R-20)', async () => {
+    const t = await token();
+    expect(await call('POST', '/v1/plan', { purchaseToken: 'pt', productId: 'plus' }, t)).toMatchObject({ status: 502, body: { code: 'upstream_error' } });
+  });
+
+  it('is free again after the expiry, and in a new session until the purchase is sent again (R-18)', async () => {
+    purchase = () => active({ expiresAt: '2026-10-19T04:00:00.000Z' });
+    const t = await token();
+    await call('POST', '/v1/plan', { purchaseToken: 'pt', productId: 'plus' }, t);
+    expect((await call('GET', '/v1/quota', undefined, t)).body.plan).toBe('plus');
+    now = new Date('2026-10-19T04:00:01.000Z');
+    expect((await call('GET', '/v1/quota', undefined, t)).body).toMatchObject({ limit: 3, plan: 'free' });
+    expect((await open()).body.quota.plan).toBe('free');
   });
 });

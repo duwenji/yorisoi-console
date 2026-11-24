@@ -53,6 +53,11 @@ export class RelayStack extends Stack {
       stringValue: String(config.dailyLimit),
       description: 'Calls a day per install on the operator’s AI: an integer from 5 to 300, 30 by default (API-AI-RELAY R-2, R-14)',
     });
+    const plusLimit = new ssm.StringParameter(this, 'DailyLimitPlus', {
+      parameterName: `/yorisoi-ai-relay/${config.name}/daily-limit-plus`,
+      stringValue: String(config.plusLimit),
+      description: 'Calls a day per subscription on たっぷりプラン: an integer from 5 to 300, 200 by default (API-AI-RELAY R-2, R-14)',
+    });
     const monthlyBudget = new ssm.StringParameter(this, 'MonthlyBudget', {
       parameterName: `/yorisoi-ai-relay/${config.name}/monthly-budget-usd`,
       stringValue: String(config.monthlyBudgetUsd),
@@ -103,6 +108,7 @@ export class RelayStack extends Stack {
         TABLE_NAME: table.tableName,
         PACKAGES: config.packages.join(','),
         PARAM_DAILY_LIMIT: dailyLimit.parameterName,
+        PARAM_DAILY_LIMIT_PLUS: plusLimit.parameterName,
         PARAM_MONTHLY_BUDGET: monthlyBudget.parameterName,
         PARAM_MODEL: model.parameterName,
         PARAM_MODEL_AGENT: agentModel.parameterName,
@@ -114,11 +120,17 @@ export class RelayStack extends Stack {
         DEFAULT_MODEL_HINTS: config.hintsModel,
         ...(installSecret ? { INSTALL_KEY_SECRET_ARN: installSecret.secretArn } : { INSTALL_KEY: randomBytes(32).toString('base64url') }),
         ...(config.integritySecretName ? { INTEGRITY_SECRET_ID: config.integritySecretName } : {}),
+        PLAY_BILLING_SECRET_ID: config.playBillingSecretName,
+        PLUS_PRODUCTS: config.plusProducts.join(','),
+        ACCEPT_TEST_PURCHASES: String(config.acceptTestPurchases),
         NODE_OPTIONS: '--enable-source-maps',
       },
     });
     table.grantReadWriteData(fn);
     dailyLimit.grantRead(fn);
+    plusLimit.grantRead(fn);
+    // R-20: put in by hand (docs/operations/ai-relay.md); it holds a Google private key.
+    secrets.Secret.fromSecretNameV2(this, 'PlayBillingAccount', config.playBillingSecretName).grantRead(fn);
     monthlyBudget.grantRead(fn);
     model.grantRead(fn);
     agentModel.grantRead(fn);
@@ -164,11 +176,13 @@ export class RelayStack extends Stack {
         RELAY_ENV: config.name,
         TABLE_NAME: table.tableName,
         PARAM_DAILY_LIMIT: dailyLimit.parameterName,
+        PARAM_DAILY_LIMIT_PLUS: plusLimit.parameterName,
         NODE_OPTIONS: '--enable-source-maps',
       },
     });
     table.grantReadWriteData(usage);
     dailyLimit.grantRead(usage);
+    plusLimit.grantRead(usage);
     new scheduler.Schedule(this, 'DailyUsageSchedule', {
       schedule: scheduler.ScheduleExpression.cron({ minute: '30', hour: '15' }), // 00:30 JST
       target: new targets.LambdaInvoke(usage, { input: scheduler.ScheduleTargetInput.fromObject({}) }),
@@ -190,6 +204,7 @@ export class RelayStack extends Stack {
     v1.addResource('quota').addMethod('GET', integration);
     v1.addResource('generate').addMethod('POST', integration);
     v1.addResource('agent').addMethod('POST', integration);
+    v1.addResource('plan').addMethod('POST', integration);
 
     if (config.waf) {
       const waf = new wafv2.CfnWebACL(this, 'ApiWaf', {

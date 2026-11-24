@@ -34,8 +34,19 @@ export interface RelayConfig {
    * tokens. Absent on the development relay, which doesn't check them (API-AI-RELAY AR-4).
    */
   integritySecretName?: string;
-  /** The first value of the daily limit (5–100; the operator changes it in Parameter Store, R-14). */
+  /** The first value of the free plan's daily limit (5–300; the operator changes it in Parameter Store, R-14). */
   dailyLimit: number;
+  /** The first value of たっぷりプラン's daily limit (5–300, R-2, R-14). */
+  plusLimit: number;
+  /** The subscriptions that are たっぷりプラン (R-21). */
+  plusProducts: string[];
+  /**
+   * The Secrets Manager secret with the Google service account (JSON) that reads and acknowledges Play
+   * subscriptions (R-20), put in by hand. Until it is there, POST /v1/plan answers upstream_error.
+   */
+  playBillingSecretName: string;
+  /** Whether a license tester's purchase counts (R-19). */
+  acceptTestPurchases: boolean;
   /** The first value of the month's budget in USD (T-7), and the one used when the parameter is bad. */
   monthlyBudgetUsd: number;
   /** AWS WAF on the API, limiting requests per source address (R-9 ③; about 7 USD a month). */
@@ -92,6 +103,10 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     hintsModel: 'kimi-k2-5',
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
     dailyLimit: 30,
+    plusLimit: 200,
+    plusProducts: ['plus'],
+    playBillingSecretName: 'yorisoi-ai-relay/dev/play-billing',
+    acceptTestPurchases: true,
     monthlyBudgetUsd: 10,
     // Development keeps cost to the minimum: no WAF, and a key that changes with each deploy.
     waf: false,
@@ -108,6 +123,10 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
     integritySecretName: 'yorisoi-ai-relay/prod/play-integrity',
     dailyLimit: 30,
+    plusLimit: 200,
+    plusProducts: ['plus'],
+    playBillingSecretName: 'yorisoi-ai-relay/prod/play-billing',
+    acceptTestPurchases: false,
     // Decided before production (API-AI-RELAY 未決事項 No.2).
     monthlyBudgetUsd: 20,
     waf: true,

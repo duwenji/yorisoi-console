@@ -2,6 +2,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, GetCommand, PutCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { ToolDefinition } from '@yorisoi-console/protocol/agent-tools';
+import type { PurchaseCheck } from './play-billing.js';
 
 /**
  * The operator's AI relay (platform API-AI-RELAY): a session for a genuine app, today's count per
@@ -14,6 +15,7 @@ export type RelayCode =
   | 'nonce_invalid'
   | 'token_invalid'
   | 'integrity_failed'
+  | 'plan_not_active'
   | 'input_too_long'
   | 'model_refused'
   | 'incomplete_output'
@@ -27,6 +29,7 @@ const STATUS: Record<RelayCode, number> = {
   nonce_invalid: 400,
   token_invalid: 401,
   integrity_failed: 403,
+  plan_not_active: 403,
   input_too_long: 413,
   model_refused: 422,
   incomplete_output: 422,
@@ -36,10 +39,14 @@ const STATUS: Record<RelayCode, number> = {
   relay_paused: 503,
 };
 
+/** The plans of API-AI-RELAY R-2: free, counted per install, and たっぷりプラン, counted per subscription (R-16). */
+export type Plan = 'free' | 'plus';
+
 export interface Quota {
   limit: number;
   remaining: number;
   resetsAt: string;
+  plan: Plan;
 }
 
 export class RelayError extends Error {
@@ -66,7 +73,10 @@ export interface ModelChoice {
 
 /** What the operator sets in Parameter Store (API-AI-RELAY R-5, R-14), already checked. */
 export interface Settings {
+  /** The free plan's daily limit (R-2, R-14). */
   dailyLimit: number;
+  /** たっぷりプラン's daily limit (R-2, R-14). */
+  plusLimit: number;
   monthlyBudgetUsd: number;
   /** The speaker's model (`guide`・`chat`). */
   model: ModelChoice;
@@ -136,6 +146,15 @@ export interface RelayPorts {
   tools: Record<number, ToolDefinition[]>;
   /** A CloudWatch metric (embedded metric format); never carries prompts or ids. */
   metric: (name: string, value: number) => void;
+  /** Google Play's subscriptions (R-15); absent until the relay has its service account (R-20). */
+  purchases?: {
+    check: (packageName: string, purchaseToken: string) => Promise<PurchaseCheck | undefined>;
+    acknowledge: (packageName: string, productId: string, purchaseToken: string) => Promise<void>;
+  };
+  /** The subscriptions that are たっぷりプラン (R-21). */
+  plusProducts: string[];
+  /** Whether a license tester's purchase counts (R-19: the development relay only). */
+  acceptTestPurchases: boolean;
 }
 
 /** The limits of API-AI-RELAY「長さの上限」. */
@@ -151,6 +170,8 @@ export const SESSIONS_PER_DAY = 5;
 const NONCE_SECONDS = 300;
 const TOKEN_SECONDS = 24 * 3600;
 const QUOTA_DAYS = 7;
+/** A subscription's record is kept this long after it expires (R-13). */
+const PLAN_DAYS = 30;
 
 const JST_MS = 9 * 3600 * 1000;
 /** The day in Japan, `YYYY-MM-DD`; counts go back to zero at midnight there. */
@@ -175,13 +196,23 @@ function object(body: unknown): Record<string, unknown> {
   return body as Record<string, unknown>;
 }
 
-const quotaKey = (install: string, now: Date) => ({ PK: `QUOTA#${install}`, SK: `DAY#${dayOf(now)}` });
+/** Whose calls a request counts: the install's on the free plan, the subscription's on たっぷりプラン (R-16). */
+interface Caller {
+  install: string;
+  packageName: string;
+  plan: Plan;
+  /** The install's hash, or `P-` and the purchase token's hash. */
+  counter: string;
+}
 
-async function quotaOf(ports: RelayPorts, install: string, limit: number): Promise<Quota> {
+const quotaKey = (counter: string, now: Date) => ({ PK: `QUOTA#${counter}`, SK: `DAY#${dayOf(now)}` });
+const limitOf = (s: Settings, plan: Plan) => (plan === 'plus' ? s.plusLimit : s.dailyLimit);
+
+async function quotaOf(ports: RelayPorts, caller: Caller, limit: number): Promise<Quota> {
   const now = ports.now();
-  const item = (await ports.db.send(new GetCommand({ TableName: ports.table, Key: quotaKey(install, now) }))).Item;
+  const item = (await ports.db.send(new GetCommand({ TableName: ports.table, Key: quotaKey(caller.counter, now) }))).Item;
   const used = Number(item?.count ?? 0);
-  return { limit, remaining: Math.max(0, limit - used), resetsAt: resetsAt(now) };
+  return { limit, remaining: Math.max(0, limit - used), resetsAt: resetsAt(now), plan: caller.plan };
 }
 
 /** POST /v1/session/challenge */
@@ -252,25 +283,93 @@ export async function session(ports: RelayPorts, body: unknown) {
   const token = ports.random(32);
   const expires = new Date(now.getTime() + TOKEN_SECONDS * 1000);
   await ports.db.send(
-    new PutCommand({ TableName: ports.table, Item: { PK: `TOKEN#${sha256(token)}`, SK: 'TOKEN', install, expiresAt: expires.toISOString(), ttl: epoch(expires) } }),
+    new PutCommand({
+      TableName: ports.table,
+      Item: { PK: `TOKEN#${sha256(token)}`, SK: 'TOKEN', install, package: app.package, expiresAt: expires.toISOString(), ttl: epoch(expires) },
+    }),
   );
+  // A new session starts free; the app sends its purchase again (POST /v1/plan, R-18).
   const { dailyLimit } = await ports.settings();
-  return { token, expiresAt: expires.toISOString(), quota: await quotaOf(ports, install, dailyLimit) };
+  return { token, expiresAt: expires.toISOString(), quota: await quotaOf(ports, { install, packageName: app.package, plan: 'free', counter: install }, dailyLimit) };
 }
 
-/** The install a bearer token stands for. */
-async function installOf(ports: RelayPorts, authorization: string | undefined): Promise<string> {
+/** The bearer token's key in the table. */
+function tokenKey(authorization: string | undefined) {
   const token = /^Bearer (\S+)$/.exec(authorization ?? '')?.[1];
   if (!token) throw new RelayError('token_invalid', 'A bearer token is required');
-  const item = (await ports.db.send(new GetCommand({ TableName: ports.table, Key: { PK: `TOKEN#${sha256(token)}`, SK: 'TOKEN' } }))).Item;
-  if (!item || String(item.expiresAt) <= ports.now().toISOString()) throw new RelayError('token_invalid', 'The token is unknown or expired');
-  return String(item.install);
+  return { PK: `TOKEN#${sha256(token)}`, SK: 'TOKEN' };
+}
+
+/**
+ * Who a bearer token stands for. たっぷりプラン holds until the purchase's expiry as last checked; after it,
+ * the session is free until the app sends the purchase again (R-18).
+ */
+async function callerOf(ports: RelayPorts, authorization: string | undefined): Promise<Caller> {
+  const item = (await ports.db.send(new GetCommand({ TableName: ports.table, Key: tokenKey(authorization) }))).Item;
+  const now = ports.now().toISOString();
+  if (!item || String(item.expiresAt) <= now) throw new RelayError('token_invalid', 'The token is unknown or expired');
+  const install = String(item.install);
+  const packageName = String(item.package ?? '');
+  if (typeof item.plan === 'string' && String(item.planExpiresAt) > now) return { install, packageName, plan: 'plus', counter: `P-${item.plan}` };
+  return { install, packageName, plan: 'free', counter: install };
 }
 
 /** GET /v1/quota */
 export async function quota(ports: RelayPorts, authorization: string | undefined): Promise<Quota> {
-  const install = await installOf(ports, authorization);
-  return quotaOf(ports, install, (await ports.settings()).dailyLimit);
+  const caller = await callerOf(ports, authorization);
+  return quotaOf(ports, caller, limitOf(await ports.settings(), caller.plan));
+}
+
+/**
+ * POST /v1/plan: the app's たっぷりプラン purchase, checked with Google Play and acknowledged (R-15). The
+ * session's calls are then counted per subscription (R-16). Only the token's hash is kept (R-13).
+ */
+export async function plan(ports: RelayPorts, authorization: string | undefined, body: unknown) {
+  const key = tokenKey(authorization);
+  const caller = await callerOf(ports, authorization);
+  const { purchaseToken, productId } = object(body);
+  if (typeof purchaseToken !== 'string' || purchaseToken.length === 0 || purchaseToken.length > 4096) throw new RelayError('invalid_request', 'purchaseToken is required');
+  if (typeof productId !== 'string' || !ports.plusProducts.includes(productId)) throw new RelayError('invalid_request', 'productId is not a plan');
+  if (!caller.packageName) throw new RelayError('token_invalid', 'Open a new session');
+  if (!ports.purchases) throw new RelayError('upstream_error', 'The relay cannot check purchases yet');
+
+  const check = await ports.purchases.check(caller.packageName, purchaseToken);
+  if (!check || !check.productIds.includes(productId)) throw new RelayError('invalid_request', 'The purchase is not this app’s plan');
+  const now = ports.now();
+  if (!check.active || !check.expiresAt || check.expiresAt <= now.toISOString() || (check.test && !ports.acceptTestPurchases)) {
+    ports.metric('PlanNotActive', 1);
+    throw new RelayError('plan_not_active', 'The plan is not active');
+  }
+  if (!check.acknowledged) await ports.purchases.acknowledge(caller.packageName, productId, purchaseToken);
+
+  const hash = sha256(purchaseToken);
+  const expires = new Date(check.expiresAt);
+  await ports.db.send(
+    new PutCommand({
+      TableName: ports.table,
+      Item: {
+        PK: `PLAN#${hash}`,
+        SK: 'PLAN',
+        package: caller.packageName,
+        productId,
+        expiresAt: check.expiresAt,
+        checkedAt: now.toISOString(),
+        ttl: epoch(expires) + PLAN_DAYS * 24 * 3600,
+      },
+    }),
+  );
+  await ports.db.send(
+    new UpdateCommand({
+      TableName: ports.table,
+      Key: key,
+      UpdateExpression: 'SET #p = :p, planExpiresAt = :e',
+      ExpressionAttributeNames: { '#p': 'plan' },
+      ExpressionAttributeValues: { ':p': hash, ':e': check.expiresAt },
+    }),
+  );
+  ports.metric('PlanChecked', 1);
+  const plus: Caller = { ...caller, plan: 'plus', counter: `P-${hash}` };
+  return { plan: { name: 'plus', expiresAt: check.expiresAt }, quota: await quotaOf(ports, plus, (await ports.settings()).plusLimit) };
 }
 
 /** The uses the relay counts and logs (API-AI-RELAY `kind`; platform AGENT A-45). */
@@ -282,14 +381,15 @@ type Kind = 'guide' | 'chat' | 'hints' | 'agent';
  */
 async function counted<R extends { stop: ModelReply['stop']; inputTokens: number; outputTokens: number }>(
   ports: RelayPorts,
-  install: string,
+  caller: Caller,
   kind: Kind,
   pick: (s: Settings) => ModelChoice,
   call: (model: ModelChoice) => Promise<R>,
 ): Promise<{ reply: R; quota: Quota }> {
   const now = ports.now();
   const s = await ports.settings();
-  const { dailyLimit, monthlyBudgetUsd } = s;
+  const { monthlyBudgetUsd } = s;
+  const dailyLimit = limitOf(s, caller.plan);
   const model = pick(s);
   const spendKey = { PK: 'SPEND', SK: `MONTH#${monthOf(now)}` };
   const spent = Number((await ports.db.send(new GetCommand({ TableName: ports.table, Key: spendKey }))).Item?.microUsd ?? 0) / 1e6;
@@ -300,7 +400,7 @@ async function counted<R extends { stop: ModelReply['stop']; inputTokens: number
 
   // Take one of today's calls before calling, so parallel calls can't pass the limit; give it back
   // when the model's service fails (API-AI-RELAY「回数の数え方」).
-  const key = quotaKey(install, now);
+  const key = quotaKey(caller.counter, now);
   const keepUntil = epoch(new Date(now.getTime() + QUOTA_DAYS * 24 * 3600 * 1000));
   let used: number;
   try {
@@ -317,7 +417,7 @@ async function counted<R extends { stop: ModelReply['stop']; inputTokens: number
     );
     used = Number(out.Attributes?.count ?? 1);
   } catch (e) {
-    if (isConditionFailure(e)) throw new RelayError('daily_limit_reached', 'Today’s calls are used up', await quotaOf(ports, install, dailyLimit));
+    if (isConditionFailure(e)) throw new RelayError('daily_limit_reached', 'Today’s calls are used up', await quotaOf(ports, caller, dailyLimit));
     throw e;
   }
 
@@ -352,7 +452,7 @@ async function counted<R extends { stop: ModelReply['stop']; inputTokens: number
   // Counts and sizes only: never the prompt, the reply or the install (API-AI-RELAY R-13).
   console.log(JSON.stringify({ event: 'generate', kind, model: model.id, stop: reply.stop, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens, ms: Date.now() - started }));
 
-  const left: Quota = { limit: dailyLimit, remaining: Math.max(0, dailyLimit - used), resetsAt: resetsAt(now) };
+  const left: Quota = { limit: dailyLimit, remaining: Math.max(0, dailyLimit - used), resetsAt: resetsAt(now), plan: caller.plan };
   if (reply.stop === 'refusal') throw new RelayError('model_refused', 'The AI declined', left);
   if (reply.stop === 'max_tokens') throw new RelayError('incomplete_output', 'The reply was cut off', left);
   return { reply, quota: left };
@@ -365,13 +465,13 @@ function tooLong(ports: RelayPorts, detail: string): never {
 
 /** POST /v1/generate: one narration (`guide`・`chat`) or one batch of hints (`hints`). */
 export async function generate(ports: RelayPorts, authorization: string | undefined, body: unknown) {
-  const install = await installOf(ports, authorization);
+  const caller = await callerOf(ports, authorization);
   const { kind, system, user } = object(body);
   if (kind !== 'guide' && kind !== 'chat' && kind !== 'hints') throw new RelayError('invalid_request', 'kind must be guide, chat or hints');
   if (typeof system !== 'string' || typeof user !== 'string') throw new RelayError('invalid_request', 'system and user are required');
   const maxUser = kind === 'hints' ? MAX_HINTS_USER_CHARS : MAX_USER_CHARS;
   if (system.length > MAX_SYSTEM_CHARS || user.length > maxUser) tooLong(ports, `system is up to ${MAX_SYSTEM_CHARS} characters and user up to ${maxUser}`);
-  const { reply, quota } = await counted(ports, install, kind, (s) => (kind === 'hints' ? s.hintsModel : s.model), (model) =>
+  const { reply, quota } = await counted(ports, caller, kind, (s) => (kind === 'hints' ? s.hintsModel : s.model), (model) =>
     ports.generate(model, system, user, MAX_OUTPUT_TOKENS),
   );
   return { text: reply.text, quota, usage: { inputTokens: reply.inputTokens, outputTokens: reply.outputTokens } };
@@ -418,7 +518,7 @@ function messagesOf(raw: unknown): { messages: AgentMessage[]; chars: number } {
  * own, so the app can't hand in a tool of its own. Only the tools the model asked for come back, never its words.
  */
 export async function agent(ports: RelayPorts, authorization: string | undefined, body: unknown) {
-  const install = await installOf(ports, authorization);
+  const caller = await callerOf(ports, authorization);
   const b = object(body);
   const { toolsVersion, tools: names, mustUse, system } = b;
   const definitions = typeof toolsVersion === 'number' ? ports.tools[toolsVersion] : undefined;
@@ -434,7 +534,7 @@ export async function agent(ports: RelayPorts, authorization: string | undefined
   if (typeof system !== 'string') throw new RelayError('invalid_request', 'system is required');
   const { messages, chars } = messagesOf(b.messages);
   if (system.length + chars > MAX_AGENT_CHARS) tooLong(ports, `the conversation is up to ${MAX_AGENT_CHARS} characters`);
-  const { reply, quota } = await counted(ports, install, 'agent', (s) => s.agentModel, (model) =>
+  const { reply, quota } = await counted(ports, caller, 'agent', (s) => s.agentModel, (model) =>
     ports.converse(model, { system, messages, tools, mustUse }, MAX_AGENT_OUTPUT_TOKENS),
   );
   const offered = new Set(tools.map((t) => t.name));
