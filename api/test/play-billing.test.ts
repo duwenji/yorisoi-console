@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PlayBilling, readPurchase } from '../src/relay/play-billing.js';
+import { parseAccount } from '../src/relay/aws.js';
 import { generateKeyPairSync } from 'node:crypto';
 
 describe('readPurchase (API-AI-RELAY R-15)', () => {
@@ -48,5 +49,14 @@ describe('PlayBilling', () => {
       'GET https://androidpublisher.googleapis.com/androidpublisher/v3/applications/io.github.duwenji.yorisoi.sanpoguide/purchases/subscriptionsv2/tokens/unknown',
       'POST https://androidpublisher.googleapis.com/androidpublisher/v3/applications/io.github.duwenji.yorisoi.sanpoguide/purchases/subscriptions/plus/tokens/pt:acknowledge',
     ]);
+  });
+});
+
+describe('parseAccount (R-20)', () => {
+  it('takes a service account key and nothing else', () => {
+    expect(parseAccount('{"client_email":"a@b","private_key":"k","token_uri":"t"}')).toMatchObject({ client_email: 'a@b' });
+    // What the CLI stores when `file:` is given without `//` in PowerShell: the path as text.
+    expect(parseAccount('file:C:\Dev\apps\secrets\key.json')).toBeUndefined();
+    expect(parseAccount('{"type":"service_account"}')).toBeUndefined();
   });
 });
