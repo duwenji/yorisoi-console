@@ -49,6 +49,9 @@ export interface ChannelEntry {
   summary: string;
   description?: string;
   lang: string[];
+  /** The name and summary in the other languages of [lang] (platform REQ-LANGUAGES F-21). */
+  names?: Record<string, string>;
+  summaries?: Record<string, string>;
   tags?: string[];
   regions?: string[];
   icon: { url: string; sha256: string };

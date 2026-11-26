@@ -352,8 +352,11 @@ export async function approveSubmission(deps: Deps, req: Request): Promise<Respo
   const listing = (sub.listing as ChannelListing | undefined) ?? fail('invalid_state', 'the machine review recorded nothing to list');
   const used = await recheckCollections(deps, String(sub.publisherId), listing);
   const manifest = JSON.parse(utf8.decode(unzipSync(zip, { filter: (f) => f.name === 'channel.json' })['channel.json']!)) as {
-    format: number; name: string; summary: string; lang: string;
+    format: number; name: LangText; summary: LangText; lang: string; langs?: string[];
   };
+  // The languages offered, and the name and summary in each (platform REQ-LANGUAGES F-21).
+  const names = otherLanguages(manifest.name, manifest.lang);
+  const summaries = otherLanguages(manifest.summary, manifest.lang);
   // What the list copies for the apps to choose by (API-CHANNEL-LIST P-19).
   const { activities, genres, requires } = listing;
   const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires);
@@ -364,7 +367,9 @@ export async function approveSubmission(deps: Deps, req: Request): Promise<Respo
   const at = deps.now().toISOString();
   const latestApproved = {
     submissionId: String(sub.submissionId), version: Number(sub.version), publisher: String(sub.accountId),
-    name: manifest.name, summary: manifest.summary, lang: [manifest.lang],
+    name: firstLanguage(manifest.name, manifest.lang), summary: firstLanguage(manifest.summary, manifest.lang),
+    lang: manifest.langs ?? [manifest.lang],
+    ...(names ? { names } : {}), ...(summaries ? { summaries } : {}),
     ...(sub.description ? { description: String(sub.description) } : {}),
     ...(sub.tags ? { tags: sub.tags } : {}), ...(sub.regions ? { regions: sub.regions } : {}),
     icon: { url: iconUrl, sha256: String(sub.iconSha256) },
@@ -658,4 +663,19 @@ export async function revokeCollection(deps: Deps, req: Request): Promise<Respon
   await notifyAfter(deps, { event: 'collection.revoked', publisherId: String(collection.publisherId), collectionId, message: reason });
   await notifyUsers(deps, await usesOfCollection(deps, collectionId), 'collection.revoked_used', collectionId, { message: reason });
   return withEtag(200, await collectionView(deps, await loadCollection(deps, collectionId)));
+}
+
+/** A text of `channel.json`: once, or per language (platform API-CHANNEL-PACKAGE, REQ-LANGUAGES F-17). */
+type LangText = string | Record<string, string>;
+
+/** [value] in the package's first language [lang]. */
+function firstLanguage(value: LangText, lang: string): string {
+  return typeof value === 'string' ? value : value[lang] ?? '';
+}
+
+/** [value] in the other languages, for the list's `names`・`summaries`; undefined when written once. */
+function otherLanguages(value: LangText, lang: string): Record<string, string> | undefined {
+  if (typeof value === 'string') return undefined;
+  const others = Object.entries(value).filter(([tag]) => tag !== lang);
+  return others.length > 0 ? Object.fromEntries(others) : undefined;
 }

@@ -282,7 +282,7 @@ sequenceDiagram
 }
 ```
 
-- `name`・`summary`・`lang`・`version` はパッケージの `channel.json` から機械審査が読む。この要求には含めない
+- `name`・`summary`・`lang`・`langs`・`version` はパッケージの `channel.json` から機械審査が読む。この要求には含めない
 - 受け付けるのは、チャンネル提供者が `active`、移し替えの申し出がない、チャンネルが自分のもの、審査待ちの申請がない（DM-001 M-2）、今日の申請の数が上限の内、のとき
 - 両方のファイルが届いたら機械審査が始まる（`validating`）。結果は `validation` に入る。不合格なら `validation_failed`
 - 機械審査では、platform API-CHANNEL-PACKAGE の確認（ARCH-001 A-11）に加えて、次を確かめる: アイコンが PNG で 256×256 以下、`channel.json` の `id` がこのチャンネル、`publisher` がチャンネル提供者の今の鍵、`version` が最後に承認した版より大きい（M-5）
