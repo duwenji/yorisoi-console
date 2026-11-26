@@ -102,6 +102,7 @@ prompts/
 | `id`・`version` | 登録したチャンネル ID。版は、最後に承認された版より大きく |
 | `publisher` | 紐づけたアカウントID |
 | `name`・`summary`・`greeting` | 1〜20 字・1〜60 字・1〜60 字（`greeting` は切り替えたときにそのまま読み上げる） |
+| `langs`（任意） | 対応する言語。`ja`・`en`・`zh-Hans`・`ko` から、`ja` を最初に。2 つ以上のときは、`name`・`summary`・`greeting` を言語ごとの値（`{"ja": "…", "en": "…"}`）で書く。字数の上限は、同じ時間で読み上げる字数に直る（英語は 2.8 倍など）。素材の文には `translations` でほかの言語の版を、画像の `alt` には言語ごとの説明を置ける。スロット（AI への指示）は日本語のままでよい。AI は利用者のアプリの言語で話す（platform REQ-LANGUAGES・API-CHANNEL-PACKAGE） |
 | `talk.level` | `quiet`・`normal`・`chatty` |
 | `talk.events` | 出来事ごとに話すか。6 つ（スポットの解説、再訪、区切り、休憩、開始、終了）は必須。`preview`（少し先の見どころの予告）・`chat`（話すことがないときの雑談）・`song`（季節の歌）・`calendar`（暦の雑談）・`localEvent`（近くの地域の催しの雑談と予告）は書かなければ話す。`chat` を切ると歌も暦も催しの雑談も出ず、`preview` を切ると催しの予告も出ない。催しの話し方はアプリが決めていて、チャンネルのスロットでは変えられない |
 | `spots.prefer`・`skip` | 優先する・話題にしないスポットの種類（`shrine`、`temple`、`historic`、`museum`、`park`、`garden`、`viewpoint`、`station`、`bridge`、`slope`、`library`、`theatre` など。店の種類を含めて 27 種）。重ねられない |
@@ -159,6 +160,8 @@ prompts/
 3. 「審査前の試用」と示されたうえで、チャンネルを使える。ほかの人とは共有できない
 
 審査前でも、アプリの安全の案内・共通の指示・上限は同じように働きます。
+
+ほかの言語でも試せます。アプリの設定の「言語・Language」で英語・中国語（簡体字）・韓国語に変えると、画面・読み上げ・AI の語りがその言語になります。`langs` に書いた言語では、あいさつと素材の訳の版が読まれます。書いていない言語では、そのまま読む文（あいさつ・訳の版のない素材の文）は流れず、チャンネルの選択に「Not in English」などの印が付きます（platform REQ-LANGUAGES D-8・F-23・F-30）。
 
 ## 6. 審査の結果
 
