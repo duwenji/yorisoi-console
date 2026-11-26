@@ -315,7 +315,7 @@ stateDiagram-v2
 |---|---|
 | `submissionId`・`version` | 承認した申請と版の番号 |
 | `publisher` | 署名したアカウントID |
-| `name`・`summary`・`description`・`lang`・`tags`・`regions` | `channel.json` と申請の画面から |
+| `name`・`summary`・`description`・`lang`・`tags`・`regions` | `channel.json` と申請の画面から。`lang` は `channel.json` の `langs`（なければ `[lang]`）。`name`・`summary` を言語ごとに書いたときは、最初の言語の値を `name`・`summary` に、ほかの言語の値を `names`・`summaries` に写す（platform REQ-LANGUAGES F-21） |
 | `icon` | `{ url, sha256 }`（公開用のバケットの `/icons/{sha256}.png`） |
 | `package` | `{ url, sha256, size, format }`（`/pkg/{sha256}.zip`） |
 | `approvedAt` | 承認した日時 |
