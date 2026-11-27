@@ -26,14 +26,16 @@ describe('the review samples’ AI services', () => {
       const body = JSON.parse(String(init!.body));
       expect(body).toMatchObject({ model: 'model-x', messages: [{ role: 'system', content: 'system prompt' }, { role: 'user', content: 'user prompt' }] });
       expect(body[param]).toBe(2000);
+      // DeepSeek's models think by default; the samples answer as the apps' AI does, without.
+      expect(body.thinking).toEqual(service === deepseek ? { type: 'disabled' } : undefined);
     }
   });
 
   it('offers only chat models', async () => {
     respond({ data: [{ id: 'gpt-x', created: 2 }, { id: 'text-embedding-3', created: 3 }, { id: 'gpt-x-audio', created: 4 }, { id: 'gpt-old', created: 1 }] });
     expect(await listModels(openai, 'k')).toEqual(['gpt-x', 'gpt-old']);
-    respond({ data: [{ id: 'deepseek-chat' }, { id: 'deepseek-reasoner' }] });
-    expect(await listModels(deepseek, 'k')).toEqual(['deepseek-chat', 'deepseek-reasoner']);
+    respond({ data: [{ id: 'deepseek-flash' }, { id: 'deepseek-v4-pro' }] });
+    expect(await listModels(deepseek, 'k')).toEqual(['deepseek-flash', 'deepseek-v4-pro']);
   });
 
   it('says which service refused, and why', async () => {
@@ -57,16 +59,16 @@ describe('the first review', () => {
       { choices: [{ message: { content: '\n\n   \n' }, finish_reason: 'length' }] },
       { choices: [{ message: { content: '確かめました。\n{"concerns":[{"item":"2.8","quote":"q","reason":"r"}]}\n以上です。' }, finish_reason: 'stop' }] },
     );
-    expect(await preReview(deepseek, 'k', 'deepseek-chat', 'collection', files)).toEqual([{ item: '2.8', quote: 'q', reason: 'r' }]);
+    expect(await preReview(deepseek, 'k', 'deepseek-flash', 'collection', files)).toEqual([{ item: '2.8', quote: 'q', reason: 'r' }]);
     expect(fetch).toHaveBeenCalledTimes(2);
     const [first, second] = fetch.mock.calls.map((c) => JSON.parse(String(c[1]!.body)));
-    expect(first).toMatchObject({ max_tokens: 8000, response_format: { type: 'json_object' } });
+    expect(first).toMatchObject({ max_tokens: 8000, response_format: { type: 'json_object' }, thinking: { type: 'disabled' } });
     expect(second.response_format).toBeUndefined();
   });
 
   it('says why when both replies are empty', async () => {
     replies({ choices: [{ message: { content: null }, finish_reason: 'length' }] }, { choices: [{ message: { content: '' }, finish_reason: 'length' }] });
-    await expect(preReview(deepseek, 'k', 'deepseek-reasoner', 'collection', files)).rejects.toThrow('DeepSeek: 返事が空でした（2 回）。終わった理由: length');
+    await expect(preReview(deepseek, 'k', 'deepseek-v4-pro', 'collection', files)).rejects.toThrow('DeepSeek: 返事が空でした（2 回）。終わった理由: length');
   });
 
   it('reads a reply wrapped in a json block', async () => {
