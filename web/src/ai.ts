@@ -114,7 +114,7 @@ export async function preReview(service: AiService, key: string, model: string, 
     '{"concerns":[{"item":"2.2","quote":"該当する文の抜き出し","reason":"気になる理由（日本語で 1〜2 文）"}]}',
   ].join('\n');
   const user = files.map((f) => `<file name="${fence(f.name)}">\n${fence(f.text)}\n</file>`).join('\n\n');
-  const ask = () =>
+  const ask = (jsonMode: boolean) =>
     call<{ choices: { message: { content: string | null }; finish_reason?: string }[] }>(service, key, '/chat/completions', {
       method: 'POST',
       body: JSON.stringify({
@@ -123,20 +123,21 @@ export async function preReview(service: AiService, key: string, model: string, 
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-        response_format: { type: 'json_object' },
+        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
         [service.lengthParam]: PRE_REVIEW_TOKENS,
       }),
     });
-  // DeepSeek's JSON mode now and then answers with nothing; once more usually does.
-  let out = await ask();
-  if (!out.choices[0]?.message.content?.trim()) out = await ask();
+  // DeepSeek's JSON mode now and then answers with nothing, or with blanks up to the limit: once
+  // more without it (the system prompt still asks for the JSON alone).
+  let out = await ask(true);
+  if (!out.choices[0]?.message.content?.trim()) out = await ask(false);
   const text = out.choices[0]?.message.content?.trim() ?? '';
   const ended = out.choices[0]?.finish_reason;
   if (!text) {
     throw new Error(`${service.label}: 返事が空でした（2 回）${ended ? `。終わった理由: ${ended}` : ''}${ended === 'length' ? '（返事の上限に届きました。考えるモデルなら、ほかのモデルを選んでください）' : ''}`);
   }
   try {
-    const parsed = JSON.parse(unfence(text)) as { concerns?: Partial<Concern>[] };
+    const parsed = JSON.parse(jsonPart(text)) as { concerns?: Partial<Concern>[] };
     return (parsed.concerns ?? []).map((c) => ({ item: String(c.item ?? ''), quote: String(c.quote ?? ''), reason: String(c.reason ?? '') }));
   } catch {
     throw new Error(`${service.label}: 返答を読めませんでした${ended === 'length' ? '（返事の上限に届いて途中で切れました）' : ''}（${text.slice(0, 200)}）`);
@@ -146,5 +147,10 @@ export async function preReview(service: AiService, key: string, model: string, 
 /** The first review's reply limit: room for a long list over a package of several languages. */
 const PRE_REVIEW_TOKENS = 8000;
 
-/** A JSON reply some models still wrap in a ```json block. */
-const unfence = (text: string) => text.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```$/, '');
+/** The JSON object in a reply: as it is, or out of a ```json block or words around it (asked without JSON mode). */
+function jsonPart(text: string): string {
+  const unfenced = text.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```$/, '');
+  const from = unfenced.indexOf('{');
+  const to = unfenced.lastIndexOf('}');
+  return from >= 0 && to > from ? unfenced.slice(from, to + 1) : unfenced;
+}
