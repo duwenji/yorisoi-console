@@ -390,10 +390,21 @@ export class ConsoleApp extends Construct {
       new iam.PolicyStatement({ actions: ['kms:GetPublicKey'], resources: [`arn:${stack.partition}:kms:${stack.region}:${stack.account}:key/*`] }),
     );
 
-    new s3deploy.BucketDeployment(this, 'DeployWeb', {
+    // The built files are named by their content, so a browser may keep them; the page and its settings
+    // name them, so a browser asks again each time. Otherwise a kept page names files the last deploy
+    // pruned, and the console opens blank until the cache is cleared.
+    const pages = ['index.html', 'config.json'];
+    const webAssets = new s3deploy.BucketDeployment(this, 'DeployWeb', {
+      destinationBucket: webBucket,
+      sources: [s3deploy.Source.asset(props.webDist, { exclude: pages })],
+      exclude: pages,
+      cacheControl: [s3deploy.CacheControl.fromString('public, max-age=31536000, immutable')],
+      prune: true,
+    });
+    const webPages = new s3deploy.BucketDeployment(this, 'DeployWebPages', {
       destinationBucket: webBucket,
       sources: [
-        s3deploy.Source.asset(props.webDist),
+        s3deploy.Source.asset(props.webDist, { exclude: ['*', '!index.html'] }),
         // Read by the SPA at start-up, so one build serves every environment.
         s3deploy.Source.jsonData('config.json', {
           authority: issuer,
@@ -402,10 +413,13 @@ export class ConsoleApp extends Construct {
           environment: config.name,
         }),
       ],
+      cacheControl: [s3deploy.CacheControl.noCache()],
+      prune: false,
       distribution: consoleDistribution,
-      distributionPaths: ['/index.html', '/config.json'],
-      prune: true,
+      distributionPaths: ['/*'],
     });
+    // The page after the files it names.
+    webPages.node.addDependency(webAssets);
 
     this.consoleFunction = consoleFn;
 
