@@ -11,6 +11,11 @@ export interface AiService {
   isChatModel: (id: string) => boolean;
   /** The service's name for the reply length limit. */
   lengthParam: 'max_completion_tokens' | 'max_tokens';
+  /**
+   * What the request adds so the model answers without thinking first, as the apps' AI does: DeepSeek's
+   * models think by default, and the thinking fills the reply limit before the answer.
+   */
+  noThinking?: Record<string, unknown>;
 }
 
 export const AI_SERVICES: AiService[] = [
@@ -27,6 +32,7 @@ export const AI_SERVICES: AiService[] = [
     base: 'https://api.deepseek.com',
     isChatModel: (id) => id.startsWith('deepseek'),
     lengthParam: 'max_tokens',
+    noThinking: { thinking: { type: 'disabled' } },
   },
 ];
 
@@ -62,6 +68,7 @@ export async function reply(service: AiService, key: string, model: string, syst
         { role: 'user', content: user },
       ],
       [service.lengthParam]: 2000,
+      ...service.noThinking,
     }),
   });
   return out.choices[0]?.message.content?.trim() ?? '';
@@ -125,6 +132,7 @@ export async function preReview(service: AiService, key: string, model: string, 
         ],
         ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
         [service.lengthParam]: PRE_REVIEW_TOKENS,
+        ...service.noThinking,
       }),
     });
   // DeepSeek's JSON mode now and then answers with nothing, or with blanks up to the limit: once

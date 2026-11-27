@@ -11,6 +11,11 @@ export interface AiService {
     isChatModel: (id: string) => boolean;
     /** The service's name for the reply length limit. */
     lengthParam: 'max_completion_tokens' | 'max_tokens';
+    /**
+     * What the request adds so the model answers without thinking first, as the apps' AI does: DeepSeek's
+     * models think by default, and the thinking fills the reply limit before the answer.
+     */
+    noThinking?: Record<string, unknown>;
 }
 export declare const AI_SERVICES: AiService[];
 /** Chat models the key can use, newest first where the service says when they were made. */
