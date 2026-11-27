@@ -51,14 +51,17 @@ describe('the first review', () => {
     return fetch;
   }
 
-  it('asks once more when the reply is empty', async () => {
+  it('asks once more without JSON mode when the reply is empty or blanks', async () => {
     const fetch = replies(
-      { choices: [{ message: { content: '' }, finish_reason: 'stop' }] },
-      { choices: [{ message: { content: '{"concerns":[{"item":"2.8","quote":"q","reason":"r"}]}' }, finish_reason: 'stop' }] },
+      // DeepSeek's JSON mode on 2026-11-27: blanks up to the limit.
+      { choices: [{ message: { content: '\n\n   \n' }, finish_reason: 'length' }] },
+      { choices: [{ message: { content: '確かめました。\n{"concerns":[{"item":"2.8","quote":"q","reason":"r"}]}\n以上です。' }, finish_reason: 'stop' }] },
     );
     expect(await preReview(deepseek, 'k', 'deepseek-chat', 'collection', files)).toEqual([{ item: '2.8', quote: 'q', reason: 'r' }]);
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body)).max_tokens).toBe(8000);
+    const [first, second] = fetch.mock.calls.map((c) => JSON.parse(String(c[1]!.body)));
+    expect(first).toMatchObject({ max_tokens: 8000, response_format: { type: 'json_object' } });
+    expect(second.response_format).toBeUndefined();
   });
 
   it('says why when both replies are empty', async () => {
