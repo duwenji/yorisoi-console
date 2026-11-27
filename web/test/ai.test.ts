@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AI_SERVICES, listModels, reply } from '../src/ai';
+import { AI_SERVICES, listModels, preReview, reply } from '../src/ai';
+import { inLang, otherLangs } from '../src/lang';
 
 const [openai, deepseek] = AI_SERVICES as [(typeof AI_SERVICES)[0], (typeof AI_SERVICES)[0]];
 
@@ -38,5 +39,47 @@ describe('the review samples’ AI services', () => {
   it('says which service refused, and why', async () => {
     respond({ error: { message: 'Incorrect API key provided' } }, 401);
     await expect(reply(deepseek, 'bad', 'm', 's', 'u')).rejects.toThrow('DeepSeek: 401 Incorrect API key provided');
+  });
+});
+
+describe('the first review', () => {
+  const files = [{ name: 'collection.json', text: '{}' }];
+
+  function replies(...bodies: unknown[]) {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(bodies.shift()), { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  }
+
+  it('asks once more when the reply is empty', async () => {
+    const fetch = replies(
+      { choices: [{ message: { content: '' }, finish_reason: 'stop' }] },
+      { choices: [{ message: { content: '{"concerns":[{"item":"2.8","quote":"q","reason":"r"}]}' }, finish_reason: 'stop' }] },
+    );
+    expect(await preReview(deepseek, 'k', 'deepseek-chat', 'collection', files)).toEqual([{ item: '2.8', quote: 'q', reason: 'r' }]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body)).max_tokens).toBe(8000);
+  });
+
+  it('says why when both replies are empty', async () => {
+    replies({ choices: [{ message: { content: null }, finish_reason: 'length' }] }, { choices: [{ message: { content: '' }, finish_reason: 'length' }] });
+    await expect(preReview(deepseek, 'k', 'deepseek-reasoner', 'collection', files)).rejects.toThrow('DeepSeek: 返事が空でした（2 回）。終わった理由: length');
+  });
+
+  it('reads a reply wrapped in a json block', async () => {
+    replies({ choices: [{ message: { content: '```json\n{"concerns":[]}\n```' } }] });
+    expect(await preReview(openai, 'k', 'gpt-x', 'collection', files)).toEqual([]);
+  });
+});
+
+describe('texts per language', () => {
+  it('shows the package language, else the first, and lists the others', () => {
+    const name = { ja: '浅草界隈ガイド', en: 'Asakusa Area Guide', ko: '아사쿠사' };
+    expect(inLang(name, 'ja')).toBe('浅草界隈ガイド');
+    expect(inLang(name, 'fr')).toBe('浅草界隈ガイド');
+    expect(inLang('一度だけ', 'ja')).toBe('一度だけ');
+    expect(inLang(undefined, 'ja')).toBe('');
+    expect(otherLangs(name, 'ja')).toEqual([['en', 'Asakusa Area Guide'], ['ko', '아사쿠사']]);
+    expect(otherLangs('一度だけ', 'ja')).toEqual([]);
   });
 });

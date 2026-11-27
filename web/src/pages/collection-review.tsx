@@ -7,6 +7,7 @@ import { useSession } from '../main';
 import { Empty, ReasonForm, Status, Time, useLoad } from './common';
 import { PreReview, reviewFiles } from './pre-review';
 import { ITEMS } from './review';
+import { inLang, otherLangs, type LangText } from '../lang';
 import { StageNote, ValidationView } from './validation';
 
 // The operator's side of collections (DES-010 N-4〜N-6): reviewing a submission, and a collection's page.
@@ -21,8 +22,10 @@ interface Resource {
   sha256?: string;
   size?: number;
   durationSec?: number;
-  alt?: string;
+  alt?: LangText;
   transcript?: string;
+  /** Other languages' versions of a text, by language (platform REQ-LANGUAGES F-19). */
+  translations?: Record<string, string>;
   credit?: { author: string; license: string; source?: string };
   about?: { type: 'spot' | 'point'; osm?: string; name?: string; lat: number; lon: number; radiusM?: number };
   tags?: string[];
@@ -45,10 +48,12 @@ function AboutLink({ about }: { about: NonNullable<Resource['about']> }) {
  */
 function CollectionPackageView({ collectionId, submissionId }: { collectionId: string; submissionId: string }) {
   const { api } = useSession();
-  const [manifest, setManifest] = useState<{ name: string; summary: string; grants: unknown; resources: Resource[] }>();
+  const [manifest, setManifest] = useState<{ name: LangText; summary: LangText; lang?: string; grants: unknown; resources: Resource[] }>();
   const [texts, setTexts] = useState<Record<string, string>>({});
+  const [translated, setTranslated] = useState<Record<string, [string, string][]>>({});
   const [images, setImages] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
+  const lang = manifest?.lang ?? 'ja';
   useEffect(() => () => Object.values(images).forEach((u) => URL.revokeObjectURL(u)), [images]);
   const open = async () => {
     setError(undefined);
@@ -59,14 +64,19 @@ function CollectionPackageView({ collectionId, submissionId }: { collectionId: s
       const decoder = new TextDecoder();
       const m = JSON.parse(decoder.decode(files['collection.json']!));
       const t: Record<string, string> = {};
+      const tr: Record<string, [string, string][]> = {};
       const im: Record<string, string> = {};
       for (const r of m.resources as Resource[]) {
         if (r.file && files[r.file]) {
-          if (r.type === 'text') t[r.id] = decoder.decode(files[r.file]);
+          if (r.type === 'text') {
+            t[r.id] = decoder.decode(files[r.file]);
+            tr[r.id] = Object.entries(r.translations ?? {}).map(([tag, file]) => [tag, files[file] ? decoder.decode(files[file]) : '（パッケージにありません）']);
+          }
           else im[r.id] = URL.createObjectURL(new Blob([new Uint8Array(files[r.file]!)]));
         }
       }
       setTexts(t);
+      setTranslated(tr);
       setImages(im);
       setManifest(m);
     } catch (e) {
@@ -80,7 +90,10 @@ function CollectionPackageView({ collectionId, submissionId }: { collectionId: s
       {error && <p className="error">{error}</p>}
       {manifest && (
         <>
-          <p>{manifest.name} — {manifest.summary}</p>
+          <p>{inLang(manifest.name, lang)} — {inLang(manifest.summary, lang)}</p>
+          {otherLangs(manifest.name, lang).map(([tag, name]) => (
+            <p key={tag} className="small"><code>{tag}</code> {name} — {inLang((manifest.summary as Record<string, string>)[tag] ?? '', lang)}</p>
+          ))}
           <p className="small">利用許諾: <code>{JSON.stringify(manifest.grants)}</code></p>
           <p className="small">
             AI の根拠: {(manifest.grants as { grounding?: boolean }).grounding ? <strong>使ってよい（本文・代替テキスト・書き起こしを AI が言い換えて話す。審査基準 2.8）</strong> : '使わない'}
@@ -92,12 +105,16 @@ function CollectionPackageView({ collectionId, submissionId }: { collectionId: s
               <div className="small">
                 {r.about && <div>題材: <AboutLink about={r.about} /></div>}
                 {r.credit && <div>出典: {r.credit.author} ／ {r.credit.license}{r.credit.source && <> ／ <a href={r.credit.source} target="_blank" rel="noreferrer">出どころ</a></>}</div>}
-                {r.alt && <div>代替テキスト: {r.alt}</div>}
+                {r.alt && <div>代替テキスト: {inLang(r.alt, lang)}</div>}
+                {otherLangs(r.alt, lang).map(([tag, alt]) => <div key={tag}>代替テキスト（<code>{tag}</code>）: {alt}</div>)}
                 {r.transcript && <div>書き起こし: <code>{r.transcript}</code></div>}
                 {r.url && <div>外部: <code>{r.url}</code> {r.size} バイト{r.durationSec ? `、${r.durationSec} 秒` : ''}</div>}
               </div>
               {r.type === 'text' && <pre className="copy">{texts[r.id]}</pre>}
-              {r.type === 'image' && <img src={images[r.id] ?? r.url} alt={r.alt ?? ''} style={{ maxWidth: '100%', maxHeight: 320 }} />}
+              {r.type === 'text' && translated[r.id]?.map(([tag, text]) => (
+                <Fragment key={tag}><div className="small">訳（<code>{tag}</code>）</div><pre className="copy">{text}</pre></Fragment>
+              ))}
+              {r.type === 'image' && <img src={images[r.id] ?? r.url} alt={inLang(r.alt, lang)} style={{ maxWidth: '100%', maxHeight: 320 }} />}
               {r.type === 'audio' && r.url && <audio controls preload="none" src={r.url} />}
               {r.type === 'video' && r.url && <video controls preload="none" src={r.url} style={{ maxWidth: '100%' }} />}
             </details>
