@@ -17,7 +17,7 @@ const env = (name: string) => {
 
 /** The daily limits the operator may set (API-AI-RELAY R-2, R-14), and what is used otherwise. */
 export const LIMIT_RANGE = { min: 5, max: 300, fallback: 30, plusFallback: 200 } as const;
-/** The most rewrites after a review the operator may set (platform ADR-TALK-QUALITY C-12). */
+/** The most rewrites after a review the operator may set (platform TALK-QUALITY C-12). */
 export const REVIEW_ROUNDS_RANGE = { min: 0, max: 5 } as const;
 const SETTINGS_SECONDS = 300;
 
@@ -31,9 +31,9 @@ export interface SettingDefaults {
   agentModel: string;
   /** The hint maker's (`hints`; AGENT A-16). */
   hintsModel: string;
-  /** The reviewer's (`review`; ADR-TALK-QUALITY C-9). */
+  /** The reviewer's (`review`; TALK-QUALITY C-9). */
   reviewModel: string;
-  /** The most rewrites after a review (ADR-TALK-QUALITY C-12). */
+  /** The most rewrites after a review (TALK-QUALITY C-12). */
   reviewMaxRounds: number;
 }
 
@@ -65,7 +65,7 @@ export function readSettings(
   // The preparer's and the hint maker's parameters may be left unset: their defaults are used then (R-14).
   const agentChosen = raw.agentModel === undefined ? find(defaults.agentModel) : find(raw.agentModel);
   const hintsChosen = raw.hintsModel === undefined ? find(defaults.hintsModel) : find(raw.hintsModel);
-  // The reviewer's model and the rounds may be left unset too (ADR-TALK-QUALITY C-9・C-12).
+  // The reviewer's model and the rounds may be left unset too (TALK-QUALITY C-9・C-12).
   const reviewChosen = raw.reviewModel === undefined ? find(defaults.reviewModel) : find(raw.reviewModel);
   const rounds = Number(raw.reviewMaxRounds);
   const roundsOk = raw.reviewMaxRounds === undefined || (Number.isInteger(rounds) && rounds >= REVIEW_ROUNDS_RANGE.min && rounds <= REVIEW_ROUNDS_RANGE.max);

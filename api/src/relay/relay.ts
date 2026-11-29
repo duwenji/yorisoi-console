@@ -84,9 +84,9 @@ export interface Settings {
   agentModel: ModelChoice;
   /** The hint maker's model (`hints`; AGENT A-16). */
   hintsModel: ModelChoice;
-  /** The reviewer's model (`review`; platform ADR-TALK-QUALITY C-9). */
+  /** The reviewer's model (`review`; platform TALK-QUALITY C-9). */
   reviewModel: ModelChoice;
-  /** The most rewrites after a review, 0–5; 0 is no review (ADR-TALK-QUALITY C-12). */
+  /** The most rewrites after a review, 0–5; 0 is no review (TALK-QUALITY C-12). */
   reviewMaxRounds: number;
 }
 
@@ -164,9 +164,9 @@ export interface RelayPorts {
 /** The limits of API-AI-RELAY「長さの上限」. */
 export const MAX_SYSTEM_CHARS = 8000;
 export const MAX_USER_CHARS = 6000;
-/** A bundle of chats (three topics in two or three parts each) is longer than one narration (ADR-TALK-QUALITY S-2). */
+/** A bundle of chats (three topics in two or three parts each) is longer than one narration (TALK-QUALITY S-2). */
 export const MAX_OUTPUT_TOKENS = 2048;
-/** A review and a rewrite carry what was made besides the request (ADR-TALK-QUALITY C-1・C-3). */
+/** A review and a rewrite carry what was made besides the request (TALK-QUALITY C-1・C-3). */
 export const MAX_REVIEW_USER_CHARS = 12000;
 /** The hint maker reads up to 5 pages at once (platform AGENT A-18・A-45). */
 export const MAX_HINTS_USER_CHARS = 12000;
@@ -177,7 +177,7 @@ export const SESSIONS_PER_DAY = 5;
 const NONCE_SECONDS = 300;
 const TOKEN_SECONDS = 24 * 3600;
 const QUOTA_DAYS = 7;
-/** How long a narration's reviews and rewrites go uncounted (ADR-TALK-QUALITY C-10). */
+/** How long a narration's reviews and rewrites go uncounted (TALK-QUALITY C-10). */
 const REVIEW_HOURS = 6;
 /** A subscription's record is kept this long after it expires (R-13). */
 const PLAN_DAYS = 30;
@@ -333,7 +333,7 @@ async function callerOf(ports: RelayPorts, authorization: string | undefined): P
   return { install, packageName, plan: 'free', counter: install };
 }
 
-/** GET /v1/quota: today's count, and how many rewrites a review may ask for (ADR-TALK-QUALITY C-12). */
+/** GET /v1/quota: today's count, and how many rewrites a review may ask for (TALK-QUALITY C-12). */
 export async function quota(ports: RelayPorts, authorization: string | undefined): Promise<Quota & { review: { maxRounds: number } }> {
   const caller = await callerOf(ports, authorization);
   const s = await ports.settings();
@@ -429,7 +429,7 @@ async function counted<R extends { stop: ModelReply['stop']; inputTokens: number
   kind: Kind,
   pick: (s: Settings) => ModelChoice,
   call: (model: ModelChoice) => Promise<R>,
-  /** Whether today's count is left alone: a review or rewrite of a narration (ADR-TALK-QUALITY C-10). */
+  /** Whether today's count is left alone: a review or rewrite of a narration (TALK-QUALITY C-10). */
   uncounted = false,
 ): Promise<{ reply: R; quota: Quota }> {
   const now = ports.now();
@@ -503,7 +503,7 @@ function tooLong(ports: RelayPorts, detail: string): never {
 const reviewKey = (id: string) => ({ PK: `REVIEW#${sha256(id)}`, SK: 'REVIEW' });
 
 /**
- * Takes one of a narration's uncounted calls (ADR-TALK-QUALITY C-10): true when [reviewOf] is this caller's,
+ * Takes one of a narration's uncounted calls (TALK-QUALITY C-10): true when [reviewOf] is this caller's,
  * not expired, and has calls left (2n + 1: n + 1 reviews and n rewrites). Otherwise the call is counted.
  */
 async function takeUncounted(ports: RelayPorts, caller: Caller, reviewOf: string): Promise<boolean> {
@@ -527,7 +527,7 @@ async function takeUncounted(ports: RelayPorts, caller: Caller, reviewOf: string
 
 /**
  * POST /v1/generate: one narration (`guide`・`chat`), one batch of hints (`hints`) or one review of a narration
- * (`review`, ADR-TALK-QUALITY C-9). A narration answers with a `reviewId` while reviews are on; its reviews and
+ * (`review`, TALK-QUALITY C-9). A narration answers with a `reviewId` while reviews are on; its reviews and
  * rewrites carry it as `reviewOf` and go uncounted up to 2n + 1 calls (C-10・C-12).
  */
 export async function generate(ports: RelayPorts, authorization: string | undefined, body: unknown) {

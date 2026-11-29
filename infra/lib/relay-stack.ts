@@ -79,7 +79,7 @@ export class RelayStack extends Stack {
       stringValue: config.hintsModel,
       description: `The hint maker’s model (kind hints), one of: ${config.models.map((m) => m.id).join(', ')} (API-AI-RELAY R-5)`,
     });
-    // The reviewer's model and the most rewrites after a review (platform ADR-TALK-QUALITY C-9・C-12).
+    // The reviewer's model and the most rewrites after a review (platform TALK-QUALITY C-9・C-12).
     const reviewModel = new ssm.StringParameter(this, 'ModelReview', {
       parameterName: `/yorisoi-ai-relay/${config.name}/model-review`,
       stringValue: config.reviewModel,
@@ -88,7 +88,7 @@ export class RelayStack extends Stack {
     const reviewMaxRounds = new ssm.StringParameter(this, 'ReviewMaxRounds', {
       parameterName: `/yorisoi-ai-relay/${config.name}/review-max-rounds`,
       stringValue: String(config.reviewMaxRounds),
-      description: 'The most rewrites after a review: an integer from 0 (no review) to 5, 3 by default (platform ADR-TALK-QUALITY C-12)',
+      description: 'The most rewrites after a review: an integer from 0 (no review) to 5, 3 by default (platform TALK-QUALITY C-12)',
     });
 
     const installSecret =
