@@ -79,6 +79,17 @@ export class RelayStack extends Stack {
       stringValue: config.hintsModel,
       description: `The hint maker’s model (kind hints), one of: ${config.models.map((m) => m.id).join(', ')} (API-AI-RELAY R-5)`,
     });
+    // The reviewer's model and the most rewrites after a review (platform ADR-TALK-QUALITY C-9・C-12).
+    const reviewModel = new ssm.StringParameter(this, 'ModelReview', {
+      parameterName: `/yorisoi-ai-relay/${config.name}/model-review`,
+      stringValue: config.reviewModel,
+      description: `The reviewer’s model (kind review), one of: ${config.models.map((m) => m.id).join(', ')} (API-AI-RELAY R-5)`,
+    });
+    const reviewMaxRounds = new ssm.StringParameter(this, 'ReviewMaxRounds', {
+      parameterName: `/yorisoi-ai-relay/${config.name}/review-max-rounds`,
+      stringValue: String(config.reviewMaxRounds),
+      description: 'The most rewrites after a review: an integer from 0 (no review) to 5, 3 by default (platform ADR-TALK-QUALITY C-12)',
+    });
 
     const installSecret =
       config.installKey === 'secret'
@@ -113,11 +124,15 @@ export class RelayStack extends Stack {
         PARAM_MODEL: model.parameterName,
         PARAM_MODEL_AGENT: agentModel.parameterName,
         PARAM_MODEL_HINTS: hintsModel.parameterName,
+        PARAM_MODEL_REVIEW: reviewModel.parameterName,
+        PARAM_REVIEW_MAX_ROUNDS: reviewMaxRounds.parameterName,
         DEFAULT_MONTHLY_BUDGET_USD: String(config.monthlyBudgetUsd),
         MODELS: JSON.stringify(config.models.map(({ id, profile, price }) => ({ id, profile, price }))),
         DEFAULT_MODEL: config.model,
         DEFAULT_MODEL_AGENT: config.agentModel,
         DEFAULT_MODEL_HINTS: config.hintsModel,
+        DEFAULT_MODEL_REVIEW: config.reviewModel,
+        DEFAULT_REVIEW_MAX_ROUNDS: String(config.reviewMaxRounds),
         ...(installSecret ? { INSTALL_KEY_SECRET_ARN: installSecret.secretArn } : { INSTALL_KEY: randomBytes(32).toString('base64url') }),
         ...(config.integritySecretName ? { INTEGRITY_SECRET_ID: config.integritySecretName } : {}),
         PLAY_BILLING_SECRET_ID: config.playBillingSecretName,
@@ -135,6 +150,8 @@ export class RelayStack extends Stack {
     model.grantRead(fn);
     agentModel.grantRead(fn);
     hintsModel.grantRead(fn);
+    reviewModel.grantRead(fn);
+    reviewMaxRounds.grantRead(fn);
     installSecret?.grantRead(fn);
     if (config.integritySecretName) {
       // Put in by hand (docs/operations/ai-relay.md): it holds a Google private key.

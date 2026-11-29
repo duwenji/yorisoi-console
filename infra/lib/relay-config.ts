@@ -27,6 +27,10 @@ export interface RelayConfig {
   agentModel: string;
   /** The hint maker's model (`hints`; AGENT A-16), likewise. */
   hintsModel: string;
+  /** The reviewer's model (`review`; platform ADR-TALK-QUALITY C-9), likewise. */
+  reviewModel: string;
+  /** The first value of the most rewrites after a review (0–5; 0 is no review, ADR-TALK-QUALITY C-12). */
+  reviewMaxRounds: number;
   /** Apps that may open a session. */
   packages: string[];
   /**
@@ -60,7 +64,7 @@ export interface RelayConfig {
 /**
  * The models the operator may choose per use (API-AI-RELAY R-5): DeepSeek V3.2 for the speaker, Qwen3 235B
  * for the preparer and Kimi K2.5 for the hint maker (platform AGENT A-16), all in Tokyo, and Claude Haiku 4.5
- * to switch to. Prices are Bedrock's standard ones in Tokyo (Pricing API, 2026-11-22).
+ * for the reviewer (ADR-TALK-QUALITY C-9) and to switch to. Prices are Bedrock's standard ones in Tokyo (Pricing API, 2026-11-22).
  */
 export const MODELS: RelayModel[] = [
   {
@@ -101,6 +105,8 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     model: 'deepseek-v3-2',
     agentModel: 'qwen3-235b',
     hintsModel: 'kimi-k2-5',
+    reviewModel: 'haiku-4-5',
+    reviewMaxRounds: 3,
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
     dailyLimit: 30,
     plusLimit: 200,
@@ -120,6 +126,8 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     model: 'deepseek-v3-2',
     agentModel: 'qwen3-235b',
     hintsModel: 'kimi-k2-5',
+    reviewModel: 'haiku-4-5',
+    reviewMaxRounds: 3,
     packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
     integritySecretName: 'yorisoi-ai-relay/prod/play-integrity',
     dailyLimit: 30,

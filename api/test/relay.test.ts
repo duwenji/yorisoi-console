@@ -44,7 +44,7 @@ beforeEach(async () => {
   calls = [];
   metrics = {};
   integrity = undefined;
-  settings = { dailyLimit: 3, plusLimit: 6, monthlyBudgetUsd: 5, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI };
+  settings = { dailyLimit: 3, plusLimit: 6, monthlyBudgetUsd: 5, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI, reviewModel: HAIKU_45, reviewMaxRounds: 0 };
   agentReply = { toolUses: [{ id: 't1', name: 'read_page', input: { ids: ['P1'] } }], stop: 'end', inputTokens: 1500, outputTokens: 80 };
   agentCalls = [];
   counter = 0;
@@ -179,7 +179,7 @@ describe('generating', () => {
     const res = await narrate(t, { system: '固定の指示', user: 'スポット' });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ text: 'こんにちは', quota: { limit: 3, remaining: 2, resetsAt: '2026-10-19T15:00:00.000Z', plan: 'free' }, usage: { inputTokens: 2000, outputTokens: 300 } });
-    expect(calls).toEqual([{ model: 'deepseek.v3.2', system: '固定の指示', user: 'スポット', maxTokens: 1024 }]);
+    expect(calls).toEqual([{ model: 'deepseek.v3.2', system: '固定の指示', user: 'スポット', maxTokens: 2048 }]);
   });
 
   it('stops at the limit and starts again after midnight in Japan (V-03, V-04)', async () => {
@@ -264,7 +264,7 @@ describe('generating', () => {
 });
 
 describe('settings (R-5, R-14, V-12)', () => {
-  const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45, QWEN, KIMI], model: 'deepseek-v3-2', agentModel: 'qwen3-235b', hintsModel: 'kimi-k2-5' };
+  const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45, QWEN, KIMI], model: 'deepseek-v3-2', agentModel: 'qwen3-235b', hintsModel: 'kimi-k2-5', reviewModel: 'haiku-4-5', reviewMaxRounds: 3 };
   let seen: Record<string, number>;
   const metric = (name: string, value: number) => (seen[name] = value);
   beforeEach(() => (seen = {}));
@@ -279,7 +279,7 @@ describe('settings (R-5, R-14, V-12)', () => {
   });
 
   it('uses 5 to 300 as set, and 30 with a report otherwise', () => {
-    expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, plusLimit: 200, monthlyBudgetUsd: 20, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI });
+    expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, plusLimit: 200, monthlyBudgetUsd: 20, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI, reviewModel: HAIKU_45, reviewMaxRounds: 3 });
     expect(seen.InvalidSetting).toBe(0);
     for (const bad of ['4', '301', '30.5', 'many', undefined]) {
       expect(readSettings({ dailyLimit: bad, monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric).dailyLimit).toBe(30);
@@ -298,7 +298,7 @@ describe('settings (R-5, R-14, V-12)', () => {
 });
 
 describe('models per use (platform AGENT A-16)', () => {
-  const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45, QWEN, KIMI], model: 'deepseek-v3-2', agentModel: 'qwen3-235b', hintsModel: 'kimi-k2-5' };
+  const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45, QWEN, KIMI], model: 'deepseek-v3-2', agentModel: 'qwen3-235b', hintsModel: 'kimi-k2-5', reviewModel: 'haiku-4-5', reviewMaxRounds: 3 };
   let seen: Record<string, number>;
   const metric = (name: string, value: number) => (seen[name] = value);
   beforeEach(() => (seen = {}));
@@ -311,6 +311,103 @@ describe('models per use (platform AGENT A-16)', () => {
     expect([unset.agentModel, unset.hintsModel]).toEqual([QWEN, KIMI]);
     expect(seen.InvalidSetting).toBe(0);
     expect(readSettings({ dailyLimit: '30', monthlyBudgetUsd: '5', model: 'deepseek-v3-2', agentModel: 'gpt-5' }, defaults, metric).agentModel).toBe(QWEN);
+    expect(seen.InvalidSetting).toBe(1);
+  });
+});
+
+describe('reviews and rewrites (platform ADR-TALK-QUALITY C-9・C-10・C-12)', () => {
+  beforeEach(() => {
+    settings = { ...settings, dailyLimit: 5, reviewMaxRounds: 2 };
+  });
+
+  const review = (t: string, over: object = {}) => call('POST', '/v1/generate', { kind: 'review', system: '確かめる', user: '話', ...over }, t);
+
+  it('tells the most rewrites with the session and the quota', async () => {
+    const res = await open();
+    expect(res.body.review).toEqual({ maxRounds: 2 });
+    expect((await call('GET', '/v1/quota', undefined, res.body.token)).body.review).toEqual({ maxRounds: 2 });
+  });
+
+  it('a narration gives a reviewId; its reviews and rewrites go uncounted up to 2n + 1, then count', async () => {
+    const t = await token();
+    const first = await narrate(t, { kind: 'chat' });
+    expect(first.body.reviewId).toBeTruthy();
+    expect(first.body.quota.remaining).toBe(4);
+    const reviewOf = first.body.reviewId as string;
+    // n = 2: three reviews and two rewrites, none counted.
+    for (const k of ['review', 'chat', 'review', 'chat', 'review']) {
+      const res = k === 'review' ? await review(t, { reviewOf }) : await narrate(t, { kind: 'chat', reviewOf });
+      expect(res.status).toBe(200);
+      expect(res.body.quota.remaining).toBe(4);
+      expect(res.body.reviewId).toBeUndefined();
+    }
+    expect(metrics.UncountedCalls).toBe(5);
+    // The sixth is counted.
+    expect((await review(t, { reviewOf })).body.quota.remaining).toBe(3);
+  });
+
+  it('a review goes to the reviewer’s model and may carry the request and the narration', async () => {
+    const t = await token();
+    const { reviewId } = (await narrate(t)).body;
+    const res = await review(t, { reviewOf: reviewId, user: 'あ'.repeat(12000) });
+    expect(res.status).toBe(200);
+    expect(calls.at(-1)?.model).toBe(HAIKU_45.profile);
+    expect((await review(t, { reviewOf: reviewId, user: 'あ'.repeat(12001) })).body.code).toBe('input_too_long');
+    expect((await narrate(t, { user: 'あ'.repeat(6001) })).body.code).toBe('input_too_long');
+  });
+
+  it('counts a reviewOf that is unknown, another install’s or expired', async () => {
+    const t = await token();
+    const { reviewId } = (await narrate(t)).body;
+    expect((await review(t, { reviewOf: 'unknown' })).body.quota.remaining).toBe(3);
+    const other = (await open('1b6f3c1e-8a2d-4f0b-9a57-3c2e1d4b5a69')).body.token as string;
+    expect((await review(other, { reviewOf: reviewId })).body.quota.remaining).toBe(4);
+    now = new Date(now.getTime() + 7 * 3600 * 1000);
+    expect((await review(t, { reviewOf: reviewId })).body.quota.remaining).toBe(2);
+  });
+
+  it('gives no reviewId when reviews are off, nor for hints, and refuses reviewOf on hints', async () => {
+    settings = { ...settings, reviewMaxRounds: 0 };
+    const t = await token();
+    expect((await narrate(t)).body.reviewId).toBeUndefined();
+    settings = { ...settings, reviewMaxRounds: 2 };
+    expect((await narrate(t, { kind: 'hints' })).body.reviewId).toBeUndefined();
+    expect((await narrate(t, { kind: 'hints', reviewOf: 'x' })).body.code).toBe('invalid_request');
+  });
+
+  it('still pauses at the budget, and gives nothing back when the service fails', async () => {
+    const t = await token();
+    const { reviewId } = (await narrate(t)).body;
+    reply = new Error('down');
+    expect((await review(t, { reviewOf: reviewId })).body.code).toBe('upstream_error');
+    reply = { text: 'ok', stop: 'end', inputTokens: 1, outputTokens: 1 };
+    expect((await call('GET', '/v1/quota', undefined, t)).body.remaining).toBe(4);
+  });
+});
+
+describe('the reviewer’s settings (ADR-TALK-QUALITY C-9・C-12)', () => {
+  const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45, QWEN, KIMI], model: 'deepseek-v3-2', agentModel: 'qwen3-235b', hintsModel: 'kimi-k2-5', reviewModel: 'haiku-4-5', reviewMaxRounds: 3 };
+  let seen: Record<string, number>;
+  const metric = (name: string, value: number) => (seen[name] = value);
+  beforeEach(() => (seen = {}));
+
+  it('takes 0 to 5 rounds, the default when unset, and reports a bad value', () => {
+    const base = { dailyLimit: '30', monthlyBudgetUsd: '5', model: 'deepseek-v3-2' };
+    expect(readSettings({ ...base, reviewMaxRounds: '0' }, defaults, metric).reviewMaxRounds).toBe(0);
+    expect(readSettings({ ...base, reviewMaxRounds: '5' }, defaults, metric).reviewMaxRounds).toBe(5);
+    expect(seen.InvalidSetting).toBe(0);
+    expect(readSettings(base, defaults, metric).reviewMaxRounds).toBe(3);
+    for (const bad of ['6', '-1', '2.5', 'many']) {
+      expect(readSettings({ ...base, reviewMaxRounds: bad }, defaults, metric).reviewMaxRounds).toBe(3);
+      expect(seen.InvalidSetting).toBe(1);
+    }
+  });
+
+  it('takes a listed reviewer’s model, and Haiku 4.5 when unset or bad', () => {
+    const base = { dailyLimit: '30', monthlyBudgetUsd: '5', model: 'deepseek-v3-2' };
+    expect(readSettings({ ...base, reviewModel: 'qwen3-235b' }, defaults, metric).reviewModel).toBe(QWEN);
+    expect(readSettings(base, defaults, metric).reviewModel).toBe(HAIKU_45);
+    expect(readSettings({ ...base, reviewModel: 'gpt-5' }, defaults, metric).reviewModel).toBe(HAIKU_45);
     expect(seen.InvalidSetting).toBe(1);
   });
 });

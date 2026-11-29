@@ -17,6 +17,8 @@ const env = (name: string) => {
 
 /** The daily limits the operator may set (API-AI-RELAY R-2, R-14), and what is used otherwise. */
 export const LIMIT_RANGE = { min: 5, max: 300, fallback: 30, plusFallback: 200 } as const;
+/** The most rewrites after a review the operator may set (platform ADR-TALK-QUALITY C-12). */
+export const REVIEW_ROUNDS_RANGE = { min: 0, max: 5 } as const;
 const SETTINGS_SECONDS = 300;
 
 /** What a bad value falls back to: the configured budget, and the configured models and defaults. */
@@ -29,11 +31,24 @@ export interface SettingDefaults {
   agentModel: string;
   /** The hint maker's (`hints`; AGENT A-16). */
   hintsModel: string;
+  /** The reviewer's (`review`; ADR-TALK-QUALITY C-9). */
+  reviewModel: string;
+  /** The most rewrites after a review (ADR-TALK-QUALITY C-12). */
+  reviewMaxRounds: number;
 }
 
 /** Checks the operator's values; a bad one is replaced and reported (R-5, R-14). */
 export function readSettings(
-  raw: { dailyLimit?: string; plusLimit?: string; monthlyBudgetUsd?: string; model?: string; agentModel?: string; hintsModel?: string },
+  raw: {
+    dailyLimit?: string;
+    plusLimit?: string;
+    monthlyBudgetUsd?: string;
+    model?: string;
+    agentModel?: string;
+    hintsModel?: string;
+    reviewModel?: string;
+    reviewMaxRounds?: string;
+  },
   defaults: SettingDefaults,
   metric: (name: string, value: number) => void,
 ): Settings {
@@ -50,7 +65,11 @@ export function readSettings(
   // The preparer's and the hint maker's parameters may be left unset: their defaults are used then (R-14).
   const agentChosen = raw.agentModel === undefined ? find(defaults.agentModel) : find(raw.agentModel);
   const hintsChosen = raw.hintsModel === undefined ? find(defaults.hintsModel) : find(raw.hintsModel);
-  metric('InvalidSetting', limitOk && plusOk && budgetOk && chosen && agentChosen && hintsChosen ? 0 : 1);
+  // The reviewer's model and the rounds may be left unset too (ADR-TALK-QUALITY C-9・C-12).
+  const reviewChosen = raw.reviewModel === undefined ? find(defaults.reviewModel) : find(raw.reviewModel);
+  const rounds = Number(raw.reviewMaxRounds);
+  const roundsOk = raw.reviewMaxRounds === undefined || (Number.isInteger(rounds) && rounds >= REVIEW_ROUNDS_RANGE.min && rounds <= REVIEW_ROUNDS_RANGE.max);
+  metric('InvalidSetting', limitOk && plusOk && budgetOk && chosen && agentChosen && hintsChosen && reviewChosen && roundsOk ? 0 : 1);
   return {
     dailyLimit: limitOk ? limit : LIMIT_RANGE.fallback,
     plusLimit: raw.plusLimit !== undefined && plusOk ? plus : LIMIT_RANGE.plusFallback,
@@ -58,6 +77,8 @@ export function readSettings(
     model: chosen ?? find(defaults.model)!,
     agentModel: agentChosen ?? find(defaults.agentModel)!,
     hintsModel: hintsChosen ?? find(defaults.hintsModel)!,
+    reviewModel: reviewChosen ?? find(defaults.reviewModel)!,
+    reviewMaxRounds: raw.reviewMaxRounds !== undefined && roundsOk ? rounds : defaults.reviewMaxRounds,
   };
 }
 
@@ -102,12 +123,16 @@ async function build(): Promise<RelayPorts> {
   const modelParam = env('PARAM_MODEL');
   const agentModelParam = env('PARAM_MODEL_AGENT');
   const hintsModelParam = env('PARAM_MODEL_HINTS');
+  const reviewModelParam = env('PARAM_MODEL_REVIEW');
+  const reviewRoundsParam = env('PARAM_REVIEW_MAX_ROUNDS');
   const defaults: SettingDefaults = {
     monthlyBudgetUsd: Number(env('DEFAULT_MONTHLY_BUDGET_USD')),
     models: JSON.parse(env('MODELS')) as ModelChoice[],
     model: env('DEFAULT_MODEL'),
     agentModel: env('DEFAULT_MODEL_AGENT'),
     hintsModel: env('DEFAULT_MODEL_HINTS'),
+    reviewModel: env('DEFAULT_MODEL_REVIEW'),
+    reviewMaxRounds: Number(env('DEFAULT_REVIEW_MAX_ROUNDS')),
   };
 
   let settings: { value: Settings; until: number } | undefined;
@@ -120,10 +145,19 @@ async function build(): Promise<RelayPorts> {
     packages: env('PACKAGES').split(','),
     settings: async () => {
       if (settings && settings.until > Date.now()) return settings.value;
-      const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, plusLimitParam, budgetParam, modelParam, agentModelParam, hintsModelParam] }));
+      const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, plusLimitParam, budgetParam, modelParam, agentModelParam, hintsModelParam, reviewModelParam, reviewRoundsParam] }));
       const value = (name: string) => out.Parameters?.find((p) => p.Name === name)?.Value;
       const read = readSettings(
-        { dailyLimit: value(limitParam), plusLimit: value(plusLimitParam), monthlyBudgetUsd: value(budgetParam), model: value(modelParam), agentModel: value(agentModelParam), hintsModel: value(hintsModelParam) },
+        {
+          dailyLimit: value(limitParam),
+          plusLimit: value(plusLimitParam),
+          monthlyBudgetUsd: value(budgetParam),
+          model: value(modelParam),
+          agentModel: value(agentModelParam),
+          hintsModel: value(hintsModelParam),
+          reviewModel: value(reviewModelParam),
+          reviewMaxRounds: value(reviewRoundsParam),
+        },
         defaults,
         emitMetric,
       );
