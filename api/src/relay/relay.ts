@@ -84,6 +84,10 @@ export interface Settings {
   agentModel: ModelChoice;
   /** The hint maker's model (`hints`; AGENT A-16). */
   hintsModel: ModelChoice;
+  /** The reviewer's model (`review`; platform ADR-TALK-QUALITY C-9). */
+  reviewModel: ModelChoice;
+  /** The most rewrites after a review, 0–5; 0 is no review (ADR-TALK-QUALITY C-12). */
+  reviewMaxRounds: number;
 }
 
 /** A tool the preparer used, as the app sends it back and Bedrock gives it (AGENT A-11). */
@@ -160,7 +164,10 @@ export interface RelayPorts {
 /** The limits of API-AI-RELAY「長さの上限」. */
 export const MAX_SYSTEM_CHARS = 8000;
 export const MAX_USER_CHARS = 6000;
-export const MAX_OUTPUT_TOKENS = 1024;
+/** A bundle of chats (three topics in two or three parts each) is longer than one narration (ADR-TALK-QUALITY S-2). */
+export const MAX_OUTPUT_TOKENS = 2048;
+/** A review and a rewrite carry what was made besides the request (ADR-TALK-QUALITY C-1・C-3). */
+export const MAX_REVIEW_USER_CHARS = 12000;
 /** The hint maker reads up to 5 pages at once (platform AGENT A-18・A-45). */
 export const MAX_HINTS_USER_CHARS = 12000;
 /** The preparer's whole conversation and its output (AGENT A-36・A-45). */
@@ -170,6 +177,8 @@ export const SESSIONS_PER_DAY = 5;
 const NONCE_SECONDS = 300;
 const TOKEN_SECONDS = 24 * 3600;
 const QUOTA_DAYS = 7;
+/** How long a narration's reviews and rewrites go uncounted (ADR-TALK-QUALITY C-10). */
+const REVIEW_HOURS = 6;
 /** A subscription's record is kept this long after it expires (R-13). */
 const PLAN_DAYS = 30;
 /**
@@ -294,8 +303,13 @@ export async function session(ports: RelayPorts, body: unknown) {
     }),
   );
   // A new session starts free; the app sends its purchase again (POST /v1/plan, R-18).
-  const { dailyLimit } = await ports.settings();
-  return { token, expiresAt: expires.toISOString(), quota: await quotaOf(ports, { install, packageName: app.package, plan: 'free', counter: install }, dailyLimit) };
+  const { dailyLimit, reviewMaxRounds } = await ports.settings();
+  return {
+    token,
+    expiresAt: expires.toISOString(),
+    quota: await quotaOf(ports, { install, packageName: app.package, plan: 'free', counter: install }, dailyLimit),
+    review: { maxRounds: reviewMaxRounds },
+  };
 }
 
 /** The bearer token's key in the table. */
@@ -319,10 +333,11 @@ async function callerOf(ports: RelayPorts, authorization: string | undefined): P
   return { install, packageName, plan: 'free', counter: install };
 }
 
-/** GET /v1/quota */
-export async function quota(ports: RelayPorts, authorization: string | undefined): Promise<Quota> {
+/** GET /v1/quota: today's count, and how many rewrites a review may ask for (ADR-TALK-QUALITY C-12). */
+export async function quota(ports: RelayPorts, authorization: string | undefined): Promise<Quota & { review: { maxRounds: number } }> {
   const caller = await callerOf(ports, authorization);
-  return quotaOf(ports, caller, limitOf(await ports.settings(), caller.plan));
+  const s = await ports.settings();
+  return { ...(await quotaOf(ports, caller, limitOf(s, caller.plan))), review: { maxRounds: s.reviewMaxRounds } };
 }
 
 /**
@@ -381,7 +396,28 @@ export async function plan(ports: RelayPorts, authorization: string | undefined,
 }
 
 /** The uses the relay counts and logs (API-AI-RELAY `kind`; platform AGENT A-45). */
-type Kind = 'guide' | 'chat' | 'hints' | 'agent';
+type Kind = 'guide' | 'chat' | 'hints' | 'agent' | 'review';
+
+/** Takes one of today's calls before calling, so parallel calls can't pass the limit. */
+async function takeOne(ports: RelayPorts, caller: Caller, key: { PK: string; SK: string }, dailyLimit: number, keepUntil: number): Promise<number> {
+  try {
+    const out = await ports.db.send(
+      new UpdateCommand({
+        TableName: ports.table,
+        Key: key,
+        UpdateExpression: 'ADD #n :one SET #ttl = :ttl',
+        ConditionExpression: 'attribute_not_exists(#n) OR #n < :limit',
+        ExpressionAttributeNames: { '#n': 'count', '#ttl': 'ttl' },
+        ExpressionAttributeValues: { ':one': 1, ':limit': dailyLimit, ':ttl': keepUntil },
+        ReturnValues: 'UPDATED_NEW',
+      }),
+    );
+    return Number(out.Attributes?.count ?? 1);
+  } catch (e) {
+    if (isConditionFailure(e)) throw new RelayError('daily_limit_reached', 'Today’s calls are used up', await quotaOf(ports, caller, dailyLimit));
+    throw e;
+  }
+}
 
 /**
  * One counted call: the month's budget, today's count (taken before calling and given back when the model's
@@ -393,6 +429,8 @@ async function counted<R extends { stop: ModelReply['stop']; inputTokens: number
   kind: Kind,
   pick: (s: Settings) => ModelChoice,
   call: (model: ModelChoice) => Promise<R>,
+  /** Whether today's count is left alone: a review or rewrite of a narration (ADR-TALK-QUALITY C-10). */
+  uncounted = false,
 ): Promise<{ reply: R; quota: Quota }> {
   const now = ports.now();
   const s = await ports.settings();
@@ -411,22 +449,10 @@ async function counted<R extends { stop: ModelReply['stop']; inputTokens: number
   const key = quotaKey(caller.counter, now);
   const keepUntil = epoch(new Date(now.getTime() + QUOTA_DAYS * 24 * 3600 * 1000));
   let used: number;
-  try {
-    const out = await ports.db.send(
-      new UpdateCommand({
-        TableName: ports.table,
-        Key: key,
-        UpdateExpression: 'ADD #n :one SET #ttl = :ttl',
-        ConditionExpression: 'attribute_not_exists(#n) OR #n < :limit',
-        ExpressionAttributeNames: { '#n': 'count', '#ttl': 'ttl' },
-        ExpressionAttributeValues: { ':one': 1, ':limit': dailyLimit, ':ttl': keepUntil },
-        ReturnValues: 'UPDATED_NEW',
-      }),
-    );
-    used = Number(out.Attributes?.count ?? 1);
-  } catch (e) {
-    if (isConditionFailure(e)) throw new RelayError('daily_limit_reached', 'Today’s calls are used up', await quotaOf(ports, caller, dailyLimit));
-    throw e;
+  if (uncounted) {
+    used = dailyLimit - (await quotaOf(ports, caller, dailyLimit)).remaining;
+  } else {
+    used = await takeOne(ports, caller, key, dailyLimit, keepUntil);
   }
 
   const started = Date.now();
@@ -434,9 +460,11 @@ async function counted<R extends { stop: ModelReply['stop']; inputTokens: number
   try {
     reply = await call(model);
   } catch (e) {
-    await ports.db.send(
-      new UpdateCommand({ TableName: ports.table, Key: key, UpdateExpression: 'ADD #n :minus', ExpressionAttributeNames: { '#n': 'count' }, ExpressionAttributeValues: { ':minus': -1 } }),
-    );
+    if (!uncounted) {
+      await ports.db.send(
+        new UpdateCommand({ TableName: ports.table, Key: key, UpdateExpression: 'ADD #n :minus', ExpressionAttributeNames: { '#n': 'count' }, ExpressionAttributeValues: { ':minus': -1 } }),
+      );
+    }
     ports.metric('UpstreamError', 1);
     // The service's own message (access, quota, throttling); it never repeats the prompt.
     console.error(JSON.stringify({ event: 'upstream_error', kind, model: model.id, error: (e as Error)?.name, status: (e as { status?: number })?.status, message: String((e as Error)?.message).slice(0, 300) }));
@@ -448,17 +476,18 @@ async function counted<R extends { stop: ModelReply['stop']; inputTokens: number
     new UpdateCommand({
       TableName: ports.table,
       Key: key,
-      UpdateExpression: 'ADD inputTokens :i, outputTokens :o',
-      ExpressionAttributeValues: { ':i': reply.inputTokens, ':o': reply.outputTokens },
+      UpdateExpression: 'ADD inputTokens :i, outputTokens :o SET #ttl = if_not_exists(#ttl, :ttl)',
+      ExpressionAttributeNames: { '#ttl': 'ttl' },
+      ExpressionAttributeValues: { ':i': reply.inputTokens, ':o': reply.outputTokens, ':ttl': keepUntil },
     }),
   );
   const month = await ports.db.send(
     new UpdateCommand({ TableName: ports.table, Key: spendKey, UpdateExpression: 'ADD microUsd :c', ExpressionAttributeValues: { ':c': microUsd }, ReturnValues: 'UPDATED_NEW' }),
   );
   ports.metric('SpendRatio', Number(month.Attributes?.microUsd ?? 0) / 1e6 / monthlyBudgetUsd);
-  ports.metric('Calls', 1);
+  ports.metric(uncounted ? 'UncountedCalls' : 'Calls', 1);
   // Counts and sizes only: never the prompt, the reply or the install (API-AI-RELAY R-13).
-  console.log(JSON.stringify({ event: 'generate', kind, model: model.id, stop: reply.stop, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens, ms: Date.now() - started }));
+  console.log(JSON.stringify({ event: 'generate', kind, uncounted, model: model.id, stop: reply.stop, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens, ms: Date.now() - started }));
 
   const left: Quota = { limit: dailyLimit, remaining: Math.max(0, dailyLimit - used), resetsAt: resetsAt(now), plan: caller.plan };
   if (reply.stop === 'refusal') throw new RelayError('model_refused', 'The AI declined', left);
@@ -471,18 +500,63 @@ function tooLong(ports: RelayPorts, detail: string): never {
   throw new RelayError('input_too_long', detail);
 }
 
-/** POST /v1/generate: one narration (`guide`・`chat`) or one batch of hints (`hints`). */
+const reviewKey = (id: string) => ({ PK: `REVIEW#${sha256(id)}`, SK: 'REVIEW' });
+
+/**
+ * Takes one of a narration's uncounted calls (ADR-TALK-QUALITY C-10): true when [reviewOf] is this caller's,
+ * not expired, and has calls left (2n + 1: n + 1 reviews and n rewrites). Otherwise the call is counted.
+ */
+async function takeUncounted(ports: RelayPorts, caller: Caller, reviewOf: string): Promise<boolean> {
+  try {
+    await ports.db.send(
+      new UpdateCommand({
+        TableName: ports.table,
+        Key: reviewKey(reviewOf),
+        UpdateExpression: 'ADD #left :minus',
+        ConditionExpression: 'attribute_exists(PK) AND #install = :i AND #left > :zero AND expiresAt > :now',
+        ExpressionAttributeNames: { '#left': 'left', '#install': 'install' },
+        ExpressionAttributeValues: { ':minus': -1, ':i': caller.install, ':zero': 0, ':now': ports.now().toISOString() },
+      }),
+    );
+    return true;
+  } catch (e) {
+    if (isConditionFailure(e)) return false;
+    throw e;
+  }
+}
+
+/**
+ * POST /v1/generate: one narration (`guide`・`chat`), one batch of hints (`hints`) or one review of a narration
+ * (`review`, ADR-TALK-QUALITY C-9). A narration answers with a `reviewId` while reviews are on; its reviews and
+ * rewrites carry it as `reviewOf` and go uncounted up to 2n + 1 calls (C-10・C-12).
+ */
 export async function generate(ports: RelayPorts, authorization: string | undefined, body: unknown) {
   const caller = await callerOf(ports, authorization);
-  const { kind, system, user } = object(body);
-  if (kind !== 'guide' && kind !== 'chat' && kind !== 'hints') throw new RelayError('invalid_request', 'kind must be guide, chat or hints');
+  const { kind, system, user, reviewOf } = object(body);
+  if (kind !== 'guide' && kind !== 'chat' && kind !== 'hints' && kind !== 'review') throw new RelayError('invalid_request', 'kind must be guide, chat, hints or review');
   if (typeof system !== 'string' || typeof user !== 'string') throw new RelayError('invalid_request', 'system and user are required');
-  const maxUser = kind === 'hints' ? MAX_HINTS_USER_CHARS : MAX_USER_CHARS;
+  if (reviewOf !== undefined && (typeof reviewOf !== 'string' || reviewOf.length === 0 || reviewOf.length > 64 || kind === 'hints'))
+    throw new RelayError('invalid_request', 'reviewOf must be a narration’s reviewId');
+  const maxUser = kind === 'hints' ? MAX_HINTS_USER_CHARS : kind === 'review' || reviewOf !== undefined ? MAX_REVIEW_USER_CHARS : MAX_USER_CHARS;
   if (system.length > MAX_SYSTEM_CHARS || user.length > maxUser) tooLong(ports, `system is up to ${MAX_SYSTEM_CHARS} characters and user up to ${maxUser}`);
-  const { reply, quota } = await counted(ports, caller, kind, (s) => (kind === 'hints' ? s.hintsModel : s.model), (model) =>
-    ports.generate(model, system, user, MAX_OUTPUT_TOKENS),
-  );
-  return { text: reply.text, quota, usage: { inputTokens: reply.inputTokens, outputTokens: reply.outputTokens } };
+  const uncounted = typeof reviewOf === 'string' && (await takeUncounted(ports, caller, reviewOf));
+  const pick = (s: Settings) => (kind === 'hints' ? s.hintsModel : kind === 'review' ? s.reviewModel : s.model);
+  const { reply, quota } = await counted(ports, caller, kind, pick, (model) => ports.generate(model, system, user, MAX_OUTPUT_TOKENS), uncounted);
+
+  // A new narration (not a rewrite) may be reviewed and rewritten without counting (C-10).
+  const { reviewMaxRounds } = await ports.settings();
+  let reviewId: string | undefined;
+  if ((kind === 'guide' || kind === 'chat') && reviewOf === undefined && reviewMaxRounds > 0) {
+    reviewId = ports.random(16);
+    const expires = new Date(ports.now().getTime() + REVIEW_HOURS * 3600 * 1000);
+    await ports.db.send(
+      new PutCommand({
+        TableName: ports.table,
+        Item: { ...reviewKey(reviewId), install: caller.install, left: 2 * reviewMaxRounds + 1, expiresAt: expires.toISOString(), ttl: epoch(expires) },
+      }),
+    );
+  }
+  return { text: reply.text, quota, usage: { inputTokens: reply.inputTokens, outputTokens: reply.outputTokens }, ...(reviewId ? { reviewId } : {}) };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
