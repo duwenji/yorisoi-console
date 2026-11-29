@@ -115,6 +115,12 @@ def keep_events(old: dict | None, new: dict) -> dict:
     return {**new, "eventTiles": old["eventTiles"], "events": {**(new.get("events") or {}), **kept, "kept": True}}
 
 
+PLACES_LICENSE = """
+The towns' readings in the base tiles (`places`) are made by the operator (yorisoi) from MLIT's
+位置参照情報 (大字・町丁目レベル) and Japan Post's postal code data: 位置参照情報（国土交通省）と
+郵便番号データ（日本郵便株式会社、{ken_all}）を加工して作成
+{isj}"""
+
 POINTS_LICENSE = """
 The municipalities' representative points (municipality-points/) are made from MLIT's 位置参照情報
 (大字・町丁目レベル), edited by the operator (yorisoi): 位置参照情報（国土交通省）を加工して作成
@@ -129,6 +135,9 @@ def license_text(manifest: dict) -> str:
         sources = "".join(f"- {s['publisher']}「{s['title']}」 {s['page']} ({s['license']})\n" for s in ev.get("sources", []))
         isj = "".join(f"- {f}\n" for f in ev.get("isjFiles", []))
         events = EVENTS_LICENSE.format(sources=sources, isj=isj)
+    places = manifest.get("places") or {}
+    if places.get("towns"):
+        events += PLACES_LICENSE.format(ken_all=places["kenAll"], isj="".join(f"- {f}\n" for f in places.get("isjFiles", [])))
     if any(k.startswith("municipality-points/") for k in manifest.get("files", {})):
         events += POINTS_LICENSE
     return LICENSE.format(timestamp=manifest["osmTimestamp"], events=events)

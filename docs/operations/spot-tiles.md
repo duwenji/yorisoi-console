@@ -6,9 +6,9 @@
 
 | 部品 | 内容 |
 |---|---|
-| S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`・`v1/events/<geohash>.json`（gzip。催しの層は催しのあるタイルだけ）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`、前回取った Wikidata の項目 `_state/wikidata.json.gz`、前回取った催しの一覧 `_state/events.json.gz`、位置参照情報の zip `_state/isj/<種類>/<版>/<都道府県>.zip`。`_state/` は配信しない |
+| S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`・`v1/events/<geohash>.json`（gzip。催しの層は催しのあるタイルだけ）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`、前回取った Wikidata の項目 `_state/wikidata.json.gz`、前回取った催しの一覧 `_state/events.json.gz`、位置参照情報の zip `_state/isj/<種類>/<版>/<都道府県>.zip`、町名の読みと郵便番号データ `_state/places/places.json.gz`・`_state/places/utf_ken_all.zip`。`_state/` は配信しない |
 | CloudFront | バケットを OAC で配る。アクセスログは取らない（S-12）。範囲外のタイルは 404（バケットの一覧を許している）。根は `LICENSE.txt` |
-| ECS Fargate のタスク（`tiles/`） | Geofabrik の日本の抽出を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。同じ間に、自治体のイベント一覧をカタログから探して取り、選び、位置参照情報を取る（`events.py`・`event_rows.py`・`isj.py`、REQ-LOCAL-EVENTS）。4 vCPU・16GB・ディスク 40GB |
+| ECS Fargate のタスク（`tiles/`） | Geofabrik の日本の抽出を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。同じ間に、自治体のイベント一覧をカタログから探して取り、選び、位置参照情報を取る（`events.py`・`event_rows.py`・`isj.py`、REQ-LOCAL-EVENTS）。町名の読み（`base` の `places`）も、郵便番号データと全都道府県の位置参照情報（大字・町丁目）から作る（`places.py`、API-SPOT-TILES「町名の読み」）。4 vCPU・16GB・ディスク 40GB |
 | EventBridge Scheduler | 毎週水曜 3:00（日本時間）にタスクを動かす |
 | EventBridge のルール → SNS（メール） | タスクがエラーで止まったとき。タイルが前回より 1 割を超えて減ったときも、上げずに止まる（終了コード 2）。Wikidata の項目の 1 割を超えて取れなかったときは、前の週の Wikidata の値でタイルを上げてから知らせる（終了コード 3）。地域の催しのまとめは、`publish.py` が毎回同じ宛先に送る（REQ-LOCAL-EVENTS F-21） |
 
@@ -46,7 +46,7 @@ aws ecs run-task --launch-type FARGATE \
   --network-configuration "awsvpcConfiguration={subnets=[$(out Subnets)],securityGroups=[$(out SecurityGroup)],assignPublicIp=ENABLED}"
 ```
 
-進み具合はロググループ（`BatchLogs`）で見る。`download` → `filter` → `make` → `publish` の順に出て、最後に `{"event":"published", "uploaded":…, "tiles":…}` が出れば終わり。`make` の終わりの行の `wikidata` に、項目の数・取り直した数・取れなかった数・値を入れたスポットの数が出る。Wikidata が混んでいると `{"event":"wikidata_lag", …}` が出て待つ。
+進み具合はロググループ（`BatchLogs`）で見る。`download` → `filter` → `make` → `publish` の順に出て、最後に `{"event":"published", "uploaded":…, "tiles":…}` が出れば終わり。`make` の終わりの行の `wikidata` に、項目の数・取り直した数・取れなかった数・値を入れたスポットの数が出る。Wikidata が混んでいると `{"event":"wikidata_lag", …}` が出て待つ。同じ行の `places` に、読みを入れた町の数（`towns`）・読みの見つからなかった町（`unmatched`）・読みが 2 つあって除いた町（`ambiguous`）・除く名前だった町（`skipped`）・町のあるタイルの数・郵便番号データの日付が出る。
 
 確かめる:
 
@@ -92,6 +92,12 @@ aws ecs run-task ...（上と同じ） \
 - 作り直しまでの最大 1 週間は、端末に残ったタイルで話されうる。アプリは「予定」として話し、出どころの自治体を添える（D-10）
 
 `_state/events.json.gz` を消すと、次の回にすべての一覧を取り直し、すべてのデータセットを「新しく見つかった」として知らせる。
+
+## 町名の読みが作れなかったとき
+
+`make` の行の `places` に `failed` があり `kept` が真なら、郵便番号データか、どこかの都道府県の位置参照情報が取れず、前の週の読みのままタイルを上げている。次の週に作り直されるので、何もしなくてよい。郵便番号データが取れないときは、前に取った `_state/places/utf_ken_all.zip` を使うので、続けて失敗するのは位置参照情報のほう（「位置参照情報の新しい版が出ています」のあとに古い版が消えたときなど）が多い。
+
+読み違いを知らせられた名前は、`tiles/places.py` の `SKIP` に足してプルリクエストにし、配備する（ADR-PLACE-READINGS U-2）。
 
 ## 抜き出しの条件を変えるとき
 

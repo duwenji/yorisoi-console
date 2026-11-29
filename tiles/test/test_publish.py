@@ -33,3 +33,11 @@ def test_delivered_files_are_uploaded_when_changed_and_kept_when_not_made(tmp_pa
     assert new["files"]["municipality-points/46.csv"] == "x", "a prefecture not made keeps last week's file"
     assert publish.keep_files(new, manifest({}), made)[1] == []
     assert "位置参照情報（国土交通省）を加工して作成" in publish.license_text(new)
+
+
+def test_the_license_names_the_sources_of_the_towns_readings():
+    places = {"towns": 3, "kenAll": "2026-10-23", "isjFiles": ["大字・町丁目位置参照情報　国土交通省（2025年、13000-19.0b.zip）"]}
+    text = publish.license_text({**manifest({}), "places": places})
+    assert "郵便番号データ（日本郵便株式会社、2026-10-23）" in text
+    assert "- 大字・町丁目位置参照情報　国土交通省（2025年、13000-19.0b.zip）" in text
+    assert "郵便番号データ" not in publish.license_text({**manifest({}), "places": {"failed": "x"}})
