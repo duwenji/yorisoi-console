@@ -19,7 +19,7 @@ kotlin {
 dependencies {
     implementation("io.github.duwenji.yorisoi:core-format:2.64.0")
     implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:4.19.0")
-    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.15.0")
+    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.15.1")
     // The preparer as the apps run it, for the review's samples (DES-016 G-4・G-7, platform AGENT A-54).
     implementation("io.github.duwenji.yorisoi:kit-agent:2.64.0")
     implementation("io.github.duwenji.yorisoi:kit-agent-tools:2.64.0")
