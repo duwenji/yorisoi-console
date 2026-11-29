@@ -315,7 +315,7 @@ describe('models per use (platform AGENT A-16)', () => {
   });
 });
 
-describe('reviews and rewrites (platform ADR-TALK-QUALITY C-9・C-10・C-12)', () => {
+describe('reviews and rewrites (platform TALK-QUALITY C-9・C-10・C-12)', () => {
   beforeEach(() => {
     settings = { ...settings, dailyLimit: 5, reviewMaxRounds: 2 };
   });
@@ -385,7 +385,7 @@ describe('reviews and rewrites (platform ADR-TALK-QUALITY C-9・C-10・C-12)', (
   });
 });
 
-describe('the reviewer’s settings (ADR-TALK-QUALITY C-9・C-12)', () => {
+describe('the reviewer’s settings (TALK-QUALITY C-9・C-12)', () => {
   const defaults = { monthlyBudgetUsd: 5, models: [DEEPSEEK, HAIKU_45, QWEN, KIMI], model: 'deepseek-v3-2', agentModel: 'qwen3-235b', hintsModel: 'kimi-k2-5', reviewModel: 'haiku-4-5', reviewMaxRounds: 3 };
   let seen: Record<string, number>;
   const metric = (name: string, value: number) => (seen[name] = value);

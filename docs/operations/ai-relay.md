@@ -69,7 +69,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-ai-relay/dev/monthly-bu
 - モデルは用途ごとに上の表の値（API-AI-RELAY R-5）。準備役と手がかり作りの値は、消すと `relay-config.ts` の既定（`agentModel`・`hintsModel`）で動く。ほかの値では `relay-config.ts` の既定のモデルで動き、「設定の値が正しくない」の警報が届く。切り替える前に、そのモデルを呼べること（クォータ）を確かめる。呼べないと、すべての生成が `upstream_error` になる
 - 1 日の上限は、無料（`daily-limit`、既定 30 回）もたっぷりプラン（`daily-limit-plus`、既定 200 回）も 5〜300 の整数（API-AI-RELAY R-2・R-14）。ほかの値では既定の回数で動き、「設定の値が正しくない」の警報が届く
 - 月の予算は 0 より大きい数（USD）。正しくないときは `relay-config.ts` の値で動く
-- 確かめる AI（platform ADR-TALK-QUALITY 第 2 部）: `model-review` は確かめる AI のモデル（既定 Haiku 4.5、消すと既定）。`review-max-rounds` は作り直しの最大の回数で 0〜5 の整数（既定 3、0 は確かめない）。アプリは散歩・走行を始めるときにセッションか `GET /v1/quota` の応答 `review.maxRounds` で受け取るので、変えると 5 分後に始めた散歩・走行から効く。解説・雑談の応答の `reviewId` を付けた確かめと作り直しは、1 つにつき 2n + 1 回まで 1 日の回数に数えない（月の費用には入る。メトリクス `UncountedCalls`）
+- 確かめる AI（platform TALK-QUALITY 第 2 部）: `model-review` は確かめる AI のモデル（既定 Haiku 4.5、消すと既定）。`review-max-rounds` は作り直しの最大の回数で 0〜5 の整数（既定 3、0 は確かめない）。アプリは散歩・走行を始めるときにセッションか `GET /v1/quota` の応答 `review.maxRounds` で受け取るので、変えると 5 分後に始めた散歩・走行から効く。解説・雑談の応答の `reviewId` を付けた確かめと作り直しは、1 つにつき 2n + 1 回まで 1 日の回数に数えない（月の費用には入る。メトリクス `UncountedCalls`）
 - その日の途中で上限を変えても、その日に使った回数はそのまま。新しい上限との差が残りになる
 - CloudFormation は、`relay-config.ts` の値を変えて配備したときだけパラメータを書き換える。手で変えた値は、配備し直しても残る
 
