@@ -159,3 +159,56 @@ def test_stations_bridges_slopes_libraries_and_theatres_are_spots():
     assert make_tiles.classify({"name": "日本橋", "highway": "primary", "bridge": "no"}, "way") is None
     # Markets stay a shop kind.
     assert make_tiles.classify({"name": "朝市", "amenity": "marketplace"}) == ("shop", "market")
+
+
+def test_base_tiles_get_the_towns_readings_and_match_the_schema(tmp_path):
+    """API-SPOT-TILES「町名の読み」: `places` in the base tiles that have towns, in the content's hash."""
+    poly = tmp_path / "area.poly"
+    poly.write_text(POLY, encoding="utf-8")
+    readings = {"xn70z": [{"name": "雪ノ下", "reading": "ゆきのした"}], "zzzzz": [{"name": "外", "reading": "そと"}]}
+    m = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-10-28T00:00:00Z", places=lambda: (readings, {"towns": 1}))
+    assert tile(tmp_path / "site", "base", "xn70z")["places"] == readings["xn70z"]
+    others = [k for k in m["tiles"] if k.startswith("base/") and k != "base/xn70z"]
+    assert others and all("places" not in tile(tmp_path / "site", "base", k.split("/")[1]) for k in others)
+    assert "places" not in tile(tmp_path / "site", "shops", "xn70z")
+    assert not (tmp_path / "site" / "v1" / "base" / "zzzzz.json").exists(), "no tile is made for a town outside the area"
+    assert m["places"] == {"towns": 1}
+    plain = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "plain", "2026-10-28T00:00:00Z")
+    assert plain["tiles"]["base/xn70z"] != m["tiles"]["base/xn70z"]
+    assert all(plain["tiles"][k] == m["tiles"][k] for k in others), "the tiles without towns keep their hash"
+
+    jsonschema = pytest.importorskip("jsonschema")
+    path = Path(os.environ.get("SPOT_TILE_SCHEMA", HERE.parents[2] / "yorisoi-platform" / "docs" / "contracts" / "api" / "spot-tile.schema.json"))
+    if not path.is_file():
+        pytest.skip(f"no schema at {path}")
+    validator = jsonschema.Draft202012Validator(json.loads(path.read_text(encoding="utf-8")))
+    assert [e.message for e in validator.iter_errors(tile(tmp_path / "site", "base", "xn70z"))] == []
+
+
+def test_last_week_s_readings_stay_when_this_week_s_cannot_be_made(tmp_path):
+    import events as ev
+    from test_places import KEN_ALL, OAZA
+
+    state, cache = tmp_path / "places", tmp_path / "isj"
+    versions = {"gaiku": "24.0a", "oaza": "19.0b"}
+
+    def ok(url, **_):
+        return ev.Response(200, KEN_ALL if "japanpost" in url else OAZA)
+
+    def down(url, **_):
+        return ev.Response(503)
+
+    # Every prefecture's zip is needed; here only Tokyo's is put in the cache.
+    (cache / "oaza" / "19.0b").mkdir(parents=True)
+    for p in range(1, 48):
+        (cache / "oaza" / "19.0b" / f"{p:02d}.zip").write_bytes(OAZA)
+    tiles, report = make_tiles.towns(str(state), str(cache), versions, ok)
+    assert tiles["xn77w"][1] == {"name": "大谷田", "reading": "おおやた"} and "failed" not in report
+    assert (state / "utf_ken_all.zip").is_file() and (state / "places.json.gz").is_file()
+
+    (cache / "oaza" / "19.0b" / "13.zip").unlink()
+    kept, why = make_tiles.towns(str(state), str(cache), versions, down)
+    assert kept == tiles and why["kept"] and "failed" in why and why["towns"] == report["towns"]
+
+    first, none = make_tiles.towns(str(tmp_path / "empty"), str(tmp_path / "nothing"), versions, down)
+    assert first == {} and "failed" in none

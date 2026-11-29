@@ -35,9 +35,10 @@ rm japan.osm.pbf
 
 echo '{"event":"make"}'
 rm -rf out
-# The spots' Wikidata values and the local events are fetched while the extract is read
-# (platform REQ-WIKIDATA F-7b, REQ-LOCAL-EVENTS F-6a).
-python /app/make_tiles.py filtered.osm.pbf japan.poly out --timestamp "$timestamp"   --wikidata-state "s3://$BUCKET/_state/wikidata.json.gz"   --events-state "s3://$BUCKET/_state/events.json.gz" --isj-cache "s3://$BUCKET/_state/isj"
+# The spots' Wikidata values, the local events and the towns' readings are fetched while the extract
+# is read (platform REQ-WIKIDATA F-7b, REQ-LOCAL-EVENTS F-6a, API-SPOT-TILES「町名の読み」).
+python /app/make_tiles.py filtered.osm.pbf japan.poly out --timestamp "$timestamp"   --wikidata-state "s3://$BUCKET/_state/wikidata.json.gz"   --events-state "s3://$BUCKET/_state/events.json.gz" --isj-cache "s3://$BUCKET/_state/isj" \
+  --places-state "s3://$BUCKET/_state/places"
 
 # The municipalities' representative points from the same 位置参照情報 (platform AGENT A-14); a
 # prefecture that can't be had keeps last week's file.

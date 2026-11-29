@@ -15,6 +15,10 @@ With `--events-state` (and `--events-config`, `--isj-cache`), the local events l
 (platform REQ-LOCAL-EVENTS, `events.py`): `v1/events/<geohash>.json` for the tiles that have
 events, collected while the extract is read. When that fails, the manifest says so and has no
 `eventTiles`, and `publish.py` leaves last week's events layer as it was (F-6b).
+
+With `--places-state` (and `--isj-cache`), the base tiles get the towns' readings `places` (platform
+API-SPOT-TILES「町名の読み」, `places.py`), made while the extract is read. When they can't be made,
+last week's (kept there) stay, so the base tiles don't change for that.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ from shapely.geometry import LineString, MultiPolygon, Polygon, box
 from shapely.prepared import prep
 
 import events as ev
+import places as pl
 import wikidata as wd
 
 PRECISION = 5
@@ -360,15 +365,21 @@ def make(
     pbf: Path, poly: Path, out: Path, timestamp: str,
     wikidata: "Callable[[set[str]], tuple[wd.State, wd.Report]] | None" = None,
     events: "Callable[[], ev.Collected] | None" = None,
+    places: "Callable[[], tuple[dict[str, list[dict]], dict]] | None" = None,
 ) -> dict:
     """The tiles; [wikidata] brings the items of the spots' ids up to date (REQ-WIKIDATA F-7b: while `read` runs),
-    and [events] collects the local events (REQ-LOCAL-EVENTS F-6a: while `read` runs too)."""
+    [events] collects the local events (REQ-LOCAL-EVENTS F-6a: while `read` runs too), and [places] gives
+    each tile's towns' readings and their report."""
     state, report = None, None
     collected, failure = None, None
-    with ThreadPoolExecutor(2) as pool:
+    readings, readings_report = {}, None
+    with ThreadPoolExecutor(3) as pool:
         fetching = pool.submit(lambda: wikidata(scan_ids(pbf))) if wikidata else None
         collecting = pool.submit(events) if events else None
+        naming = pool.submit(places) if places else None
         found, signals = read(pbf)
+        if naming:
+            readings, readings_report = naming.result()
         if fetching:
             state, report = fetching.result()
         if collecting:
@@ -391,6 +402,8 @@ def make(
     manifest = {"osmTimestamp": timestamp, "generatedAt": generated, "tiles": {}, "counts": defaultdict(int)}
     if report is not None:
         manifest["wikidata"] = {**report.as_dict(), "spots": with_wikidata}
+    if readings_report is not None:
+        manifest["places"] = readings_report
     for h in sorted(hashes):
         t = tiles.get(h, {"spots": [], "facilities": [], "shops": [], "signals": []})
         layers = {
@@ -398,6 +411,7 @@ def make(
                 "spots": sorted(t["spots"], key=order),
                 "facilities": sorted(t["facilities"], key=order),
                 "signals": [v for p in t["signals"] for v in p],
+                **({"places": readings[h]} if h in readings else {}),
             },
             "shops": {"shops": sorted(t["shops"], key=order)},
         }
@@ -485,6 +499,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--events-state", default=None, help="where the fetched event lists are kept: a file or s3://<bucket>/<key>")
     p.add_argument("--events-config", type=Path, default=Path(__file__).with_name("events_config.json"))
     p.add_argument("--isj-cache", default=None, help="where the 位置参照情報 zips are kept: a folder or s3://<bucket>/<prefix>")
+    p.add_argument("--places-state", default=None, help="where last week's towns' readings and the postal code data are kept: a folder or s3://<bucket>/<prefix>")
     a = p.parse_args(argv)
     ts = a.timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     fetch = None
@@ -498,7 +513,11 @@ def main(argv: list[str]) -> None:
         http = ev.Http()
         store = ev.IsjStore(config["isj"], lambda k: load(f"{cache}/{k}"), lambda k, b: save(f"{cache}/{k}", b, "application/zip"), http.get)
         collect = lambda: ev.collect(config, ev.State.from_json(load(a.events_state)), http.get, store)  # noqa: E731
-    m = make(a.pbf, a.poly, a.out, ts, fetch, collect)
+    name = None
+    if a.places_state:
+        versions = json.loads(a.events_config.read_text(encoding="utf-8"))["isj"]
+        name = lambda: towns(a.places_state, a.isj_cache or str(a.out.parent / "isj"), versions)  # noqa: E731
+    m = make(a.pbf, a.poly, a.out, ts, fetch, collect, name)
     if a.events_state and "_eventsState" in m:
         save(a.events_state, m.pop("_eventsState").to_json())
     m.pop("_eventsState", None)
@@ -507,7 +526,31 @@ def main(argv: list[str]) -> None:
         save(a.wikidata_state, m.pop("_state").to_json())
     m.pop("_state", None)
     events = {k: m["events"][k] for k in ("events", "tiles", "failed") if k in m.get("events", {})}
-    print(json.dumps({"tiles": len(m["tiles"]), **m["counts"], **({"wikidata": m["wikidata"]} if "wikidata" in m else {}), **({"events": events} if events else {})}, ensure_ascii=False), flush=True)
+    named = {k: v for k, v in m.get("places", {}).items() if k != "isjFiles"}
+    print(json.dumps({"tiles": len(m["tiles"]), **m["counts"], **({"wikidata": m["wikidata"]} if "wikidata" in m else {}), **({"events": events} if events else {}), **({"places": named} if named else {})}, ensure_ascii=False), flush=True)
+
+
+def towns(state: str, isj_cache: str, versions: dict[str, str], get: "Callable | None" = None) -> tuple[dict[str, list[dict]], dict]:
+    """This week's `places`, kept in [state] for next week; last week's when they can't be made (with why)."""
+    import gzip
+
+    folder, cache = state.rstrip("/"), isj_cache.rstrip("/")
+    get = get or ev.Http().get
+    store = ev.IsjStore(versions, lambda k: load(f"{cache}/{k}"), lambda k, b: save(f"{cache}/{k}", b, "application/zip"), get)
+    try:
+        tiles, report = pl.collect(
+            store, get, lambda: load(f"{folder}/utf_ken_all.zip"), lambda b: save(f"{folder}/utf_ken_all.zip", b, "application/zip"), encode,
+        )
+    except Exception as e:  # noqa: BLE001 - the tiles go on with last week's readings
+        why = f"{type(e).__name__}: {e}"
+        old = load(f"{folder}/places.json.gz")
+        if old is None:
+            return {}, {"failed": why}
+        kept = json.loads(gzip.decompress(old))
+        return kept["tiles"], {**kept["report"], "failed": why, "kept": True}
+    body = json.dumps({"tiles": tiles, "report": report}, ensure_ascii=False).encode()
+    save(f"{folder}/places.json.gz", gzip.compress(body, mtime=0))
+    return tiles, report
 
 
 def load(where: str) -> bytes | None:
