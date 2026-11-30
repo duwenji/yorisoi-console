@@ -1,4 +1,4 @@
-"""The towns' names and readings in the base tiles (platform API-SPOT-TILES「町名の読み」, ADR-PLACE-READINGS P-7〜P-11).
+"""The towns' names and readings in the base tiles (platform API-SPOT-TILES「町名の読み」).
 
 The names and positions are the 大字・町丁目 of MLIT's 位置参照情報 (the zips the local events and the
 municipality points use, REQ-LOCAL-EVENTS D-9), without their 丁目. The readings are Japan Post's
@@ -32,7 +32,7 @@ M_PER_DEG = 111_320.0
 CELL_LON = 360 / 2**13
 CELL_LAT = 180 / 2**12
 
-# Names that are common words, or read more than one way (ADR-PLACE-READINGS P-9, U-2).
+# Names that are common words, or read more than one way (platform API-SPOT-TILES「町名の読み」, PLACE-READINGS U-2).
 SKIP = frozenset({
     "中央", "本町", "新町", "元町", "栄町", "旭町", "緑", "東", "西", "南", "北", "中町", "仲町", "宮町",
     "幸町", "寿町", "末広町", "大町", "上町", "下町", "表町", "本通", "駅前", "港町", "日の出", "朝日町",

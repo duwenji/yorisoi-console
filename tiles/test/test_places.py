@@ -1,4 +1,4 @@
-"""places.py: the towns' readings in the base tiles (platform API-SPOT-TILES「町名の読み」, ADR-PLACE-READINGS)."""
+"""places.py: the towns' readings in the base tiles (platform API-SPOT-TILES「町名の読み」)."""
 
 import io
 import zipfile
