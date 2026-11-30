@@ -10,7 +10,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY make_tiles.py wikidata.py events.py event_rows.py isj.py municipality_points.py ledger_candidates.py events_config.json publish.py build.sh ./
+COPY make_tiles.py wikidata.py events.py event_rows.py isj.py places.py municipality_points.py ledger_candidates.py events_config.json publish.py build.sh ./
 RUN chmod +x build.sh
 
 CMD ["/app/build.sh"]
