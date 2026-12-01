@@ -96,7 +96,7 @@ npx cdk -a "npx tsx bin/account-guard.ts" deploy --all -c alertEmail=<知らせ�
 配備のあと、2 つのリージョンから届く SNS の確認メールのリンクを開く。確かめる:
 
 - Access Analyzer の未対応の検出が 0 件（`aws accessanalyzer list-findings-v2 … --filter '{"status":{"eq":["ACTIVE"]}}'`）。出たら直すか、意図したものなら規則を足して閉じる
-- GuardDuty の見本の検出（`aws guardduty create-sample-findings --detector-id <id> --finding-types Recon:EC2/PortProbeUnprotectedPort`）の知らせが届く
+- GuardDuty の見本の検出（`aws guardduty create-sample-findings --detector-id <id> --finding-types UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS`。重要度「高」。知らせるのは「中」以上なので、低い見本は届かない）の知らせが届く
 - ルートユーザーでコンソールに入ると知らせが届く。SSO で IAM を変えると知らせが届く
 
 ## 本番用（prod）
