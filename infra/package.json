@@ -11,6 +11,7 @@
     "synth:tiles": "cdk synth -a \"npx tsx bin/tiles.ts\" --quiet",
     "synth:studio": "cdk synth -a \"npx tsx bin/local-materials.ts\" --quiet",
     "synth:guard": "cdk synth -a \"npx tsx bin/account-guard.ts\" -c alertEmail=alerts@example.com --quiet",
+    "synth:mail": "cdk synth -a \"npx tsx bin/mail.ts\" --quiet",
     "diagrams": "node tools/diagrams.mjs"
   },
   "dependencies": {
