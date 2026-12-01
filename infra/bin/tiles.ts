@@ -15,6 +15,8 @@ const stack = new TilesStack(app, `YorisoiSpotTiles-${name}`, {
   config,
   env: { region: config.region, ...(config.account ? { account: config.account } : {}) },
   description: `The operator's spot tiles (${name})`,
+  // Production can't be deleted by a slip of `-c env=` (platform ADR-PRODUCTION P-2).
+  terminationProtection: name === 'prod',
 });
 
 Tags.of(stack).add('project', 'yorisoi-spot-tiles');
