@@ -35,10 +35,10 @@
 
 ## 一度だけ要る操作
 
-予算はタグ `project` の付いた費用だけを数える。そのためには、請求の画面（Billing and Cost Management → コスト配分タグ）で、ユーザー定義のタグ `project` を有効にする必要がある。タグが請求の画面に出てくるまで、リソースにタグを付けてから最大 24 時間かかる。
+予算はタグ `project` の付いた費用だけを数える。そのためには、請求の画面（Billing and Cost Management → コスト配分タグ）で、ユーザー定義のタグ `project` を有効にする必要がある（本番の予算が数える `environment` も。どちらも有効にしてある）。タグが請求の画面に出てくるまで、リソースにタグを付けてから最大 24 時間かかる。
 
 ```sh
-aws ce update-cost-allocation-tags-status --cost-allocation-tags-status TagKey=project,Status=Active
+aws ce update-cost-allocation-tags-status --region us-east-1 --cost-allocation-tags-status TagKey=project,Status=Active TagKey=environment,Status=Active
 ```
 
 有効にするまでは、予算は 0 USD と数える（通知は来ない）。

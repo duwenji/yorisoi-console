@@ -64,6 +64,41 @@ CONSOLE_URL=https://d32w19p7au8cu2.cloudfront.net npm run dev -w web   # http://
 
 開発用のユーザープールは `http://localhost:5173/callback` を許しているので、そのままログインできる（本番は許さない）。
 
+## アカウントの守り（開発用と本番で共通）
+
+アカウントに 1 つずつの守り（[platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) P-2・P-9・P-15）。開発用も本番も同じアカウント（140023390410）に置くので、両方を見る。人の操作は SSO だけで、アカウントに IAM ユーザーは置かない。
+
+| 守り | どこで | 入れ方 |
+|---|---|---|
+| CloudTrail の証跡 `yorisoi-account`（全リージョン、変更だけ、1 年） | 東京 | `YorisoiAccountGuard` |
+| AWS Budgets `yorisoi-prod`（タグ `environment=prod`、月 60 USD）・`yorisoi-account`（アカウント全体、月 80 USD） | — | `YorisoiAccountGuard`（東京） |
+| GuardDuty（基本の検出と S3 の保護）と、重要度「中」以上の知らせ | 東京 | CLI と `YorisoiAccountGuard` |
+| IAM Access Analyzer `yorisoi-account`（外からのアクセス）と、検出の知らせ | 東京 | CLI と `YorisoiAccountGuard` |
+| S3 の公開をアカウント全体で防ぐ（Block Public Access） | アカウント | CLI |
+| ルートユーザーの利用と、CDK 以外での IAM の変更の知らせ | us-east-1 | `YorisoiAccountGuard` |
+| コストの異常の検出（既定の見張り）の通知先 | — | 請求の画面 |
+
+知らせはすべて同じアドレス（`alerts@yorisoi-guide.com`）に送る。独自ドメインのメールができるまでは、開発用の警報と同じ Gmail に送る。
+
+```sh
+cd infra
+# 1. CLI で有効にする（一度だけ。済んでいる）
+aws s3control put-public-access-block --account-id 140023390410 --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+aws accessanalyzer create-analyzer --analyzer-name yorisoi-account --type ACCOUNT --region ap-northeast-1
+aws guardduty create-detector --enable --finding-publishing-frequency FIFTEEN_MINUTES --region ap-northeast-1   --features Name=S3_DATA_EVENTS,Status=ENABLED Name=EKS_AUDIT_LOGS,Status=DISABLED Name=EBS_MALWARE_PROTECTION,Status=DISABLED              Name=RDS_LOGIN_EVENTS,Status=DISABLED Name=LAMBDA_NETWORK_LOGS,Status=DISABLED Name=RUNTIME_MONITORING,Status=DISABLED
+# SSO のロールは SSO の仕組み（SAML）から引き受けられるのが正しいので、その検出は閉じる
+aws accessanalyzer create-archive-rule --analyzer-name yorisoi-account --rule-name sso-saml-provider --region ap-northeast-1   --filter '{"principal.Federated":{"contains":["saml-provider/AWSSSO_"]},"resourceType":{"eq":["AWS::IAM::Role"]}}'
+
+# 2. 東京と us-east-1 に配備する（us-east-1 も CDK の bootstrap は済んでいる）。削除の保護が付いている
+npx cdk -a "npx tsx bin/account-guard.ts" deploy --all -c alertEmail=<知らせのアドレス>
+```
+
+配備のあと、2 つのリージョンから届く SNS の確認メールのリンクを開く。確かめる:
+
+- Access Analyzer の未対応の検出が 0 件（`aws accessanalyzer list-findings-v2 … --filter '{"status":{"eq":["ACTIVE"]}}'`）。出たら直すか、意図したものなら規則を足して閉じる
+- GuardDuty の見本の検出（`aws guardduty create-sample-findings --detector-id <id> --finding-types UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS`。重要度「高」。知らせるのは「中」以上なので、低い見本は届かない）の知らせが届く
+- ルートユーザーでコンソールに入ると知らせが届く。SSO で IAM を変えると知らせが届く
+
 ## 本番用（prod）
 
-未配備。本番用のアカウント、本番のルート鍵（[鍵の手順書](keys.md) 3 章）、独自ドメイン（ARCH-001 未決事項 No.1）がそろってから。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。
+未配備。作る順番は [platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) のとおり。本番も開発用と同じアカウントに `-prod` のスタックを並べ、4 つのスタックには削除の保護が付く。本番のルート鍵（[鍵の手順書](keys.md) 3 章）、独自ドメイン（ARCH-001 未決事項 No.1）がそろってから。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。

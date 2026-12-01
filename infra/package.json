@@ -10,6 +10,7 @@
     "synth:relay": "cdk synth -a \"npx tsx bin/relay.ts\" --quiet",
     "synth:tiles": "cdk synth -a \"npx tsx bin/tiles.ts\" --quiet",
     "synth:studio": "cdk synth -a \"npx tsx bin/local-materials.ts\" --quiet",
+    "synth:guard": "cdk synth -a \"npx tsx bin/account-guard.ts\" -c alertEmail=alerts@example.com --quiet",
     "diagrams": "node tools/diagrams.mjs"
   },
   "dependencies": {

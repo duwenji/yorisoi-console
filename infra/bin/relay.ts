@@ -15,6 +15,8 @@ const stack = new RelayStack(app, `YorisoiAiRelay-${name}`, {
   config,
   env: { region: config.region, ...(config.account ? { account: config.account } : {}) },
   description: `The operator's AI relay (${name})`,
+  // Production can't be deleted by a slip of `-c env=` (platform ADR-PRODUCTION P-2).
+  terminationProtection: name === 'prod',
 });
 
 Tags.of(stack).add('project', 'yorisoi-ai-relay');
