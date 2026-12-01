@@ -99,6 +99,21 @@ npx cdk -a "npx tsx bin/account-guard.ts" deploy --all -c alertEmail=<知らせ�
 - GuardDuty の見本の検出（`aws guardduty create-sample-findings --detector-id <id> --finding-types UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS`。重要度「高」。知らせるのは「中」以上なので、低い見本は届かない）の知らせが届く
 - ルートユーザーでコンソールに入ると知らせが届く。SSO で IAM を変えると知らせが届く
 
+## ドメインのメール（本番だけ）
+
+`yorisoi-guide.com` のメール（[platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) P-4・P-14）。スタック `YorisoiMail-prod`（`infra/lib/mail-stack.ts`、東京）が、次をまとめて持つ。
+
+- 送信: SES のドメインの ID（DKIM）、MAIL FROM の `mail.yorisoi-guide.com`、SPF、DMARC（`p=none`、報告は受けない）
+- 受信: MX は東京の SES の受信。受けるのは `contact@`・`alerts@` だけで、ほかの宛先は断る。迷惑メール・ウイルスの判定に落ちたものは捨てる。通ったものは S3 に 30 日置き、Lambda で転送先の Gmail に送り直す（差出人は受けたアドレス、`Reply-To` は元の差出人）
+- 転送先は `mailConfig.forwards`。`contact@` は通報・権利の申し立ての Gmail、`alerts@` は警報の Gmail。転送先の Gmail も SES の ID にしてあるので、サンドボックスのあいだも転送できる
+
+```sh
+cd infra
+npx cdk -a "npx tsx bin/mail.ts" deploy
+```
+
+配備のあと、転送先の 2 つの Gmail に届く「Amazon Web Services – Email Address Verification Request」のリンクを開く。確かめる: 外のアドレスから `contact@`・`alerts@` に送ると Gmail に届き、返信が元の差出人に向くこと。
+
 ## 本番用（prod）
 
 未配備。作る順番は [platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) のとおり。本番も開発用と同じアカウントに `-prod` のスタックを並べ、4 つのスタックには削除の保護が付く。本番のルート鍵（[鍵の手順書](keys.md) 3 章）、独自ドメイン（ARCH-001 未決事項 No.1）がそろってから。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。
