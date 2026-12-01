@@ -22,6 +22,7 @@ import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import { Construct } from 'constructs';
+import { aliasToCloudFront, cloudFrontDomain } from './domain.js';
 import { existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import type { EnvConfig } from './config.js';
@@ -244,6 +245,7 @@ export class ConsoleApp extends Construct {
       comment: `SanpoGuide channel console (${config.name})`,
       defaultRootObject: 'index.html',
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
+      ...cloudFrontDomain(this, 'Console', config.consoleDomainName),
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(webBucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -272,7 +274,8 @@ export class ConsoleApp extends Construct {
         },
       },
     });
-    const consoleUrl = `https://${consoleDistribution.distributionDomainName}`;
+    aliasToCloudFront(this, 'Console', config.consoleDomainName, consoleDistribution);
+    const consoleUrl = `https://${config.consoleDomainName ?? consoleDistribution.distributionDomainName}`;
 
     // A public client: no secret, authorization code with PKCE (aws-auth: never a secret on an SPA).
     const client = userPool.addClient('WebClient', {

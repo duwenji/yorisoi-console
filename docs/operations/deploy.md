@@ -125,3 +125,25 @@ Gmail（`contact@` の転送先）の 設定 → アカウントとインポー�
 ## 本番用（prod）
 
 未配備。作る順番は [platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) のとおり。本番も開発用と同じアカウントに `-prod` のスタックを並べ、4 つのスタックには削除の保護が付く。本番のルート鍵（[鍵の手順書](keys.md) 3 章）、独自ドメイン（ARCH-001 未決事項 No.1）がそろってから。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。
+
+### 本番の名前と証明書
+
+本番は、どのスタックも `yorisoi-guide.com` の名前で答える（ADR-PRODUCTION P-3）。アプリに組み込む URL がスタックの作り直しで変わらないようにするため。開発用は AWS の名前のまま。名前は各スタックの設定（`domainName` など）にあり、CloudFront の代替ドメイン名と API Gateway のカスタムドメイン、Route 53 のレコードは本番の配備で一緒にできる（`infra/lib/domain.ts`）。
+
+| 名前 | 向け先 | 設定 |
+|---|---|---|
+| `relay.yorisoi-guide.com` | 中継の REST API（ステージ `api` をドメインの直下に） | `relay-config.ts` の `domainName` |
+| `tiles.yorisoi-guide.com` | タイルの CloudFront | `tiles-config.ts` の `domainName` |
+| `local.yorisoi-guide.com` | スタジオの REST API（同上） | `local-materials-config.ts` の `domainName` |
+| `audio.yorisoi-guide.com` | スタジオの音声の CloudFront | 同 `audioDomainName` |
+| `channels.yorisoi-guide.com` | 管理システムの公開用の CloudFront（承認済みチャンネル・リスト） | `config.ts` の `publicDomainName` |
+| `console.yorisoi-guide.com` | 管理システムの画面の CloudFront（Cognito の戻り先もこの名前） | 同 `consoleDomainName` |
+
+REST API はステージを直下に置くので、本番の URL は `https://relay.yorisoi-guide.com/v1/…` になる（開発用の `…/api/v1/…` の `api/` がない）。TLS は CloudFront が 1.2（2021）以上、API Gateway が 1.2 以上。
+
+証明書は `*.yorisoi-guide.com` の 2 枚で、スタック `YorisoiCerts-prod` が us-east-1（CloudFront 用）と東京（API Gateway 用）に 1 枚ずつ作り、DNS で検証して自動で更新する。ARN は `infra/lib/domain.ts` の `PROD_DOMAIN` に書いてある（更新しても ARN は変わらない）。
+
+```sh
+cd infra
+npx cdk -a "npx tsx bin/certs.ts" deploy --all   # 済んでいる。作り直したら ARN を PROD_DOMAIN に写す
+```

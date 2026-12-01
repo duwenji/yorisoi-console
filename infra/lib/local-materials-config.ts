@@ -21,6 +21,10 @@ export interface LocalMaterialsConfig {
   retainData: boolean;
   /** Where alarms go. */
   alarmEmail?: string;
+  /** The name it answers at in production (platform ADR-PRODUCTION P-3); development uses the AWS names. */
+  domainName?: string;
+  /** The audio's name in production, inside the studio's answers (P-3). */
+  audioDomainName?: string;
 }
 
 const TERMS_URL = 'https://github.com/duwenji/yorisoi-platform/blob/main/docs/policies/notes-terms.md';
@@ -42,6 +46,8 @@ export const localMaterialsConfigs: Record<LocalMaterialsConfig['name'], LocalMa
   prod: {
     name: 'prod',
     region: 'ap-northeast-1',
+    domainName: 'local.yorisoi-guide.com',
+    audioDomainName: 'audio.yorisoi-guide.com',
     models: MODELS,
     model: relayConfigs.prod.model,
     monthlyBudgetUsd: relayConfigs.prod.monthlyBudgetUsd,

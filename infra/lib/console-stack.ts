@@ -15,6 +15,7 @@ import * as targets from 'aws-cdk-lib/aws-scheduler-targets';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import type { Construct } from 'constructs';
+import { aliasToCloudFront, cloudFrontDomain } from './domain.js';
 import { fileURLToPath } from 'node:url';
 import type { EnvConfig } from './config.js';
 import { ConsoleApp } from './console-app.js';
@@ -92,10 +93,12 @@ export class ConsoleStack extends Stack {
         // Honors the Cache-Control the publisher sets: 5 minutes for the lists, long for hashed files.
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
       },
-      // With the custom domain (ARCH-001 未決事項 No.1), add its certificate and minimumProtocolVersion TLS_V1_2_2021;
-      // the default CloudFront certificate ignores that setting.
+      // Production answers at its own name with TLS 1.2 or later (platform ADR-PRODUCTION P-3).
+      ...cloudFrontDomain(this, 'Public', config.publicDomainName),
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
     });
+    aliasToCloudFront(this, 'Public', config.publicDomainName, distribution);
+    const providerUrl = `https://${config.publicDomainName ?? distribution.distributionDomainName}`;
 
     // A-8: Ed25519 keys that never leave KMS; one per period, replaced through the root-signed keyset.
     const signingKeys = config.signingKeyIds.map(
@@ -218,7 +221,7 @@ export class ConsoleStack extends Stack {
       publisher,
       signingKeys,
       publicBucket,
-      providerUrl: `https://${distribution.distributionDomainName}`,
+      providerUrl,
       recordsBucket,
       validatorZip: props.validatorZip ?? `${repoRoot}validator/build/lambda/validator.zip`,
       alarms,
@@ -238,7 +241,7 @@ export class ConsoleStack extends Stack {
       );
     }
 
-    new CfnOutput(this, 'ProviderUrl', { value: `https://${distribution.distributionDomainName}` });
+    new CfnOutput(this, 'ProviderUrl', { value: providerUrl });
     new CfnOutput(this, 'TableName', { value: table.tableName });
     new CfnOutput(this, 'PublishFunctionName', { value: publisher.functionName });
     signingKeys.forEach((key, i) => new CfnOutput(this, `SigningKeyArn${i}`, { value: key.keyArn, description: config.signingKeyIds[i] }));

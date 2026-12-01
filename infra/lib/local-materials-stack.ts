@@ -17,6 +17,7 @@ import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import type { Construct } from 'constructs';
+import { aliasToCloudFront, cloudFrontDomain, restApiDomain } from './domain.js';
 import { fileURLToPath } from 'node:url';
 import type { LocalMaterialsConfig } from './local-materials-config.js';
 
@@ -93,7 +94,10 @@ export class LocalMaterialsStack extends Stack {
       },
       priceClass: cloudfront.PriceClass.PRICE_CLASS_200,
       enableLogging: false,
+      ...cloudFrontDomain(this, 'Audio', config.audioDomainName),
     });
+    aliasToCloudFront(this, 'Audio', config.audioDomainName, distribution);
+    const audioBaseUrl = `https://${config.audioDomainName ?? distribution.distributionDomainName}`;
 
     // K-19: the operator raises the terms' version, or pauses the studio, without a deploy.
     const termsVersion = new ssm.StringParameter(this, 'TermsVersion', {
@@ -137,7 +141,7 @@ export class LocalMaterialsStack extends Stack {
         STUDIO_ENV: config.name,
         TABLE_NAME: table.tableName,
         RELAY_TABLE_NAME: relayTableName,
-        AUDIO_BASE_URL: `https://${distribution.distributionDomainName}`,
+        AUDIO_BASE_URL: audioBaseUrl,
         PARAM_TERMS_VERSION: termsVersion.parameterName,
         PARAM_TERMS_URL: termsUrl.parameterName,
         PARAM_TERMS_UPDATED_AT: termsUpdatedAt.parameterName,
@@ -311,8 +315,9 @@ export class LocalMaterialsStack extends Stack {
     new ssm.StringParameter(this, 'AudioBucketParameter', { parameterName: param('audio-bucket'), stringValue: audio.bucketName });
     new ssm.StringParameter(this, 'CheckFunctionParameter', { parameterName: param('check-function'), stringValue: checkFn.functionName });
 
-    new CfnOutput(this, 'LocalUrl', { value: `${api.url}` });
-    new CfnOutput(this, 'AudioBaseUrl', { value: `https://${distribution.distributionDomainName}` });
+    restApiDomain(this, 'Local', config.domainName, api);
+    new CfnOutput(this, 'LocalUrl', { value: config.domainName ? `https://${config.domainName}/` : api.url });
+    new CfnOutput(this, 'AudioBaseUrl', { value: audioBaseUrl });
     new CfnOutput(this, 'PausedParameter', { value: paused.parameterName });
     new CfnOutput(this, 'TermsVersionParameter', { value: termsVersion.parameterName });
   }

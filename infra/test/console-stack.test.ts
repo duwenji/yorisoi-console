@@ -137,7 +137,7 @@ describe('ConsoleStack', () => {
       GenerateSecret: false,
       AllowedOAuthFlows: ['code'],
       EnableTokenRevocation: true,
-      CallbackURLs: Match.arrayWith([Match.objectLike({ 'Fn::Join': Match.anyValue() })]),
+      CallbackURLs: ['https://console.yorisoi-guide.com/callback'],
     });
     expect(JSON.stringify(prod.findResources('AWS::Cognito::UserPoolClient'))).not.toContain('localhost');
     expect(JSON.stringify(template('dev').findResources('AWS::Cognito::UserPoolClient'))).toContain('http://localhost:5173/callback');

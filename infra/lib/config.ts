@@ -18,6 +18,9 @@ export interface EnvConfig {
   contact?: string;
   /** Where alarms go; set it before the first deployment. */
   alarmEmail?: string;
+  /** The names it answers at in production (platform ADR-PRODUCTION P-3): the approved channel list, and the console. */
+  publicDomainName?: string;
+  consoleDomainName?: string;
   /**
    * The publishers' emails (ARCH-001 A-19): sent with SES from a verified domain, or only recorded
    * (`log`) where there is no sending domain yet (T-7) or SES is still in the sandbox (T-8).
@@ -86,6 +89,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
   prod: {
     name: 'prod',
     region: 'ap-northeast-1',
+    publicDomainName: 'channels.yorisoi-guide.com',
+    consoleDomainName: 'console.yorisoi-guide.com',
     providerName: 'SanpoGuide 公式チャンネル',
     signingKeyIds: ['k-2026-10'],
     contact: 'duwenji@gmail.com',
