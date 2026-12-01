@@ -30,6 +30,8 @@ export const mailConfig: MailConfig = {
 
 const RULE_SET = 'yorisoi-mail';
 const PREFIX = 'inbound/';
+/** The address replies are sent from. */
+const SMTP_LOCAL = 'contact';
 
 export interface MailStackProps extends StackProps {
   readonly config: MailConfig;
@@ -85,6 +87,15 @@ export class MailStack extends Stack {
       actions: ['ses:SendEmail', 'ses:SendRawEmail'],
       resources: [`arn:${this.partition}:ses:${this.region}:${this.account}:identity/*`],
       conditions: { StringEquals: { 'ses:FromAddress': addresses } },
+    }));
+
+    // Replying as contact@ from Gmail (“Send mail as”) through SES SMTP. The account's only IAM user
+    // (platform ADR-PRODUCTION P-14, AC-1); its key is made with the CLI and kept only in Gmail.
+    const smtp = new iam.User(this, 'SmtpContact', { userName: `yorisoi-smtp-${SMTP_LOCAL}` });
+    smtp.addToPolicy(new iam.PolicyStatement({
+      actions: ['ses:SendRawEmail'],
+      resources: ['*'],
+      conditions: { StringEquals: { 'ses:FromAddress': `${SMTP_LOCAL}@${domain}` } },
     }));
 
     // Only our addresses are accepted; mail to anything else at the domain is refused.

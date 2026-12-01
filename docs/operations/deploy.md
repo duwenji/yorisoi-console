@@ -112,7 +112,15 @@ cd infra
 npx cdk -a "npx tsx bin/mail.ts" deploy
 ```
 
-配備のあと、転送先の 2 つの Gmail に届く「Amazon Web Services – Email Address Verification Request」のリンクを開く。確かめる: 外のアドレスから `contact@`・`alerts@` に送ると Gmail に届き、返信が元の差出人に向くこと。
+配備のあと、転送先の 2 つの Gmail に届く「Amazon Web Services – Email Address Verification Request」のリンクを開く。
+
+`contact@` の名前での返信は、Gmail の「別のアドレスから送信」で SES の SMTP を使う。SMTP のための IAM ユーザー `yorisoi-smtp-contact`（アカウントでただ 1 つの IAM ユーザー。`contact@` からの `ses:SendRawEmail` だけ）は同じスタックが作る。鍵は CLI で作り、SMTP のパスワードに変えて手元の `~/.yorisoi-console/prod/smtp-contact.txt` に置く（AWS のアクセスキーの秘密は残さない）。
+
+```sh
+aws iam create-access-key --user-name yorisoi-smtp-contact   # 出力をそのまま SMTP のパスワードに変える（SES の「SMTP 認証情報の取得」の手順のとおり、領域は ap-northeast-1）
+```
+
+Gmail（`contact@` の転送先）の 設定 → アカウントとインポート → 他のメールアドレスを追加 で、名前とアドレス `contact@yorisoi-guide.com`（エイリアスとして扱うのチェックは外す）、SMTP サーバー `email-smtp.ap-northeast-1.amazonaws.com`・ポート 587・TLS・ユーザー名とパスワードはファイルのものを入れる。確認のコードは `contact@` に届き、転送で同じ Gmail に来る。鍵を入れ替えるときは新しい鍵を作って Gmail を直し、古い鍵を消す。確かめる: 外のアドレスから `contact@`・`alerts@` に送ると Gmail に届き、返信が元の差出人に向くこと。
 
 ## 本番用（prod）
 

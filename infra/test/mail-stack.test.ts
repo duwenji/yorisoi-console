@@ -36,6 +36,14 @@ describe('MailStack', () => {
     for (const address of ['a@gmail.com', 'b@gmail.com']) t.hasResourceProperties('AWS::SES::EmailIdentity', { EmailIdentity: address });
   });
 
+  it('has one IAM user, for SMTP, that can send only as contact@ (P-14, AC-1)', () => {
+    t.resourceCountIs('AWS::IAM::User', 1);
+    t.resourceCountIs('AWS::IAM::AccessKey', 0);
+    t.hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: { Statement: [{ Action: 'ses:SendRawEmail', Effect: 'Allow', Resource: '*', Condition: { StringEquals: { 'ses:FromAddress': 'contact@example.com' } } }] },
+    });
+  });
+
   it('sends on only from our own addresses', () => {
     expect(JSON.stringify(t.findResources('AWS::IAM::Policy'))).toContain('"ses:FromAddress":["contact@example.com","alerts@example.com"]');
   });
