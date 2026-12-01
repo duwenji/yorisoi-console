@@ -18,6 +18,7 @@ import * as sns from 'aws-cdk-lib/aws-sns';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import type { Construct } from 'constructs';
+import { aliasToCloudFront, cloudFrontDomain } from './domain.js';
 import { fileURLToPath } from 'node:url';
 import type { TilesConfig } from './tiles-config.js';
 
@@ -60,6 +61,7 @@ export class TilesStack extends Stack {
       },
       // The bucket's root would list its keys; show the license there instead.
       defaultRootObject: 'LICENSE.txt',
+      ...cloudFrontDomain(this, 'Cdn', config.domainName),
       priceClass: cloudfront.PriceClass.PRICE_CLASS_200,
       enableLogging: false,
     });
@@ -206,7 +208,8 @@ export class TilesStack extends Stack {
     new ssm.StringParameter(this, 'BucketParam', { parameterName: `/yorisoi-spot-tiles/${config.name}/bucket`, stringValue: bucket.bucketName });
     new ssm.StringParameter(this, 'DistributionParam', { parameterName: `/yorisoi-spot-tiles/${config.name}/distribution-id`, stringValue: distribution.distributionId });
 
-    new CfnOutput(this, 'TilesUrl', { value: `https://${distribution.distributionDomainName}/` });
+    aliasToCloudFront(this, 'Cdn', config.domainName, distribution);
+    new CfnOutput(this, 'TilesUrl', { value: `https://${config.domainName ?? distribution.distributionDomainName}/` });
     new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
     new CfnOutput(this, 'ClusterName', { value: cluster.clusterName });

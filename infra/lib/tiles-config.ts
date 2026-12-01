@@ -14,6 +14,8 @@ export interface TilesConfig {
   retainTiles: boolean;
   /** Where alarms go. */
   alarmEmail?: string;
+  /** The name it answers at in production (platform ADR-PRODUCTION P-3); development uses the AWS names. */
+  domainName?: string;
 }
 
 export const tilesConfigs: Record<TilesConfig['name'], TilesConfig> = {
@@ -30,6 +32,7 @@ export const tilesConfigs: Record<TilesConfig['name'], TilesConfig> = {
   prod: {
     name: 'prod',
     region: 'ap-northeast-1',
+    domainName: 'tiles.yorisoi-guide.com',
     schedule: { weekDay: 'WED', hour: '3' },
     cpu: 4096,
     memoryMiB: 16384,

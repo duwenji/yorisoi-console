@@ -59,6 +59,8 @@ export interface RelayConfig {
   installKey: 'secret' | 'environment';
   /** Where alarms go. */
   alarmEmail?: string;
+  /** The name it answers at in production (platform ADR-PRODUCTION P-3); development uses the AWS names. */
+  domainName?: string;
 }
 
 /**
@@ -122,6 +124,7 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
   prod: {
     name: 'prod',
     region: 'ap-northeast-1',
+    domainName: 'relay.yorisoi-guide.com',
     models: MODELS,
     model: 'deepseek-v3-2',
     agentModel: 'qwen3-235b',

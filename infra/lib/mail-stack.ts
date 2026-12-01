@@ -9,6 +9,7 @@ import * as ses from 'aws-cdk-lib/aws-ses';
 import * as sesActions from 'aws-cdk-lib/aws-ses-actions';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
+import { PROD_DOMAIN } from './domain.js';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -22,8 +23,8 @@ export interface MailConfig {
 }
 
 export const mailConfig: MailConfig = {
-  domain: 'yorisoi-guide.com',
-  hostedZoneId: 'Z01803203S4A8MEFDZ9TJ',
+  domain: PROD_DOMAIN.zoneName,
+  hostedZoneId: PROD_DOMAIN.hostedZoneId,
   // contact@: reports and rights claims, read where `contact` was. alerts@: where the development alarms go.
   forwards: { contact: 'duwenji@gmail.com', alerts: 'tofumiyoshi@gmail.com' },
 };

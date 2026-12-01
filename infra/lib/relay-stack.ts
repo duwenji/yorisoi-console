@@ -15,6 +15,7 @@ import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import type { Construct } from 'constructs';
+import { restApiDomain } from './domain.js';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { RelayConfig } from './relay-config.js';
@@ -274,7 +275,8 @@ export class RelayStack extends Stack {
       description: 'The relay’s table, read by the studio stack (DES-013 K-3)',
     });
 
-    new CfnOutput(this, 'RelayUrl', { value: `${api.url}` });
+    restApiDomain(this, 'Relay', config.domainName, api);
+    new CfnOutput(this, 'RelayUrl', { value: config.domainName ? `https://${config.domainName}/` : api.url });
     new CfnOutput(this, 'DailyLimitParameter', { value: dailyLimit.parameterName });
     new CfnOutput(this, 'MonthlyBudgetParameter', { value: monthlyBudget.parameterName });
     new CfnOutput(this, 'ModelParameter', { value: model.parameterName });
