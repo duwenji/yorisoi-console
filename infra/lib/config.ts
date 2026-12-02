@@ -104,5 +104,7 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     // Until the spot tiles' production stack is deployed (production preparation).
     spotTiles: false,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },
+    // platform ADR-PRODUCTION P-12.
+    alarmEmail: 'alerts@yorisoi-guide.com',
   },
 };

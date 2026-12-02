@@ -6,7 +6,7 @@
 
 | 項目 | 開発用（dev） | 本番（prod） | 開発用で外す理由 |
 |---|---|---|---|
-| WAF（ユーザープール、ARCH-001 A-18） | なし | あり（約 7 USD/月） | 費用のほとんど。開発用は登録を公開していない |
+| WAF（ユーザープール、ARCH-001 A-18） | なし | あり（中継のスタックが作るウェブ ACL につなぐ。下の「本番の WAF」） | 費用のほとんど。開発用は登録を公開していない |
 | 一覧のカーソルの鍵（API-001 C-9） | 合成のときに作る乱数を Lambda の環境変数で渡す（配備のたびにカーソルが切れる） | Secrets Manager（0.4 USD/月） | 開発用ではカーソルが切れても困らない |
 | DynamoDB の PITR | なし | あり | 開発用のデータは作り直せる |
 | Lambda のログ | 14 日で消す | 消さない | 溜まり続けないように |
@@ -27,11 +27,24 @@
 
 ## 運営の AI（中継）
 
-中継（`YorisoiAiRelay-<env>`）の費用は、ほとんどが Bedrock のモデルの利用料で、使った分だけかかる。解説 1 回（入力約 600〜750・出力約 290〜340 トークン）で、DeepSeek V3.2 は約 0.0012 USD、Haiku 4.5 は約 0.0024 USD。月の上限は Parameter Store の予算で決まり、中継が自分で止める（[運営の AI の手順](ai-relay.md)）。ほかは、本番の WAF が約 7 USD/月、警報 4 つが約 0.4 USD/月で、API Gateway・Lambda・DynamoDB はほぼ 0。費用はタグ `project=yorisoi-ai-relay` で分けて見る。
+中継（`YorisoiAiRelay-<env>`）の費用は、ほとんどが Bedrock のモデルの利用料で、使った分だけかかる。解説 1 回（入力約 600〜750・出力約 290〜340 トークン）で、DeepSeek V3.2 は約 0.0012 USD、Haiku 4.5 は約 0.0024 USD。月の上限は Parameter Store の予算で決まり、中継が自分で止める（[運営の AI の手順](ai-relay.md)）。ほかは、警報 4 つが約 0.4 USD/月で、API Gateway・Lambda・DynamoDB はほぼ 0。費用はタグ `project=yorisoi-ai-relay` で分けて見る。
 
 ## スタジオ
 
-スタジオ（`YorisoiLocalMaterials-<env>`）の費用は、スタジオと一言の確認の運営の AI（中継の月の予算に含まれる）と、スタジオの音声の Amazon Transcribe（音声の長さに応じた料金）が主で、使った分だけかかる。ほかは警報 4 つが約 0.4 USD/月、本番の WAF が約 7 USD/月。費用はタグ `project=yorisoi-studio` で分けて見る（[スタジオの手順](studio.md)「費用」）。
+スタジオ（`YorisoiLocalMaterials-<env>`）の費用は、スタジオと一言の確認の運営の AI（中継の月の予算に含まれる）と、スタジオの音声の Amazon Transcribe（音声の長さに応じた料金）が主で、使った分だけかかる。ほかは警報 4 つが約 0.4 USD/月。費用はタグ `project=yorisoi-studio` で分けて見る（[スタジオの手順](studio.md)「費用」）。
+
+## 本番の WAF
+
+本番のウェブ ACL は 1 つ（東京）で、中継のスタック（`YorisoiAiRelay-prod`）が作り、ARN を Parameter Store の `/yorisoi-ai-relay/prod/waf-acl-arn` に置く。スタジオの API と管理システムのユーザープールは、配備のときにこの値を読んでつなぐ（platform ADR-PRODUCTION P-13）。そのため中継を先に配備する。送信元ごとの回数（5 分 300 回）は、要求の宛先ごとに分けて数える。
+
+| ルール | 数える要求 | 超えたとき |
+|---|---|---|
+| `RateLimitRelay` | `relay.yorisoi-guide.com` あて | 429 |
+| `RateLimitStudio` | `local.yorisoi-guide.com` あて | 429 |
+| `RateLimitOther` | それ以外（ユーザープール、API の AWS の名前あて） | 403 |
+| `AmazonIpReputation` | AWS の IP 評判リストに載った送信元 | 403 |
+
+費用は、ウェブ ACL 5 USD とルール 4 つで約 9 USD/月（ほかに 100 万件あたり 0.6 USD）。費用はタグ `project=yorisoi-ai-relay` に入る。
 
 ## 一度だけ要る操作
 

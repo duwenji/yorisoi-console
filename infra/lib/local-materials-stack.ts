@@ -15,8 +15,8 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
-import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import type { Construct } from 'constructs';
+import { attachSharedWebAcl } from './waf.js';
 import { aliasToCloudFront, cloudFrontDomain, restApiDomain } from './domain.js';
 import { fileURLToPath } from 'node:url';
 import type { LocalMaterialsConfig } from './local-materials-config.js';
@@ -267,30 +267,8 @@ export class LocalMaterialsStack extends Stack {
     blocks.addResource('{id}').addMethod('DELETE', integration);
     studio.addResource('terms').addMethod('GET', integration);
 
-    if (config.waf) {
-      const waf = new wafv2.CfnWebACL(this, 'ApiWaf', {
-        scope: 'REGIONAL',
-        defaultAction: { allow: {} },
-        visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: `yorisoi-local-materials-${config.name}`, sampledRequestsEnabled: false },
-        rules: [
-          {
-            name: 'RateLimitPerIp',
-            priority: 0,
-            action: { block: { customResponse: { responseCode: 429 } } },
-            statement: { rateBasedStatement: { limit: 300, evaluationWindowSec: 300, aggregateKeyType: 'IP' } },
-            visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: 'RateLimitPerIp', sampledRequestsEnabled: false },
-          },
-          {
-            name: 'AmazonIpReputation',
-            priority: 1,
-            overrideAction: { none: {} },
-            statement: { managedRuleGroupStatement: { vendorName: 'AWS', name: 'AWSManagedRulesAmazonIpReputationList' } },
-            visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: 'AmazonIpReputation', sampledRequestsEnabled: false },
-          },
-        ],
-      });
-      new wafv2.CfnWebACLAssociation(this, 'ApiWafAssociation', { resourceArn: api.deploymentStage.stageArn, webAclArn: waf.attrArn });
-    }
+    // The relay's web ACL, one per environment (ADR-PRODUCTION P-13); the relay is deployed first (K-2).
+    if (config.waf) attachSharedWebAcl(this, 'ApiWafAssociation', config.name, api.deploymentStage.stageArn);
 
     // ---- what tells the operator ----
     const alarms = new sns.Topic(this, 'Alarms', { displayName: `Yorisoi studio (${config.name})` });

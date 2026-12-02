@@ -55,5 +55,7 @@ export const localMaterialsConfigs: Record<LocalMaterialsConfig['name'], LocalMa
     termsUrl: TERMS_URL,
     waf: true,
     retainData: true,
+    // platform ADR-PRODUCTION P-12.
+    alarmEmail: 'alerts@yorisoi-guide.com',
   },
 };
