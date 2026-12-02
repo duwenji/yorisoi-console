@@ -138,9 +138,11 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     plusProducts: ['plus'],
     playBillingSecretName: 'yorisoi-ai-relay/prod/play-billing',
     acceptTestPurchases: false,
-    // Decided before production (API-AI-RELAY 未決事項 No.2).
-    monthlyBudgetUsd: 20,
+    // platform ADR-PRODUCTION P-9: raised once the daily counts (H-9) show the need.
+    monthlyBudgetUsd: 30,
     waf: true,
     installKey: 'secret',
+    // platform ADR-PRODUCTION P-12.
+    alarmEmail: 'alerts@yorisoi-guide.com',
   },
 };

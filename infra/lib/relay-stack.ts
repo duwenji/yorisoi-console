@@ -16,6 +16,8 @@ import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import type { Construct } from 'constructs';
 import { restApiDomain } from './domain.js';
+import { localMaterialsConfigs } from './local-materials-config.js';
+import { sharedWebAcl } from './waf.js';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { RelayConfig } from './relay-config.js';
@@ -225,27 +227,12 @@ export class RelayStack extends Stack {
     v1.addResource('plan').addMethod('POST', integration);
 
     if (config.waf) {
-      const waf = new wafv2.CfnWebACL(this, 'ApiWaf', {
-        scope: 'REGIONAL',
-        defaultAction: { allow: {} },
-        visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: `yorisoi-ai-relay-${config.name}`, sampledRequestsEnabled: false },
-        rules: [
-          {
-            name: 'RateLimitPerIp',
-            priority: 0,
-            action: { block: { customResponse: { responseCode: 429 } } },
-            statement: { rateBasedStatement: { limit: 300, evaluationWindowSec: 300, aggregateKeyType: 'IP' } },
-            visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: 'RateLimitPerIp', sampledRequestsEnabled: false },
-          },
-          {
-            name: 'AmazonIpReputation',
-            priority: 1,
-            overrideAction: { none: {} },
-            statement: { managedRuleGroupStatement: { vendorName: 'AWS', name: 'AWSManagedRulesAmazonIpReputationList' } },
-            visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: 'AmazonIpReputation', sampledRequestsEnabled: false },
-          },
-        ],
-      });
+      // The one web ACL of this account's environment (ADR-PRODUCTION P-13): the studio and the console attach to it.
+      const hosts = [
+        { rule: 'Relay', host: config.domainName },
+        { rule: 'Studio', host: localMaterialsConfigs[config.name].domainName },
+      ].filter((h): h is { rule: string; host: string } => !!h.host);
+      const waf = sharedWebAcl(this, { env: config.name, hosts });
       new wafv2.CfnWebACLAssociation(this, 'ApiWafAssociation', { resourceArn: api.deploymentStage.stageArn, webAclArn: waf.attrArn });
     }
 

@@ -72,8 +72,23 @@ describe('RelayStack', () => {
   it('puts WAF and Play Integrity in production only (R-9, AR-4)', () => {
     prod.resourceCountIs('AWS::WAFv2::WebACLAssociation', 1);
     dev.resourceCountIs('AWS::WAFv2::WebACLAssociation', 0);
+    dev.resourceCountIs('AWS::WAFv2::WebACL', 0);
     const devEnv = JSON.stringify(dev.findResources('AWS::Lambda::Function'));
     expect(devEnv).not.toContain('INTEGRITY_SECRET_ID');
+  });
+
+  it('makes the one web ACL of production, limiting the relay, the studio and the rest apart (ADR-PRODUCTION P-13)', () => {
+    prod.resourceCountIs('AWS::WAFv2::WebACL', 1);
+    const acl = JSON.stringify(prod.findResources('AWS::WAFv2::WebACL'));
+    for (const rule of ['RateLimitRelay', 'RateLimitStudio', 'RateLimitOther', 'AmazonIpReputation']) expect(acl).toContain(rule);
+    expect(acl).toContain('"SearchString":"relay.yorisoi-guide.com"');
+    expect(acl).toContain('"SearchString":"local.yorisoi-guide.com"');
+    prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/waf-acl-arn' });
+  });
+
+  it('starts production with a 30 USD budget and alarms to alerts@ (ADR-PRODUCTION P-9, P-12)', () => {
+    prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/monthly-budget-usd', Value: '30' });
+    prod.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'alerts@yorisoi-guide.com' });
   });
 
   it('tells the operator about the budget and bad settings', () => {

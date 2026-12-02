@@ -20,7 +20,6 @@ import * as secrets from 'aws-cdk-lib/aws-secretsmanager';
 import type * as sns from 'aws-cdk-lib/aws-sns';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
-import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import { Construct } from 'constructs';
 import { aliasToCloudFront, cloudFrontDomain } from './domain.js';
 import { existsSync } from 'node:fs';
@@ -28,6 +27,7 @@ import { randomBytes } from 'node:crypto';
 import type { EnvConfig } from './config.js';
 import { logGroupFor } from './common.js';
 import { MODELS } from './relay-config.js';
+import { attachSharedWebAcl } from './waf.js';
 
 export interface ConsoleAppProps {
   config: EnvConfig;
@@ -121,31 +121,9 @@ export class ConsoleApp extends Construct {
       managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
     });
 
-    // A-18: limit sign-up and sign-in attempts per source address (production; about 7 USD a month).
-    if (config.cost.waf) {
-    const waf = new wafv2.CfnWebACL(this, 'UserPoolWaf', {
-      scope: 'REGIONAL',
-      defaultAction: { allow: {} },
-      visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: `yorisoi-console-${config.name}-cognito`, sampledRequestsEnabled: true },
-      rules: [
-        {
-          name: 'RateLimitPerIp',
-          priority: 0,
-          action: { block: {} },
-          statement: { rateBasedStatement: { limit: 300, evaluationWindowSec: 300, aggregateKeyType: 'IP' } },
-          visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: 'RateLimitPerIp', sampledRequestsEnabled: true },
-        },
-        {
-          name: 'AmazonIpReputation',
-          priority: 1,
-          overrideAction: { none: {} },
-          statement: { managedRuleGroupStatement: { vendorName: 'AWS', name: 'AWSManagedRulesAmazonIpReputationList' } },
-          visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: 'AmazonIpReputation', sampledRequestsEnabled: true },
-        },
-      ],
-    });
-    new wafv2.CfnWebACLAssociation(this, 'UserPoolWafAssociation', { resourceArn: userPool.userPoolArn, webAclArn: waf.attrArn });
-    }
+    // A-18: limit sign-up and sign-in attempts per source address, with the relay's web ACL (production,
+    // ADR-PRODUCTION P-13; the relay is deployed first).
+    if (config.cost.waf) attachSharedWebAcl(this, 'UserPoolWafAssociation', config.name, userPool.userPoolArn);
 
     // ---- uploads (API-001 C-10, DM-001 M-4) ----
     // Packages and icons go straight from the browser with presigned POSTs. Nothing here is public.

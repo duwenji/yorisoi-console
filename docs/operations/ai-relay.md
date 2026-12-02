@@ -6,7 +6,7 @@
 
 | 部品 | 内容 |
 |---|---|
-| API Gateway（REST API、ステージ `api`） | `/v1/session/challenge`・`/v1/session`・`/v1/quota`・`/v1/generate`（話し手と手がかり作り）・`/v1/agent`（準備役。platform AGENT）・`/v1/plan`（たっぷりプランの購入の確認。R-15）。本番は AWS WAF で送信元ごとに 5 分 300 回まで |
+| API Gateway（REST API、ステージ `api`） | `/v1/session/challenge`・`/v1/session`・`/v1/quota`・`/v1/generate`（話し手と手がかり作り）・`/v1/agent`（準備役。platform AGENT）・`/v1/plan`（たっぷりプランの購入の確認。R-15）。本番は AWS WAF で送信元ごとに 5 分 300 回まで。ウェブ ACL は本番に 1 つで、中継のスタックが作り、スタジオと管理システムのユーザープールもつなぐ（[費用](cost.md)「本番の WAF」） |
 | Lambda（`api/src/relay/`） | 端末の確認、回数、長さの確認、Bedrock の呼び出し。準備役は、中継が持つ道具の定義（`packages/protocol/src/agent-tools.v1.json`。platform の写しで、validator のテストで比べる）で Converse の `toolConfig` を組む。プロンプトと出力はログに書かない |
 | Bedrock | 下の表のモデルを、日本の中で処理する形（東京リージョンのモデルか jp 推論プロファイル）で、Converse API で呼ぶ。Lambda のロールで呼び（キーを持たない）、ロールは表のモデルしか呼べない |
 | DynamoDB | nonce・トークン・1 日の回数（無料は端末ごと、たっぷりプランは定期購入ごと。7 日）・たっぷりプランの購入（購入トークンのハッシュ・商品・期限。期限から 30 日）・月の費用・日ごとの回数の分布（400 日）。どれも期限で消える |
@@ -47,9 +47,10 @@ npx cdk -a "npx tsx bin/relay.ts" deploy -c env=dev
 本番は、配備の前に次を済ませる。
 
 1. Haiku 4.5 に切り替えることがあるなら、Anthropic のモデルのユースケースを申告しておく
-2. 月の予算を決め、`relay-config.ts` の `monthlyBudgetUsd` に入れる（API-AI-RELAY 未決事項 No.2）
-3. Play Integrity のサービス アカウントを作り、鍵を Secrets Manager に入れる（下の節）
-4. 警報の宛先を `-c alarmEmail=<メール>` で渡す
+2. Play Integrity のサービス アカウントを作り、鍵を Secrets Manager に入れる（下の節）
+3. たっぷりプランの購入の確認の鍵を Secrets Manager に入れる（下の節）
+
+本番の月の予算（30 USD）と警報の宛先（`alerts@yorisoi-guide.com`）は `relay-config.ts` にある。本番は `AWS_PROFILE=sanpo-dev` のまま `-c env=prod` で配備する。
 
 ## モデル・1 日の上限・月の予算を変える
 

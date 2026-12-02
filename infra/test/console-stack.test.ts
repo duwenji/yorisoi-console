@@ -163,7 +163,10 @@ describe('ConsoleStack', () => {
       Budget: Match.objectLike({ BudgetLimit: { Amount: 5, Unit: 'USD' }, CostFilters: { TagKeyValue: ['user:project$yorisoi-console'] } }),
     });
 
-    prod.resourceCountIs('AWS::WAFv2::WebACL', 1);
+    // The relay's web ACL (ADR-PRODUCTION P-13).
+    prod.resourceCountIs('AWS::WAFv2::WebACL', 0);
+    prod.resourceCountIs('AWS::WAFv2::WebACLAssociation', 1);
+    expect(JSON.stringify(prod.toJSON().Parameters)).toContain('/yorisoi-ai-relay/prod/waf-acl-arn');
     prod.resourceCountIs('AWS::SecretsManager::Secret', 1);
     prod.resourceCountIs('AWS::Logs::LogGroup', 0);
     prod.resourceCountIs('AWS::Budgets::Budget', 0);

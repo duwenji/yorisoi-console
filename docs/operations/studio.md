@@ -6,7 +6,7 @@
 
 | 部品 | 内容 |
 |---|---|
-| API Gateway（REST API、ステージ `api`） | `/v1/local/terms`・`/v1/local/cells`・`/v1/local/notes`・`/v1/local/notes/mine`・`/v1/local/reactions`・`/v1/local/reports`・`/v1/local/blocks`。本番は AWS WAF で送信元ごとに回数を絞る |
+| API Gateway（REST API、ステージ `api`） | `/v1/local/terms`・`/v1/local/cells`・`/v1/local/notes`・`/v1/local/notes/mine`・`/v1/local/reactions`・`/v1/local/reports`・`/v1/local/blocks`。本番は中継のウェブ ACL で送信元ごとに回数を絞る（[費用](cost.md)「本番の WAF」） |
 | スタジオの Lambda（`api/src/local/handler.ts`） | 中継のトークンの確認、一言を置く（決まった形 → 運営の AI で確認）、区画の一覧、反応・通報・ブロック。本文・区画・置いた人の値はログに書かない |
 | スタジオの確認の Lambda（`api/src/local/studio-handler.ts`） | 管理システムが「載せる」と呼ぶ。長さ・形式 → Amazon Transcribe（日本語、バッチ）→ 運営の AI。Transcribe の終わりは EventBridge のルール（`TranscribeDone`）で受ける |
 | DynamoDB | 一言・スタジオ・区画ごとの写し・日ごとの数・ブロック・締め出し・置けない区画・運営の列。項目は DES-013「データモデル」 |
@@ -42,12 +42,11 @@ npx cdk deploy -c env=dev -c rootPublicKey=YMe_dQimd3AaMZs5izjDlXjnAKdq7Vi9nfagF
 - 開発用の中継は配備のたびに端末の鍵が変わる。中継を配備し直すと、開発用のスタジオのブロック・締め出し・自分の一言の判定がつながらなくなる（DES-013 未決事項 1。開発用では受け入れる）
 - アプリは URL を組み込んでいる。どのビルドも、本番ができるまでは開発用のスタジオを使う
 
-本番は、配備の前に次を済ませる。
+本番の警報の宛先（`alerts@yorisoi-guide.com`）は `local-materials-config.ts` にある。本番は、配備の前に次を済ませる。
 
-1. 中継の本番を配備する（[運営の AI の手順](ai-relay.md)「配備」）
-2. 警報の宛先を `-c alarmEmail=<メール>` で渡す
-3. スタジオを配備し、`infra/lib/config.ts` の本番の `studio` を `true` にして管理システムを配備する
-4. 各アプリのプライバシーポリシー・データ セーフティ・コンテンツのレーティングが、スタジオに合っていることを確かめる（REQ-STUDIO N-3）
+1. 中継の本番を配備する（[運営の AI の手順](ai-relay.md)「配備」）。スタジオは中継が作るウェブ ACL の ARN を読むので、中継が先
+2. スタジオを配備し、`infra/lib/config.ts` の本番の `studio` を `true` にして管理システムを配備する
+3. 各アプリのプライバシーポリシー・データ セーフティ・コンテンツのレーティングが、スタジオに合っていることを確かめる（REQ-STUDIO N-3）
 
 ## 一言の利用規約の版を上げる
 
@@ -91,7 +90,6 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-local-materials/dev/pau
 | 運営の AI（スタジオと一言の確認） | 1 回あたり DeepSeek V3.2 で約 0.0005 USD。中継の月の予算に含まれ、中継と一緒に止まる |
 | Amazon Transcribe | スタジオの音声の長さ（1 本 30 秒まで）に応じてかかる。単価は[料金のページ](https://aws.amazon.com/jp/transcribe/pricing/)を東京リージョンにして確かめる。月に文字に起こした秒数は CloudWatch のメトリクス `YorisoiLocalMaterials` / `TranscribeSeconds` で見る |
 | 警報 4 つ | 約 0.4 USD/月 |
-| 本番の WAF | 約 7 USD/月 |
 | API Gateway・Lambda・DynamoDB・S3・CloudFront | 使った分だけ。開発用はほぼ 0 |
 
 費用はタグ `project=yorisoi-studio` で分けて見る。

@@ -38,5 +38,7 @@ export const tilesConfigs: Record<TilesConfig['name'], TilesConfig> = {
     memoryMiB: 16384,
     diskGiB: 40,
     retainTiles: true,
+    // platform ADR-PRODUCTION P-12.
+    alarmEmail: 'alerts@yorisoi-guide.com',
   },
 };
