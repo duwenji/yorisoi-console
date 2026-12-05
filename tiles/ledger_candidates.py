@@ -5,15 +5,18 @@
 For each municipality (and each prefecture):
 
 1. **The official site** is Wikidata's 公式ウェブサイト (P856), tied by the 全国地方公共団体コード
-   (P429). No AI answers a URL.
+   (P429); of two, the Japanese one before a site in another language (`en.…`, `/en/`). No AI answers a
+   URL.
 2. **The machine check**: the top page opens, its title or first heading has the name, and the
    domain has a local government's shape (`*.lg.jp`, or `city.` `town.` `vill.` `pref.` …`.jp`). A row
    that passes is `ok` (確か); one that doesn't is `review` (要確認), for the operator to look at. A
    site that refuses machine reading (`robots.txt`, a 403) or can't be reached is `unreadable`.
-3. **What to read**: on a checked top page, the RSS or Atom feeds (`<link rel="alternate">`, and the
-   links with `rss` or `.xml` in them) that read as feeds. When there are none, the links whose text
-   has 「新着」「一覧」「お知らせ」「イベント」 and no date (lists, not single articles), ranked by an AI by
-   their numbers only (it never writes a URL). At most two reads a row.
+3. **What to read**: on a checked top page, the RSS or Atom feeds (`<link rel="alternate">`, the links
+   with `rss` or `.xml` in them, and on a WordPress site `feed/` after the site and its lists) that read as
+   feeds. When there are none, the links whose text has 「新着」「一覧」「お知らせ」「イベント」 and no date
+   (lists, not single articles), ranked by an AI by their numbers only (it never writes a URL). When the
+   top page has neither (a page of doors to 「暮らし」「観光」, or a disaster's top), the same is looked for
+   on the doors to the residents' pages (「暮らし」「行政」「市政」…, two at most). At most two reads a row.
 
 The candidates go to `_state/ledger-candidates/{pp}.json`, where the operator's screen takes them
 (the operator decides each row; nothing here is delivered). Run once a year, and for a prefecture
@@ -57,6 +60,11 @@ DATE = re.compile(r"(\d{4}|[0-9０-９]{1,2})\s*[年月/／.]\s*[0-9０-９]{1,2
 MAX_READS = 2
 MAX_FEED_TRIES = 4
 MAX_LIST_CANDIDATES = 10
+# The doors from a top page to the residents' pages, the first words first.
+DOOR_WORDS = ("暮らし", "くらし", "行政", "市政", "町政", "村政", "区政", "県政", "都政", "府政", "道政", "市民", "町民", "村民", "住民", "生活", "トップ", "ホーム")
+MAX_DOORS = 2
+# Another language's site: its first label or its first path segment.
+OTHER_LANGUAGE = re.compile(r"^(?:en|eng|english|e|foreign|global|multilingual|lang|zh|zh-cn|zh-tw|cn|tw|ko|kr|fr|de|es|pt|th|vi|id|ru)$", re.I)
 SCENES = ["livelihood", "events"]
 GZIP_MAGIC = bytes([0x1F, 0x8B])
 
@@ -120,11 +128,14 @@ class _Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.title, self.h1, self.alternates, self.links = "", "", [], []
+        self.wordpress = False
         self._in: str | None = None
         self._a: list | None = None
 
     def handle_starttag(self, tag, attrs):
         a = {k: (v or "") for k, v in attrs}
+        if not self.wordpress and any("/wp-content/" in v or "/wp-includes/" in v for v in a.values()):
+            self.wordpress = True
         if tag in ("title", "h1") and not getattr(self, tag):
             self._in = tag
         elif tag == "link" and "alternate" in a.get("rel", "").lower() and re.search(r"(rss|atom)\+xml", a.get("type", "")):
@@ -267,11 +278,45 @@ class Checker:
         strip = lambda h: (h or "").lower().removeprefix("www.")  # noqa: E731
         return url if strip(a.hostname) == strip(b.hostname) else None
 
-    def reads(self, base: str, p: _Page) -> list[Read]:
+    def reads(self, base: str, p: _Page, doors: bool = True) -> list[Read]:
+        found = self.feeds_and_lists(base, p)
+        if found or not doors:
+            return found
+        # A top page of doors (or a disaster's top): look one page further, on the residents' doors.
+        for u in self.doors(base, p):
+            try:
+                r = self.get(u)
+            except Exception:  # noqa: BLE001
+                continue
+            if r.status == 200 and (found := self.feeds_and_lists(u, page(r.body))):
+                return found
+        return []
+
+    def doors(self, base: str, p: _Page) -> list[str]:
+        out: list[tuple[int, str]] = []
+        for href, text in p.links:
+            if not text or len(text) > 40 or any(w in text for w in NOT_LIST_WORDS):
+                continue
+            rank = next((i for i, w in enumerate(DOOR_WORDS) if w in text), None)
+            u = self.same_site(base, href)
+            if rank is None or not u or u.rstrip("/") == base.rstrip("/") or NOT_LIST_PATHS.search(urllib.parse.urlsplit(u).path):
+                continue
+            if u not in [x[1] for x in out]:
+                out.append((rank, u))
+        return [u for _, u in sorted(out, key=lambda x: x[0])[:MAX_DOORS]]
+
+    def feeds_and_lists(self, base: str, p: _Page) -> list[Read]:
         feeds: list[tuple[str, str]] = []
         for href, title in p.alternates + [(h, t) for h, t in p.links if re.search(r"rss|\.xml(\?|$)", h, re.I)]:
             if (u := self.same_site(base, href)) and u not in [f[0] for f in feeds]:
                 feeds.append((u, title))
+        lists = self.lists(base, p)
+        if p.wordpress and not feeds:
+            # WordPress gives a list's posts as a feed after `feed/`, and the site's after the root's.
+            root = urllib.parse.urlunsplit(urllib.parse.urlsplit(base)[:2] + ("/", "", ""))
+            for u, text in lists[:MAX_FEED_TRIES - 1] + [(root, "新着")]:
+                if not urllib.parse.urlsplit(u).query and (f := u.rstrip("/") + "/feed/") not in [x[0] for x in feeds]:
+                    feeds.append((f, text))
         found: list[Read] = []
         for u, title in feeds[:MAX_FEED_TRIES]:
             try:
@@ -285,14 +330,6 @@ class Checker:
         if found:
             # The 新着 and お知らせ feeds before the others.
             return sorted(found, key=lambda f: not any(w in f.title for w in ("新着", "お知らせ", "イベント")))
-        lists: list[tuple[str, str]] = []
-        for href, text in p.links:
-            if not text or len(text) > 30 or DATE.search(text) or not any(w in text for w in LIST_WORDS) or any(w in text for w in NOT_LIST_WORDS):
-                continue
-            u = self.same_site(base, href)
-            if u and u.rstrip("/") != base.rstrip("/") and not NOT_LIST_PATHS.search(urllib.parse.urlsplit(u).path) and u not in [x[0] for x in lists]:
-                lists.append((u, text))
-        lists = lists[:MAX_LIST_CANDIDATES]
         if not lists:
             return []
         order = list(range(len(lists)))
@@ -303,6 +340,16 @@ class Checker:
             except Exception:  # noqa: BLE001 (unranked: the page's order)
                 pass
         return [Read(lists[i][0], "list", lists[i][1][:40]) for i in order[:MAX_READS]]
+
+    def lists(self, base: str, p: _Page) -> list[tuple[str, str]]:
+        lists: list[tuple[str, str]] = []
+        for href, text in p.links:
+            if not text or len(text) > 30 or DATE.search(text) or not any(w in text for w in LIST_WORDS) or any(w in text for w in NOT_LIST_WORDS):
+                continue
+            u = self.same_site(base, href)
+            if u and u.rstrip("/") != base.rstrip("/") and not NOT_LIST_PATHS.search(urllib.parse.urlsplit(u).path) and u not in [x[0] for x in lists]:
+                lists.append((u, text))
+        return lists[:MAX_LIST_CANDIDATES]
 
 
 # ---- the AI's ranking ----
@@ -360,10 +407,17 @@ def rows_of(prefecture: int, names: dict[str, str], sites: dict[str, list[Site]]
     return out
 
 
+def other_language(url: str) -> bool:
+    u = urllib.parse.urlsplit(url)
+    first = (u.hostname or "").split(".")[0]
+    segment = u.path.strip("/").split("/")[0]
+    return bool(OTHER_LANGUAGE.match(first) or OTHER_LANGUAGE.match(segment))
+
+
 def _site_order(s: Site) -> tuple:
-    """A local government's domain, then a top page, then https."""
+    """Japanese before another language, a local government's domain, then a top page, then https."""
     u = urllib.parse.urlsplit(s.url)
-    return (not gov_domain(u.hostname or ""), u.path not in ("", "/"), u.scheme != "https", len(s.url))
+    return (other_language(s.url), not gov_domain(u.hostname or ""), u.path not in ("", "/"), u.scheme != "https", len(s.url))
 
 
 def points_text(data: bytes) -> str:
