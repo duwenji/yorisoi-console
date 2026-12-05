@@ -186,4 +186,10 @@ def test_of_two_official_sites_the_japanese_one_comes_first():
     assert sorted([english, japanese], key=lc._site_order)[0] is japanese
     assert sorted([path, lc.Site("Q1", "https://www.city.example.lg.jp/", "")], key=lc._site_order)[0] is not path
     rows = lc.rows_of(13, {"134210": "東京都小笠原村"}, {"134210": [english, japanese]})
-    assert rows[1].site == japanese.url
+    assert (rows[1].site, rows[1].why) == (japanese.url, []), "a site in another language is not a second site"
+    for other in ("https://www.english.metro.tokyo.lg.jp/", "https://www.city.kanazawa.ishikawa.jp/index_e.html",
+                  "https://www.funabashi-multilingual.info/", "https://www.pref.osaka.lg.jp.v.agb.hp.transer.com/default.html"):
+        assert lc.other_language(other), other
+    assert not lc.other_language("https://www.city.tsuruoka.lg.jp/") and not lc.other_language("https://www.tsuruokacity.com")
+    two = lc.rows_of(6, {"062031": "山形県鶴岡市"}, {"062031": [lc.Site("Q", "https://www.tsuruokacity.com", ""), lc.Site("Q", "https://www.city.tsuruoka.lg.jp/", "")]})
+    assert two[1].why == ["Wikidata に公式サイトが 2 つある"], "two Japanese sites are for the operator"
