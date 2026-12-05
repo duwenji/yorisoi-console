@@ -124,7 +124,7 @@ Gmail（`contact@` の転送先）の 設定 → アカウントとインポー�
 
 ## 本番用（prod）
 
-運営の AI の中継とスポットのタイルは配備した。スタジオと管理システムは未配備。作る順番は [platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) のとおり。本番も開発用と同じアカウントに `-prod` のスタックを並べ、4 つのスタックには削除の保護が付く。管理システムは、本番のルート鍵（[鍵の手順書](keys.md) 3 章）、独自ドメイン（ARCH-001 未決事項 No.1）がそろってから。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。
+運営の AI の中継・スポットのタイル・スタジオは配備した。管理システムは未配備。作る順番は [platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) のとおり。本番も開発用と同じアカウントに `-prod` のスタックを並べ、4 つのスタックには削除の保護が付く。管理システムは、本番のルート鍵（[鍵の手順書](keys.md) 3 章）、独自ドメイン（ARCH-001 未決事項 No.1）がそろってから。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。
 
 ### 本番の名前と証明書
 
