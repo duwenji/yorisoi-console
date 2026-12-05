@@ -14,7 +14,7 @@ export interface TilesConfig {
   retainTiles: boolean;
   /** Where alarms go. */
   alarmEmail?: string;
-  /** The name it answers at in production (platform ADR-PRODUCTION P-3); development uses the AWS names. */
+  /** The name it answers at in production (ARCH-001 A-24); development uses the AWS names. */
   domainName?: string;
 }
 
@@ -38,7 +38,7 @@ export const tilesConfigs: Record<TilesConfig['name'], TilesConfig> = {
     memoryMiB: 16384,
     diskGiB: 40,
     retainTiles: true,
-    // platform ADR-PRODUCTION P-12.
+    // ARCH-001 A-27.
     alarmEmail: 'alerts@yorisoi-guide.com',
   },
 };

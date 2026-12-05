@@ -93,7 +93,7 @@ export class ConsoleStack extends Stack {
         // Honors the Cache-Control the publisher sets: 5 minutes for the lists, long for hashed files.
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
       },
-      // Production answers at its own name with TLS 1.2 or later (platform ADR-PRODUCTION P-3).
+      // Production answers at its own name with TLS 1.2 or later (ARCH-001 A-24).
       ...cloudFrontDomain(this, 'Public', config.publicDomainName),
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
     });

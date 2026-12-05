@@ -56,7 +56,7 @@ describe('LocalMaterialsStack', () => {
   });
 
   it('puts WAF and kept data on production only', () => {
-    // The relay's web ACL (ADR-PRODUCTION P-13).
+    // The relay's web ACL (ARCH-001 A-28).
     prod.resourceCountIs('AWS::WAFv2::WebACL', 0);
     prod.resourceCountIs('AWS::WAFv2::WebACLAssociation', 1);
     expect(JSON.stringify(prod.toJSON().Parameters)).toContain('/yorisoi-ai-relay/prod/waf-acl-arn');

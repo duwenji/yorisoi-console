@@ -267,7 +267,7 @@ export class LocalMaterialsStack extends Stack {
     blocks.addResource('{id}').addMethod('DELETE', integration);
     studio.addResource('terms').addMethod('GET', integration);
 
-    // The relay's web ACL, one per environment (ADR-PRODUCTION P-13); the relay is deployed first (K-2).
+    // The relay's web ACL, one per environment (ARCH-001 A-28); the relay is deployed first (K-2).
     if (config.waf) attachSharedWebAcl(this, 'ApiWafAssociation', config.name, api.deploymentStage.stageArn);
 
     // ---- what tells the operator ----

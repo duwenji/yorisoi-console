@@ -35,7 +35,7 @@
 
 ## 本番の WAF
 
-本番のウェブ ACL は 1 つ（東京）で、中継のスタック（`YorisoiAiRelay-prod`）が作り、ARN を Parameter Store の `/yorisoi-ai-relay/prod/waf-acl-arn` に置く。スタジオの API と管理システムのユーザープールは、配備のときにこの値を読んでつなぐ（platform ADR-PRODUCTION P-13）。そのため中継を先に配備する。送信元ごとの回数（5 分 300 回）は、要求の宛先ごとに分けて数える。
+本番のウェブ ACL は 1 つ（東京）で、中継のスタック（`YorisoiAiRelay-prod`）が作り、ARN を Parameter Store の `/yorisoi-ai-relay/prod/waf-acl-arn` に置く。スタジオの API と管理システムのユーザープールは、配備のときにこの値を読んでつなぐ（ARCH-001 A-28）。そのため中継を先に配備する。送信元ごとの回数（5 分 300 回）は、要求の宛先ごとに分けて数える。
 
 | ルール | 数える要求 | 超えたとき |
 |---|---|---|

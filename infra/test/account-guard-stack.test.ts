@@ -13,7 +13,7 @@ describe('AccountGuardStack', () => {
   const home = template('ap-northeast-1');
   const usEast1 = template('us-east-1');
 
-  it('keeps the changes in every region with validation, in Tokyo only (platform ADR-PRODUCTION P-2 ③)', () => {
+  it('keeps the changes in every region with validation, in Tokyo only (ARCH-001 A-2)', () => {
     home.hasResourceProperties('AWS::CloudTrail::Trail', { IsMultiRegionTrail: true, IncludeGlobalServiceEvents: true, EnableLogFileValidation: true });
     home.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Retain' });
     usEast1.resourceCountIs('AWS::CloudTrail::Trail', 0);

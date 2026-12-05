@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 export interface MailConfig {
-  /** The production domain, registered in Route 53 in this account (platform ADR-PRODUCTION P-3). */
+  /** The production domain, registered in Route 53 in this account (ARCH-001 A-24). */
   readonly domain: string;
   readonly hostedZoneId: string;
   /** Our address's local part → the Gmail it is read in (P-4, P-14). */
@@ -39,7 +39,7 @@ export interface MailStackProps extends StackProps {
 }
 
 /**
- * The domain's mail (platform ADR-PRODUCTION P-4, P-14): SES sends as the domain (DKIM, a MAIL FROM
+ * The domain's mail (ARCH-001 A-25): SES sends as the domain (DKIM, a MAIL FROM
  * subdomain, SPF, DMARC), and receives for our addresses only, keeping each message 30 days in S3 and
  * sending it on to the Gmail behind the address. The forwarding Gmail addresses are verified identities
  * too, so forwarding works while SES is still in the sandbox.
@@ -91,7 +91,7 @@ export class MailStack extends Stack {
     }));
 
     // Replying as contact@ from Gmail (“Send mail as”) through SES SMTP. The account's only IAM user
-    // (platform ADR-PRODUCTION P-14, AC-1); its key is made with the CLI and kept only in Gmail.
+    // (ARCH-001 A-25); its key is made with the CLI and kept only in Gmail.
     const smtp = new iam.User(this, 'SmtpContact', { userName: `yorisoi-smtp-${SMTP_LOCAL}` });
     smtp.addToPolicy(new iam.PolicyStatement({
       actions: ['ses:SendRawEmail'],

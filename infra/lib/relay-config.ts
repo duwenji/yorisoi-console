@@ -59,7 +59,7 @@ export interface RelayConfig {
   installKey: 'secret' | 'environment';
   /** Where alarms go. */
   alarmEmail?: string;
-  /** The name it answers at in production (platform ADR-PRODUCTION P-3); development uses the AWS names. */
+  /** The name it answers at in production (ARCH-001 A-24); development uses the AWS names. */
   domainName?: string;
 }
 
@@ -138,11 +138,11 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     plusProducts: ['plus'],
     playBillingSecretName: 'yorisoi-ai-relay/prod/play-billing',
     acceptTestPurchases: false,
-    // platform ADR-PRODUCTION P-9: raised once the daily counts (H-9) show the need.
+    // ARCH-001 A-27: raised once the daily counts (H-9) show the need.
     monthlyBudgetUsd: 30,
     waf: true,
     installKey: 'secret',
-    // platform ADR-PRODUCTION P-12.
+    // ARCH-001 A-27.
     alarmEmail: 'alerts@yorisoi-guide.com',
   },
 };

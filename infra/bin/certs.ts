@@ -2,7 +2,7 @@ import { App, CfnOutput, Stack, Tags } from 'aws-cdk-lib';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import { PROD_DOMAIN, hostedZone } from '../lib/domain.js';
 
-// The production wildcard certificates (platform ADR-PRODUCTION P-3): us-east-1 for CloudFront,
+// The production wildcard certificates (ARCH-001 A-24): us-east-1 for CloudFront,
 // Tokyo for API Gateway. Deploy once, then copy the two ARNs into PROD_DOMAIN (lib/domain.ts).
 // npx cdk -a "npx tsx bin/certs.ts" deploy --all
 const app = new App();
@@ -10,7 +10,7 @@ for (const [id, region] of [['UsEast1', 'us-east-1'], ['Tokyo', 'ap-northeast-1'
   const stack = new Stack(app, `YorisoiCerts-prod-${id}`, {
     stackName: 'YorisoiCerts-prod',
     env: { region },
-    description: `The production wildcard certificate in ${region} (platform ADR-PRODUCTION P-3)`,
+    description: `The production wildcard certificate in ${region} (ARCH-001 A-24)`,
     terminationProtection: true,
   });
   const certificate = new acm.Certificate(stack, 'Wildcard', {

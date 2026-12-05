@@ -122,7 +122,7 @@ export class ConsoleApp extends Construct {
     });
 
     // A-18: limit sign-up and sign-in attempts per source address, with the relay's web ACL (production,
-    // ADR-PRODUCTION P-13; the relay is deployed first).
+    // ARCH-001 A-28; the relay is deployed first).
     if (config.cost.waf) attachSharedWebAcl(this, 'UserPoolWafAssociation', config.name, userPool.userPoolArn);
 
     // ---- uploads (API-001 C-10, DM-001 M-4) ----

@@ -18,7 +18,7 @@ export interface EnvConfig {
   contact?: string;
   /** Where alarms go; set it before the first deployment. */
   alarmEmail?: string;
-  /** The names it answers at in production (platform ADR-PRODUCTION P-3): the approved channel list, and the console. */
+  /** The names it answers at in production (ARCH-001 A-24): the approved channel list, and the console. */
   publicDomainName?: string;
   consoleDomainName?: string;
   /**
@@ -93,9 +93,9 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     consoleDomainName: 'console.yorisoi-guide.com',
     providerName: 'Yorisoi 公式チャンネル',
     signingKeyIds: ['k-2026-12'],
-    // platform ADR-PRODUCTION P-4: reports and rights claims come to the domain, forwarded to Gmail (P-14).
+    // ARCH-001 A-25: reports and rights claims come to the domain, forwarded to Gmail (P-14).
     contact: 'contact@yorisoi-guide.com',
-    // The domain is verified in SES and out of the sandbox (ADR-PRODUCTION P-4, DES-006 J-12).
+    // The domain is verified in SES and out of the sandbox (ARCH-001 A-25, DES-006 J-12).
     notify: { mode: 'ses', from: 'noreply@yorisoi-guide.com' },
     // SanpoGuide versionCode 1 shows stage 0 and 1 (text and images); audio and video wait.
     // CycleGuide reads out a cue's text from versionCode 7 (1.4.0, F-32; images are passed over).
@@ -103,7 +103,7 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     localMaterials: true,
     spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },
-    // platform ADR-PRODUCTION P-12.
+    // ARCH-001 A-27.
     alarmEmail: 'alerts@yorisoi-guide.com',
   },
 };
