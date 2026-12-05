@@ -40,7 +40,7 @@ npx cdk -a "npx tsx bin/relay.ts" deploy -c env=dev
 | 環境 | 中継の URL |
 |---|---|
 | 開発用 | https://teevxbmiaj.execute-api.ap-northeast-1.amazonaws.com/api/ |
-| 本番 | 未配備 |
+| 本番 | https://relay.yorisoi-guide.com/ |
 
 初めて配備すると、警報の宛先に SNS の確認メールが届く。リンクを開くまで警報は届かない。
 

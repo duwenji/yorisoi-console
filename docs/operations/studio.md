@@ -35,7 +35,7 @@ npx cdk deploy -c env=dev -c rootPublicKey=YMe_dQimd3AaMZs5izjDlXjnAKdq7Vi9nfagF
 | 環境 | スタジオの URL | 音声の配信 |
 |---|---|---|
 | 開発用 | https://x568icz881.execute-api.ap-northeast-1.amazonaws.com/api/ | https://d3g41krlk5mgh0.cloudfront.net |
-| 本番 | 未配備 | 未配備 |
+| 本番 | https://local.yorisoi-guide.com/ | https://audio.yorisoi-guide.com |
 
 初めて配備すると、警報の宛先に SNS の確認メールが届く。リンクを開くまで警報は届かない。
 
