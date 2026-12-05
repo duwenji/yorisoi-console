@@ -29,7 +29,7 @@ docker run --rm -v "$PWD/out:/out" yorisoi-songs python make_songs.py /out --dra
 
 ## 配信に上げる
 
-確かめ済みの曲だけで作り直して上げる。`--draft` で作った一覧は上げられない。
+確かめ済みの曲だけで作り直して上げる。`--draft` で作った一覧は上げられない。本番に上げるときは、下のスタックの名前を `YorisoiSpotTiles-prod` に読み替える。
 
 ```sh
 aws sso login --profile sanpo-dev
