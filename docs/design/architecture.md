@@ -180,7 +180,7 @@ sequenceDiagram
 - **取り下げ**: 運営が理由を付けて取り下げると、リストの `revoked` に 7 日載り、アプリは端末から消して理由を知らせる
 - **鍵の移し替え**: チャンネル提供者が新しい鍵を作って申し出て、運営が鍵とは別の経路で本人確認してから承認する。すべてのチャンネルと素材集が新しい鍵に移り、古い鍵の審査待ちの申請は差し戻される。新しい鍵の最初の版が承認されると、リストに `publisherChange`（素材集は `producerChange`）が 90 日載る
 - **素材集**: 素材提供者の申請も同じ流れ（受付は `intake-col/`、承認したパッケージは `col/{sha256}.zip`。アイコンと AI の見本はない）。チャンネルの承認のときに、使う素材集の版・素材を「利用の記録」に書く。素材集の取り下げ・新しい版・利用許諾の縮小のときは、使っているチャンネル提供者にメールで知らせる（DES-008）
-- **アプリの段**: 素材の種類ごとに、出せるアプリの版を決めている（`infra/lib/config.ts` の `appStageVersions`）。SanpoGuide は段 0・1（文字・画像）が versionCode 1。CycleGuide は走っている間に画像を出さないので、段 0（文字）だけが versionCode 1。段 2（音声）・段 3（映像）は大きな仮の値で、そうした素材を使うチャンネルは、対応したアプリが出るまでどのアプリにも出ない
+- **アプリの段**: 素材の種類ごとに、出せるアプリの版を決めている（`infra/lib/config.ts` の `appStageVersions`）。SanpoGuide は段 0・1（文字・画像）が versionCode 1。CycleGuide は段 0（文字）が versionCode 1、段 1 は 7（1.4.0。走っている間は画像を出さず、文字を読み上げる）。段 2（音声）・段 3（映像）は大きな仮の値で、そうした素材を使うチャンネルは、対応したアプリが出るまでどのアプリにも出ない
 
 ## 図 5 · 公開の Lambda: 何度呼ばれても、作るリストは 1 つずつ
 
@@ -242,30 +242,34 @@ flowchart LR
   API["管理 API<br/>判定・取り下げ・移し替え<br/>素材集の更新・利用許諾の縮小のあと"] -->|知らせ| Q["SQS"]
   PF0["公開の Lambda<br/>外部の素材の不具合"] -->|知らせ| Q
   Q --> N["通知の Lambda"]
-  N -->|宛先: Cognito で確認済みのアドレス| SES["SES<br/>（本番でドメインの準備後）"]
+  N -->|宛先: Cognito で確認済みのアドレス| SES["SES<br/>（本番は noreply@yorisoi-guide.com）"]
   N -->|送った・送れなかった| AUD["操作の記録"]
   Q -->|3 回失敗| DLQ["デッドレターキュー"]
   DLQ --> AL["警報（SNS）"]
   PF["公開の Lambda"] -->|失敗 / 2 日成功なし| AL
-  AL --> MAIL["運営のメール<br/>（設定したときだけ）"]
+  AL --> MAIL["運営のメール<br/>（本番は alerts@yorisoi-guide.com）"]
 ```
 
-- メールが送れなくても操作は成功させる。開発用はドメインがないので送らず、送る内容を記録するだけ
+- メールが送れなくても操作は成功させる。開発用はドメインがないので送らず、送る内容を記録するだけ。本番はドメイン `yorisoi-guide.com` の SES から送る（A-25）
 - 警報は 3 つ: 公開の失敗、2 日間公開が成功していない、メールが送れずデッドレターキューに入った
 
 ## 図 8 · 環境と費用
 
 | | 開発用（dev） | 本番（prod） |
 |---|---|---|
-| AWS アカウント | 開発用（ap-northeast-1） | 本番用に分ける（未作成） |
-| ルート鍵 | 開発者の端末（`~/.yorisoi-console/dev/`） | オフラインの端末（[鍵の手順書](../operations/keys.md)） |
+| AWS アカウント | 140023390410（ap-northeast-1） | 開発用と同じアカウントに `-prod` のスタックを並べる（A-2）。別のアカウントに移す条件は未決事項 No.9 |
+| 名前 | AWS の名前のまま | `yorisoi-guide.com` のサブドメイン（A-24） |
+| スタックの削除の保護 | なし | あり（4 つのスタック） |
+| ルート鍵 | 開発者の端末（`~/.yorisoi-console/dev/`） | オフラインの端末と USB メモリ 2 本（[鍵の手順書](../operations/keys.md)） |
 | 一覧のカーソルの鍵 | 配備のたびに作る（環境変数） | Secrets Manager |
-| WAF（Cognito） | なし | あり |
+| WAF | なし | 1 つのウェブ ACL をユーザープール・中継・スタジオで共用（A-28） |
 | DynamoDB のポイントインタイムリカバリ | なし | あり |
 | ログの保持 | 14 日 | 期限なし |
-| メール | 記録だけ（`notify: log`） | ドメインと SES の準備（ARCH-001 未決事項 No.1・No.6）のあと `ses` |
-| 費用の上限の通知 | 月 5 USD | — |
-| アプリへの内蔵 | しない（散策者が URL とリストIDで足す） | 内蔵するリスト |
+| メール | 記録だけ（`notify: log`） | SES（`noreply@yorisoi-guide.com`、A-25） |
+| 警報・知らせの宛先 | 開発者の Gmail | `alerts@yorisoi-guide.com`（A-27） |
+| 費用の上限の通知 | 月 5 USD | タグ `environment=prod` に月 60 USD、アカウント全体に月 80 USD（A-27） |
+| 運営の AI の月の予算 | 10 USD | 30 USD（A-27） |
+| アプリ | デバッグ版がつなぐ。リストは内蔵しない（散策者が URL とリストIDで足す） | リリース版（内部テスト・クローズドテストを含む）がつなぐ。リストの内蔵は未決事項 No.8 |
 
 配備の手順は [docs/operations/deploy.md](../operations/deploy.md)、鍵の手順は [docs/operations/keys.md](../operations/keys.md)、費用は [docs/operations/cost.md](../operations/cost.md)。
 
@@ -315,7 +319,7 @@ flowchart LR
 | D-2 | ログイン | Amazon Cognito |
 | D-3 | チャンネル提供者の鍵をなくしたとき | 運営の判断で別の鍵に移す救済策を作る（platform CHANNELS C-11、platform API-CHANNEL-LIST P-9） |
 | D-4 | 審査で AI に話させる見本 | 運営の API キーで、ブラウザから AI を呼ぶ。キーはサーバーに送らない |
-| D-5 | AWS アカウントとリージョン | 本番用の AWS アカウントを分ける。リージョンは ap-northeast-1 |
+| D-5 | AWS アカウントとリージョン | 開発用と本番を同じアカウントに置き、スタックの名前で分ける（A-2）。リージョンは ap-northeast-1 |
 | D-6 | 準拠テストの置き場所 | 任意のリストの公開 URL に対して流せるテストを、本リポジトリに置く |
 | D-7 | チャンネル提供者の登録 | 誰でも登録できる（招待制にしない）。悪用への備えは A-18 |
 
@@ -324,7 +328,7 @@ flowchart LR
 | No. | 論点 | 決定案 |
 |---|---|---|
 | A-1 | リポジトリ | モノレポにする。`web/`（SPA）、`api/`（Lambda、TypeScript）、`validator/`（機械審査の Lambda、Kotlin）、`infra/`（AWS CDK、TypeScript）、`tools/root-key/`（ルート鍵の CLI）、`conformance/`（platform API-CHANNEL-LIST の準拠テスト） |
-| A-2 | AWS アカウント | 開発用と本番用の 2 つ。どちらも ap-northeast-1。CloudFront の証明書だけは ACM の us-east-1 に置く（CloudFront の決まり）。開発用は別のルート鍵を持つ別のリストにし、アプリには内蔵しない（デバッグビルドで設定から足して使う） |
+| A-2 | AWS アカウント | 開発用と本番は**同じアカウント**（140023390410、SSO プロファイル `sanpo-dev`。AWS Organizations の管理アカウント）に置き、スタック・Parameter Store・Secrets Manager・KMS の別名の名前に環境（`dev`・`prod`）を入れて分ける。新しいアカウント・権限・bootstrap・Bedrock の申告が要らず早く始められるため。ap-northeast-1 に置き、CloudFront の証明書だけは ACM の us-east-1 に置く（CloudFront の決まり）。管理アカウントには SCP が効かないので、本番は次で守る: ① 本番の 4 つのスタックに削除の保護を付け、データの表・バケットは消さない設定にする ② 本番の配備は `-c env=prod` を付けたときだけ、`cdk diff` で置き換え（replace）と削除が出ていないことを見てから行う ③ CloudTrail の証跡で資源の削除・変更を残す ④ ルートユーザーに MFA を付け、普段は SSO だけを使う ⑤ 開発で AI をたくさん呼ぶときは、本番の利用者と Bedrock の上限を取り合うことを意識する。アカウントの守りは A-26。本番を別のアカウントに移す条件は未決事項 No.9。開発用は別のルート鍵を持つ別のリストにし、アプリには内蔵しない（デバッグビルドで設定から足して使う） |
 | A-3 | API | API Gateway の HTTP API。Cognito の JWT で認可する。Lambda は Node.js（TypeScript）。運営だけの操作は、JWT のグループ（`operator`）を Lambda の中でも確かめる |
 | A-4 | ログイン | Cognito の 1 つのユーザープールに `operator` と `publisher` のグループを作る。**MFA（TOTP）は全員に必須**（Cognito の MFA はユーザープール単位でしか決められないため）。チャンネル提供者は誰でもメールアドレスで登録でき（D-7）、確認が済むと post-confirmation トリガーが `publisher` グループに入れる。運営は管理者が作り `operator` グループに入れる（登録からは運営になれない）。ログインの画面は Cognito のマネージドログイン（v2）、SPA は認可コード + PKCE の公開クライアント（シークレットなし） |
 | A-5 | チャンネル提供者の鍵の紐づけ | チャンネル提供者のアカウントID（`sg1…`）は、管理システムが出す一度きりの文字列にチャンネル提供者の鍵で署名させ、持ち主であることを確かめてから Cognito のユーザーに紐づける。チャンネル提供者の秘密鍵はサーバーに送らない。パッケージへの署名（platform API-CHANNEL-PACKAGE F-6）は、SPA のブラウザ内（WebCrypto の Ed25519）か CLI で行う |
@@ -342,10 +346,15 @@ flowchart LR
 | A-18 | 登録を開くことへの備え（D-7） | ① Cognito のユーザープールに AWS WAF を付け、登録・ログインの要求を送信元ごとに回数で制限する ② API Gateway のルートごとに流量を制限する ③ チャンネル提供者ごとの上限を Lambda で守らせる（例: チャンネル 5 つ、審査待ちの版 1 チャンネルにつき 1 つ、試用チケット 1 日 10 枚。値はデータモデルで決める） ④ 運営がチャンネル提供者を停止できる（停止中は申請・試用チケットを受け付けない。公開中のチャンネルは取り下げで別に扱う） ⑤ 機械審査に落ちた版は運営の審査待ちに入れない。チャンネル提供者が鍵を紐づける（A-5）までは申請できない |
 | A-19 | チャンネル提供者への通知 | 判定・取り下げ・鍵の移し替えの結果を、Amazon SES でメールする（API-001 C-14）。API の Lambda は、状態を変えるトランザクションのあとに通知の要求を SQS に入れ、通知の Lambda が SES で送る。送れなければ再送し、それでも失敗したらデッドレターキューに入れて運営に知らせる（操作そのものは失敗にしない）。送信元は独自ドメイン（未決事項 No.1）で DKIM・SPF・DMARC を設定する。本番のアカウントは SES のサンドボックスの解除を申請する。バウンスと苦情は SES の設定セットで受け、操作の記録に残す |
 | A-20 | エコシステム（platform ECOSYSTEM E-17・E-18・E-25・E-26、DES-011） | 管理システムとリストはエコシステムで 1 つ（アプリごとに分けない）。アプリは端末で絞り込む。機械審査は共通の `core-format` だけで確かめ（一覧にない値を拒む）、アプリごとの除外はしない。リストにはアプリごとの必要な版（`minAppVersions`）を載せる。審査の見本は過ごし方ごとの代表アプリのプロンプト・パックで作り（`walk` は SanpoGuide）、代表アプリのない過ごし方は見本を作らず語り手の文章を人が読む |
-| A-17 | 配備 | AWS CDK（TypeScript）で両方のアカウントに配備する。GitHub Actions から OIDC で AWS に入る（長期のアクセスキーを持たない）。本番への配備は手動で承認する |
+| A-17 | 配備 | AWS CDK（TypeScript）で配備する。いまは開発用も本番も手元から、SSO のプロファイルで `cdk diff` を見てから `cdk deploy` する（本番は A-2 ②）。スタックの順番は、中継 → タイル → スタジオ → 管理システム（中継 → スタジオ → 管理システムは Parameter Store で名前を読む順、DES-013 K-2。管理システムはタイルのバケットに台帳を置く、DES-015 W-12）。本番では、ルート鍵の公開鍵を渡す、タイルの Docker のイメージを作る、1 回目のタイルを動かすなど、手で確かめる操作が多い。GitHub Actions から OIDC で配備し本番は承認つきにするかは未決事項 No.7 |
 | A-21 | 運営の AI の中継（platform API-AI-RELAY） | 管理システムと同じアカウントに、別のスタック `YorisoiAiRelay-<env>`（別の CDK アプリ `infra/bin/relay.ts`）で置く。API Gateway は AWS WAF を付けられる REST API にする（HTTP API には付けられない）。Lambda（`api/src/relay/`）が Bedrock のモデルを、日本の中で処理する形（東京リージョンのモデルか jp 推論プロファイル）で、ロールで呼ぶ（Converse API）。呼べるモデルは設定の一覧（DeepSeek V3.2 と Claude Haiku 4.5）に限り、どれを使うかと 1 日の上限・月の予算は Parameter Store に置く（配備し直さずに切り替える）。月の費用は中継がトークン数から足し上げ、予算に達したらその場で止める（AWS Budgets は反映が遅いため使わない）。手順は [運営の AI の手順](../operations/ai-relay.md) |
 | A-22 | 運営のスポットのタイル（platform API-SPOT-TILES） | 管理システムと同じアカウントに、別のスタック `YorisoiSpotTiles-<env>`（別の CDK アプリ `infra/bin/tiles.ts`）で置く。S3 のバケットを CloudFront（OAC、アクセスログなし）で配り、範囲外のタイルが 404 になるようバケットの一覧も許す。毎週、EventBridge Scheduler が ECS Fargate のタスク（`tiles/`。osmium-tool・pyosmium）を動かし、Geofabrik の日本の抽出からタイルを作って、中身が変わったものだけ上げる。スポットには、結び付いた Wikidata の項目の値を入れる（platform REQ-WIKIDATA。版が変わった項目だけを API で取り、取った項目はバケットの配信しない場所に残す）。前回より 1 割を超えて減ったら上げずに止め、運営に知らせる。VPC は公開サブネットだけで NAT は置かない。手順は [スポットのタイルの手順](../operations/spot-tiles.md) |
 | A-23 | スタジオ（platform MATERIALS・API-LOCAL-MATERIALS、DES-013） | 管理システムと同じアカウントに、別のスタック `YorisoiLocalMaterials-<env>`（別の CDK アプリ `infra/bin/local-materials.ts`）で置く。API Gateway は AWS WAF を付けられる REST API にする。トークン・運営の AI のモデルと月の予算は中継のものを使い、中継の表と Parameter Store を読む（費用は中継の月の合計に足す）。一言・スタジオは DynamoDB の表に、スタジオの音声は S3 に置いて CloudFront で配る。スタジオの音声は Amazon Transcribe で文字に起こして確かめる。配備は中継 → スタジオ → 管理システムの順 |
+| A-24 | 独自ドメイン | 本番は **`yorisoi-guide.com`**（Route 53 で同じアカウントに登録、ホストゾーンも同じアカウント）のサブドメインで答える。アプリに組み込む URL はすべて独自ドメインにする（CloudFront や API Gateway の名前を組み込むと、スタックを作り直したときにアプリの更新が要り、古い版が動かなくなるため）。`relay.`（中継の REST API、ステージを直下に置く）・`tiles.`（タイル・歌・台帳の CloudFront）・`local.`（スタジオの REST API）・`audio.`（スタジオの音声の CloudFront）・`channels.`（承認済みチャンネル・リスト）・`console.`（運営の画面）。証明書は `*.yorisoi-guide.com` を us-east-1（CloudFront）と東京（API Gateway）に 1 枚ずつ、スタック `YorisoiCerts-prod` が作る。TLS は 1.2 以上。開発用は独自ドメインを付けない。手順は [配備の手順](../operations/deploy.md)「本番の名前と証明書」 |
+| A-25 | メール | **送る**: SES の送信元は `noreply@yorisoi-guide.com`（DKIM・SPF・DMARC。DMARC は `p=none` で集計の報告は受けない）。**受ける**: `contact@`（案内文書の `contact`。通報・権利の申し立て）と `alerts@`（警報・予算・アカウントの知らせ）の 2 つだけを SES で受け、迷惑メール・ウイルスの判定に通ったものを S3（30 日）に置いて、Lambda で転送先の Gmail に送り直す（差出人は受けたアドレス、`Reply-To` は元の差出人）。ほかの宛先は断る。`contact@` の名前での返信は、Gmail の「別のアドレスから送信」に SES の SMTP を登録して行う（IAM ユーザー 1 つ、`contact@` からの `ses:SendRawEmail` だけ）。スタック `YorisoiMail-prod`（本番だけ）。個人の Gmail は表に出さない。運営が 2 人になったらメールボックスの契約に移す（MX を変えるだけ） |
+| A-26 | アカウントの守り | A-2 に加えて、S3 の公開をアカウント全体で防ぐ（Block Public Access）、IAM Access Analyzer（外からのアクセス）、ルートユーザーのログインと IAM の変更の知らせ、コストの異常の検出、GuardDuty（基本の検出と S3 の保護。開発用の資源も一緒に見る）を有効にし、知らせはすべて `alerts@` に送る。スタック `YorisoiAccountGuard`（東京と us-east-1。ルートのログイン・IAM の変更は us-east-1 に届く）が知らせのルールと SNS を作る。アカウントに IAM ユーザーは置かず、人の操作は SSO だけにする（例外は A-25 の SMTP）。Security Hub・Config・Inspector・Macie・Detective は入れない（1 人で回すには知らせが多く、月 5〜15 USD 増える）。運営が 2 人になったとき、または本番を移すとき（未決事項 No.9）に考え直す |
+| A-27 | 監視と予算 | 本番の各スタックの警報（中継 4・タイル・スタジオ 4・管理システム 2）と予算の知らせは `alerts@yorisoi-guide.com` に送り、配備のあと SNS の確認のリンクを開く。AWS Budgets は、タグ `environment=prod` に月 60 USD、アカウント全体に月 80 USD で、実績 80%・予測 100% で知らせる（コスト配分タグ `environment`・`project` を有効にする）。運営の AI の月の予算（中継の `monthlyBudgetUsd`）は本番 30 USD から始め、日ごとの回数の分布を見て上げる。費用の見込みは [費用](../operations/cost.md) |
+| A-28 | 本番の WAF | 本番のウェブ ACL は 1 つ（東京のリージョン）にし、ユーザープール・中継・スタジオにつなぐ。中継のスタックが作って ARN を Parameter Store に置き、スタジオと管理システムがそれを読んでつなぐ（`infra/lib/waf.ts`）。送信元ごとの回数の制限は、要求の宛先（Host）で絞ったルールを用途ごとに置いて分ける（5 分 300 回、A-18・A-21・A-23）。Amazon の IP の評判のルールも付ける。費用は [費用](../operations/cost.md)「本番の WAF」 |
 
 ```mermaid
 flowchart LR
@@ -353,7 +362,7 @@ flowchart LR
         PUBU["チャンネル提供者"]
         OPU["運営"]
     end
-    subgraph AWS["AWS（ap-northeast-1、本番アカウント）"]
+    subgraph AWS["AWS（ap-northeast-1）"]
         WEB["CloudFront + S3<br/>SPA"]
         COG["Cognito"]
         API["API Gateway<br/>HTTP API"]
@@ -404,8 +413,18 @@ flowchart LR
 
 | No. | 内容 | 決める時期 |
 |---|---|---|
-| 1 | 独自ドメイン（SES の送信元にも使う） | 本番の配備の前 |
 | 2 | チャンネル提供者向けの API（CI からの申請など）を用意するか | 要望が出たとき |
 | 4 | 見本の作成に使う AI のサービスのうち、ブラウザから呼べるもの（審査基準 2.7 は 2 つ以上で試すことを求める） | 審査の運用を始めるとき |
-| 6 | SES のサンドボックスの解除を申請する（本番のアカウント） | 本番の配備の前 |
 | 5 | 鍵の移し替えの本人確認で、何を「鍵とは別の経路」とするか（登録済みの連絡先、チャンネル提供者のウェブサイトなど） | 第三者のチャンネルの公開の前 |
+| 7 | 配備を GitHub Actions に移すか（OIDC、本番は environment の承認つき）。本番に出すものの選び方（main と本番のタグ、または dev と main のブランチ）も一緒に決める | 手元からの配備が負担になったとき |
+| 8 | 本番の管理システムで第三者のチャンネルを受け付け始める時期と、アプリに内蔵するリスト（リストID・ルート鍵の公開鍵・`channels.yorisoi-guide.com`） | 第三者のチャンネルの公開の前 |
+| 9 | 本番を組織のメンバーアカウントに移す条件。次のどれかに当たったら移す: 本番で Bedrock の上限による失敗（`ThrottlingException`）が出た、運営や開発に 2 人目が加わる、第三者のチャンネルを本番で受け付け始める、たっぷりプランを売り始める。移すときは DynamoDB のデータ（購入・一言など）を写し、KMS の署名鍵は新しいアカウントで作って鍵セットに足し、ドメインはアカウントの間で移す（URL は変わらない） | 条件に当たったとき |
+| 10 | 東京リージョンが止まったときの備え（今はしない。中継・タイルが止まってもアプリは組み込みのチャンネルと Overpass で動く） | 利用者が増えたとき |
+
+リスク:
+- 開発と本番が同じアカウントにあるので、普段の作業の権限で本番に触れられる。`-c env=` の付け間違いや開発用の後片づけで本番の資源を消す・変えるおそれは、A-2 の守りで小さくするだけで、なくならない
+- Bedrock の上限・Lambda の同時実行数などのアカウントの上限を、開発と本番で分け合う
+- 本番に切り替える前の版のアプリ（SanpoGuide・CycleGuide 1.24.0 まで）は開発用のスタックを使い続ける。開発用を作り直す・消すときは、テスターが古い版を使っていないかを Play Console で確かめる
+- 本番のルート鍵をなくすと、内蔵のリストを使うアプリの更新が要る。内蔵のリスト（未決事項 No.8）を作る前に、保管の場所が 2 つ以上あることを確かめる
+- 本番の中継の端末の鍵は Secrets Manager（`installKey: 'secret'`）にあり、配備しても変わらない。入れ替えると、全員のセッションと一言の持ち主の判定が切れる
+- Open-Meteo の公開サーバーは非商用の利用に限られる。たっぷりプランを売り始める前に、有料の API かほかの手段に移す（エコシステム TODO「公開サーバーの負荷」）

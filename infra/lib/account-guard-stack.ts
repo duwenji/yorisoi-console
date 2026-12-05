@@ -12,12 +12,12 @@ import type { Construct } from 'constructs';
 export const HOME_REGION = 'ap-northeast-1';
 
 export interface AccountGuardProps extends StackProps {
-  /** Where every notice goes: `alerts@` once the domain's mail is up (platform ADR-PRODUCTION P-4). */
+  /** Where every notice goes: `alerts@` once the domain's mail is up (ARCH-001 A-25). */
   readonly alertEmail: string;
 }
 
 /**
- * What watches the whole account, development and production alike (platform ADR-PRODUCTION P-2, P-9, P-15).
+ * What watches the whole account, development and production alike (ARCH-001 A-2, A-27, A-26).
  * In Tokyo: the trail, the budgets, and notices of GuardDuty's and IAM Access Analyzer's findings.
  * In us-east-1: notices of the root user and of IAM changes, which are delivered there.
  * GuardDuty, Access Analyzer and S3 Block Public Access themselves are turned on with the CLI (docs/operations/deploy.md).
@@ -63,20 +63,20 @@ export class AccountGuardStack extends Stack {
       budget('AccountBudget', 'yorisoi-account', 80);
 
       // P-15 ⑤: GuardDuty's findings of medium severity and above.
-      notify('GuardDutyFindings', 'GuardDuty found something of medium severity or above (platform ADR-PRODUCTION P-15)',
+      notify('GuardDutyFindings', 'GuardDuty found something of medium severity or above (ARCH-001 A-26)',
         { source: ['aws.guardduty'], detailType: ['GuardDuty Finding'], detail: { severity: [{ numeric: ['>=', 4] }] } },
         events.RuleTargetInput.fromText(`GuardDuty: ${events.EventField.fromPath('$.detail.title')} (severity ${events.EventField.fromPath('$.detail.severity')}, ${events.EventField.fromPath('$.detail.type')}). ${events.EventField.fromPath('$.detail.description')}`));
       // P-15 ②: something reachable from outside the account.
-      notify('AccessAnalyzerFindings', 'IAM Access Analyzer found access from outside the account (platform ADR-PRODUCTION P-15)',
+      notify('AccessAnalyzerFindings', 'IAM Access Analyzer found access from outside the account (ARCH-001 A-26)',
         { source: ['aws.access-analyzer'], detailType: ['Access Analyzer Finding'], detail: { status: ['ACTIVE'] } },
         events.RuleTargetInput.fromText(`Access Analyzer: ${events.EventField.fromPath('$.detail.resourceType')} ${events.EventField.fromPath('$.detail.resource')} can be reached by ${events.EventField.fromPath('$.detail.principal')}.`));
     } else {
       // P-15 ③: the root user signs in or calls anything.
-      notify('RootUsed', 'The root user signed in or made a call (platform ADR-PRODUCTION P-15)',
+      notify('RootUsed', 'The root user signed in or made a call (ARCH-001 A-26)',
         { detailType: ['AWS Console Sign In via CloudTrail', 'AWS API Call via CloudTrail'], detail: { userIdentity: { type: ['Root'] } } },
         events.RuleTargetInput.fromText(`Root user: ${events.EventField.fromPath('$.detail.eventName')} from ${events.EventField.fromPath('$.detail.sourceIPAddress')} at ${events.EventField.fromPath('$.detail.eventTime')}.`));
       // P-15 ③: IAM changed by a person (SSO); the changes CloudFormation makes through the CDK roles are left out.
-      notify('IamChanged', 'IAM was changed outside a CDK deployment (platform ADR-PRODUCTION P-15)',
+      notify('IamChanged', 'IAM was changed outside a CDK deployment (ARCH-001 A-26)',
         {
           source: ['aws.iam'],
           detailType: ['AWS API Call via CloudTrail'],

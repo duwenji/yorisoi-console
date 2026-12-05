@@ -12,7 +12,7 @@ const ses = new SESv2Client({});
 /** Our address → where it is read, e.g. {"contact@yorisoi-guide.com": "…@gmail.com"}. */
 const forwards = JSON.parse(env('FORWARDS')) as Record<string, string>;
 
-/** SES has stored the message in S3; send it on to the Gmail behind each of our addresses (platform ADR-PRODUCTION P-14). */
+/** SES has stored the message in S3; send it on to the Gmail behind each of our addresses (ARCH-001 A-25). */
 export async function handler(event: SESEvent): Promise<void> {
   for (const record of event.Records) {
     const { mail, receipt } = record.ses;

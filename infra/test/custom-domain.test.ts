@@ -31,7 +31,7 @@ function templates(name: 'dev' | 'prod') {
   };
 }
 
-describe('the production domain (platform ADR-PRODUCTION P-3, AC-2)', () => {
+describe('the production domain (ARCH-001 A-24)', () => {
   const prod = templates('prod');
   const dev = templates('dev');
 

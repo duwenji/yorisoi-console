@@ -6,7 +6,7 @@ import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import type { Construct } from 'constructs';
 
 /**
- * The production domain (platform ADR-PRODUCTION P-3): registered in Route 53 in this account, and the
+ * The production domain (ARCH-001 A-24): registered in Route 53 in this account, and the
  * name every URL built into the apps uses, so rebuilding a stack never changes them. Development has none.
  * The wildcard certificates come from YorisoiCerts-prod (bin/certs.ts): CloudFront takes its own from
  * us-east-1, API Gateway's regional endpoints from Tokyo. Renewal keeps the ARNs.

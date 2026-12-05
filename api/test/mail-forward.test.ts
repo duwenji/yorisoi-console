@@ -3,7 +3,7 @@ import { rewrite } from '../src/mail/forward.js';
 
 const own = 'contact@yorisoi-guide.com';
 
-describe('rewrite: platform ADR-PRODUCTION P-14', () => {
+describe('rewrite: ARCH-001 A-25', () => {
   const raw = [
     'Return-Path: <bounce@example.org>',
     'DKIM-Signature: v=1; a=rsa-sha256; d=example.org;',

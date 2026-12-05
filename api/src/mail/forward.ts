@@ -1,5 +1,5 @@
 /**
- * Rewrites a received message so it can be sent on from our own address (platform ADR-PRODUCTION P-14).
+ * Rewrites a received message so it can be sent on from our own address (ARCH-001 A-25).
  * The sender's domain would fail SPF and DMARC if we sent as them, so the message goes out From the
  * address it came to, with Reply-To the original sender. The raw text is handled as latin1 so 8-bit
  * bodies pass through byte for byte.

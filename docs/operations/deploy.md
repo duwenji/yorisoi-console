@@ -66,7 +66,7 @@ CONSOLE_URL=https://d32w19p7au8cu2.cloudfront.net npm run dev -w web   # http://
 
 ## アカウントの守り（開発用と本番で共通）
 
-アカウントに 1 つずつの守り（[platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) P-2・P-9・P-15）。開発用も本番も同じアカウント（140023390410）に置くので、両方を見る。人の操作は SSO だけで、アカウントに IAM ユーザーは置かない。
+アカウントに 1 つずつの守り（[ARCH-001](../design/architecture.md) A-2・A-26・A-27）。開発用も本番も同じアカウント（140023390410）に置くので、両方を見る。人の操作は SSO だけで、アカウントに IAM ユーザーは置かない。
 
 | 守り | どこで | 入れ方 |
 |---|---|---|
@@ -101,7 +101,7 @@ npx cdk -a "npx tsx bin/account-guard.ts" deploy --all -c alertEmail=<知らせ�
 
 ## ドメインのメール（本番だけ）
 
-`yorisoi-guide.com` のメール（[platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) P-4・P-14）。スタック `YorisoiMail-prod`（`infra/lib/mail-stack.ts`、東京）が、次をまとめて持つ。
+`yorisoi-guide.com` のメール（[ARCH-001](../design/architecture.md) A-25）。スタック `YorisoiMail-prod`（`infra/lib/mail-stack.ts`、東京）が、次をまとめて持つ。
 
 - 送信: SES のドメインの ID（DKIM）、MAIL FROM の `mail.yorisoi-guide.com`、SPF、DMARC（`p=none`、報告は受けない）
 - 受信: MX は東京の SES の受信。受けるのは `contact@`・`alerts@` だけで、ほかの宛先は断る。迷惑メール・ウイルスの判定に落ちたものは捨てる。通ったものは S3 に 30 日置き、Lambda で転送先の Gmail に送り直す（差出人は受けたアドレス、`Reply-To` は元の差出人）
@@ -142,11 +142,11 @@ Gmail（`contact@` の転送先）の 設定 → アカウントとインポー�
 
 本番のルート鍵の秘密鍵は、オフラインの USB メモリ 2 本にだけある（[鍵の手順書](keys.md) 1 章）。
 
-運営の AI の中継・スポットのタイル・スタジオ・管理システムを配備した。作る順番は [platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) のとおり。本番も開発用と同じアカウントに `-prod` のスタックを並べ、4 つのスタックには削除の保護が付く。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。
+運営の AI の中継・スポットのタイル・スタジオ・管理システムを配備した。作る順番は [ARCH-001](../design/architecture.md) A-17 のとおり（中継 → タイル → スタジオ → 管理システム）。本番も開発用と同じアカウントに `-prod` のスタックを並べ、4 つのスタックには削除の保護が付く。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。
 
 ### 本番の名前と証明書
 
-本番は、どのスタックも `yorisoi-guide.com` の名前で答える（ADR-PRODUCTION P-3）。アプリに組み込む URL がスタックの作り直しで変わらないようにするため。開発用は AWS の名前のまま。名前は各スタックの設定（`domainName` など）にあり、CloudFront の代替ドメイン名と API Gateway のカスタムドメイン、Route 53 のレコードは本番の配備で一緒にできる（`infra/lib/domain.ts`）。
+本番は、どのスタックも `yorisoi-guide.com` の名前で答える（[ARCH-001](../design/architecture.md) A-24）。アプリに組み込む URL がスタックの作り直しで変わらないようにするため。開発用は AWS の名前のまま。名前は各スタックの設定（`domainName` など）にあり、CloudFront の代替ドメイン名と API Gateway のカスタムドメイン、Route 53 のレコードは本番の配備で一緒にできる（`infra/lib/domain.ts`）。
 
 | 名前 | 向け先 | 設定 |
 |---|---|---|

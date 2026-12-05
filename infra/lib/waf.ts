@@ -3,7 +3,7 @@ import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import type { Construct } from 'constructs';
 
 /**
- * Production has one web ACL in Tokyo (platform ADR-PRODUCTION P-13), made by the relay's stack, which is
+ * Production has one web ACL in Tokyo (ARCH-001 A-28), made by the relay's stack, which is
  * deployed first (P-5), and attached by the studio and the console, which read its ARN from Parameter Store.
  * Each use keeps its own limit per source address: a rate rule scoped to the name the request was sent to.
  */
@@ -39,7 +39,7 @@ export function sharedWebAcl(scope: Construct, props: SharedWebAclProps): wafv2.
   const acl = new wafv2.CfnWebACL(scope, 'SharedWaf', {
     scope: 'REGIONAL',
     defaultAction: { allow: {} },
-    description: `Yorisoi (${env}): the relay, the studio and the console's user pool (ADR-PRODUCTION P-13)`,
+    description: `Yorisoi ${env} - the relay, the studio and the console user pool - ARCH-001 A-28`,
     visibilityConfig: visibility(`yorisoi-${env}`),
     rules: [
       ...hosts.map((h, i) => ({
@@ -69,7 +69,7 @@ export function sharedWebAcl(scope: Construct, props: SharedWebAclProps): wafv2.
   new ssm.StringParameter(scope, 'SharedWafParameter', {
     parameterName: WAF_ACL_PARAMETER(env),
     stringValue: acl.attrArn,
-    description: 'The web ACL the studio and the console attach to (ADR-PRODUCTION P-13)',
+    description: 'The web ACL the studio and the console attach to (ARCH-001 A-28)',
   });
   return acl;
 }

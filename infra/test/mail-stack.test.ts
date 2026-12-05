@@ -15,7 +15,7 @@ function template() {
 describe('MailStack', () => {
   const t = template();
 
-  it('sends as the domain with DKIM, MAIL FROM, SPF and DMARC (platform ADR-PRODUCTION P-4)', () => {
+  it('sends as the domain with DKIM, MAIL FROM, SPF and DMARC (ARCH-001 A-25)', () => {
     t.hasResourceProperties('AWS::SES::EmailIdentity', { EmailIdentity: 'example.com', MailFromAttributes: { MailFromDomain: 'mail.example.com' } });
     t.hasResourceProperties('AWS::Route53::RecordSet', { Name: 'example.com.', Type: 'TXT', ResourceRecords: ['"v=spf1 include:amazonses.com -all"'] });
     t.hasResourceProperties('AWS::Route53::RecordSet', { Name: '_dmarc.example.com.', Type: 'TXT', ResourceRecords: ['"v=DMARC1; p=none"'] });

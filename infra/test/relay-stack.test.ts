@@ -77,16 +77,19 @@ describe('RelayStack', () => {
     expect(devEnv).not.toContain('INTEGRITY_SECRET_ID');
   });
 
-  it('makes the one web ACL of production, limiting the relay, the studio and the rest apart (ADR-PRODUCTION P-13)', () => {
+  it('makes the one web ACL of production, limiting the relay, the studio and the rest apart (ARCH-001 A-28)', () => {
     prod.resourceCountIs('AWS::WAFv2::WebACL', 1);
     const acl = JSON.stringify(prod.findResources('AWS::WAFv2::WebACL'));
     for (const rule of ['RateLimitRelay', 'RateLimitStudio', 'RateLimitOther', 'AmazonIpReputation']) expect(acl).toContain(rule);
     expect(acl).toContain('"SearchString":"relay.yorisoi-guide.com"');
     expect(acl).toContain('"SearchString":"local.yorisoi-guide.com"');
     prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/waf-acl-arn' });
+    // WAF refuses a description with other characters, and the deployment fails.
+    const [description] = Object.values(prod.findResources('AWS::WAFv2::WebACL')).map((r) => r.Properties.Description as string);
+    expect(description).toMatch(/^[\w+=:#@/\-,.\s]+$/);
   });
 
-  it('starts production with a 30 USD budget and alarms to alerts@ (ADR-PRODUCTION P-9, P-12)', () => {
+  it('starts production with a 30 USD budget and alarms to alerts@ (ARCH-001 A-27)', () => {
     prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/monthly-budget-usd', Value: '30' });
     prod.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'alerts@yorisoi-guide.com' });
   });

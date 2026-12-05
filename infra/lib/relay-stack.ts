@@ -227,7 +227,7 @@ export class RelayStack extends Stack {
     v1.addResource('plan').addMethod('POST', integration);
 
     if (config.waf) {
-      // The one web ACL of this account's environment (ADR-PRODUCTION P-13): the studio and the console attach to it.
+      // The one web ACL of this account's environment (ARCH-001 A-28): the studio and the console attach to it.
       const hosts = [
         { rule: 'Relay', host: config.domainName },
         { rule: 'Studio', host: localMaterialsConfigs[config.name].domainName },
