@@ -134,3 +134,56 @@ def test_a_feed_in_shift_jis_reads_and_a_surprise_doesn_t_stop_the_run():
 
     doc = lc.candidates(18, [row()], Broken(server({}), None), datetime(2026, 11, 22, tzinfo=timezone.utc))
     assert doc["rows"][0]["check"] == "review" and doc["rows"][0]["why"] == ["確かめられなかった: ValueError"]
+
+
+DOORS = """<html><head><title>大鰐町</title></head><body><h1>大鰐町</h1>
+<a href="/kanko/">観光情報</a>
+<a href="/bousai/">防災情報 くらしの備え</a>
+<a href="/home.html">くらしの情報</a>
+</body></html>"""
+RESIDENTS = """<html><head><title>くらしの情報</title>
+<link rel="alternate" type="application/rss+xml" href="/rss/news.xml" title="新着情報">
+</head><body><a href="/news/">新着情報一覧</a></body></html>"""
+
+
+def test_a_top_page_of_doors_is_read_one_page_further_on_the_residents_door():
+    base = "https://www.town.owani.lg.jp/"
+    get = server({
+        base: (200, DOORS.encode()),
+        base + "home.html": (200, RESIDENTS.encode()),
+        base + "rss/news.xml": (200, FEED),
+    })
+    r = lc.Checker(get, None).check(row(base, "青森県南津軽郡大鰐町"))
+    assert (r.check, r.why) == ("ok", [])
+    assert [(x.url, x.form) for x in r.reads] == [(base + "rss/news.xml", "feed")]
+    assert base + "bousai/" not in get.calls, "no door to 防災"
+    assert base + "kanko/" not in get.calls, "a door to the residents' pages only"
+
+
+WORDPRESS = """<html><head><title>小笠原村公式サイト</title>
+<link rel="stylesheet" href="/wp-content/themes/x/style.css"></head><body>
+<a href="/category/topics/">お知らせ一覧</a></body></html>"""
+
+
+def test_a_wordpress_site_gives_its_lists_as_feeds():
+    base = "https://www.vill.ogasawara.tokyo.jp/"
+    get = server({
+        base: (200, WORDPRESS.encode()),
+        base + "category/topics/feed/": (200, FEED),
+        base + "feed/": (200, FEED),
+    })
+    r = lc.Checker(get, None).check(row(base, "東京都小笠原村"))
+    assert [(x.url, x.form, x.title) for x in r.reads] == [
+        (base + "category/topics/feed/", "feed", "お知らせ一覧"),
+        (base + "feed/", "feed", "新着"),
+    ]
+
+
+def test_of_two_official_sites_the_japanese_one_comes_first():
+    english = lc.Site("Q1022925", "https://en.vill.ogasawara.tokyo.jp/", "")
+    japanese = lc.Site("Q1022925", "https://www.vill.ogasawara.tokyo.jp/", "")
+    path = lc.Site("Q1", "https://www.city.example.lg.jp/en/", "")
+    assert sorted([english, japanese], key=lc._site_order)[0] is japanese
+    assert sorted([path, lc.Site("Q1", "https://www.city.example.lg.jp/", "")], key=lc._site_order)[0] is not path
+    rows = lc.rows_of(13, {"134210": "東京都小笠原村"}, {"134210": [english, japanese]})
+    assert rows[1].site == japanese.url
