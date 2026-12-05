@@ -63,8 +63,11 @@ MAX_LIST_CANDIDATES = 10
 # The doors from a top page to the residents' pages, the first words first.
 DOOR_WORDS = ("暮らし", "くらし", "行政", "市政", "町政", "村政", "区政", "県政", "都政", "府政", "道政", "市民", "町民", "村民", "住民", "生活", "トップ", "ホーム")
 MAX_DOORS = 2
-# Another language's site: its first label or its first path segment.
+# Another language's site: its first label (after www), its first path segment, a top page named
+# `index_e.html`, a multilingual or machine-translated host.
 OTHER_LANGUAGE = re.compile(r"^(?:en|eng|english|e|foreign|global|multilingual|lang|zh|zh-cn|zh-tw|cn|tw|ko|kr|fr|de|es|pt|th|vi|id|ru)$", re.I)
+OTHER_LANGUAGE_PAGE = re.compile(r"_(?:e|en|c|cn|k|ko|zh)$", re.I)
+OTHER_LANGUAGE_HOST = re.compile(r"multilingual|transer", re.I)
 SCENES = ["livelihood", "events"]
 GZIP_MAGIC = bytes([0x1F, 0x8B])
 
@@ -399,8 +402,9 @@ def rows_of(prefecture: int, names: dict[str, str], sites: dict[str, list[Site]]
     for code, (name, kind) in wanted.items():
         found = sorted(sites.get(code, []), key=_site_order)
         row = Row(code, name, kind, found[0].url if found else None, found[0].item if found else None)
-        # The pages in other languages are on the same site; two sites are for the operator to choose.
-        hosts = {(urllib.parse.urlsplit(s.url).hostname or "").removeprefix("www.") for s in found}
+        # The sites in other languages are the same government's; two others are for the operator to choose.
+        japanese = [s for s in found if not other_language(s.url)] or found
+        hosts = {(urllib.parse.urlsplit(s.url).hostname or "").removeprefix("www.") for s in japanese}
         if len(hosts) > 1:
             row.why.append(f"Wikidata に公式サイトが {len(hosts)} つある")
         out.append(row)
@@ -409,9 +413,13 @@ def rows_of(prefecture: int, names: dict[str, str], sites: dict[str, list[Site]]
 
 def other_language(url: str) -> bool:
     u = urllib.parse.urlsplit(url)
-    first = (u.hostname or "").split(".")[0]
+    host = (u.hostname or "").lower().removeprefix("www.")
     segment = u.path.strip("/").split("/")[0]
-    return bool(OTHER_LANGUAGE.match(first) or OTHER_LANGUAGE.match(segment))
+    stem = u.path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    return bool(
+        OTHER_LANGUAGE.match(host.split(".")[0]) or OTHER_LANGUAGE.match(segment)
+        or OTHER_LANGUAGE_PAGE.search(stem) or OTHER_LANGUAGE_HOST.search(host)
+    )
 
 
 def _site_order(s: Site) -> tuple:
