@@ -756,7 +756,7 @@ td.files{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
           <tr><td>AWS アカウント</td><td>140023390410（ap-northeast-1）</td><td>開発用と同じアカウントに <code>-prod</code> のスタックを並べる（ARCH-001 A-2）。4 つのスタックに削除の保護</td></tr>
           <tr><td>名前</td><td>AWS の名前のまま</td><td><code>yorisoi-guide.com</code> のサブドメイン（<code>channels.</code>・<code>console.</code> など、A-24）</td></tr>
           <tr><td>ルート鍵</td><td>開発者の端末（<code>~/.yorisoi-console/dev/</code>）</td><td>オフラインの端末と USB メモリ 2 本（鍵の手順書）</td></tr>
-          <tr><td>アプリ</td><td>デバッグ版がつなぐ。リストは内蔵しない（散策者が URL とリストID で足す）</td><td>リリース版がつなぐ。リストの内蔵は未決事項 No.8</td></tr>
+          <tr><td>アプリ</td><td>デバッグ版がつなぐ。開発用のリストを内蔵する（A-29）</td><td>リリース版がつなぐ。本番のリストを内蔵する（A-29）</td></tr>
           <tr><td>アプリの段（<code>appStageVersions</code>）</td><td>SanpoGuide は段 0・1 = 1、CycleGuide は段 0 = 1・段 1 = 7、段 2・3 = 9999</td><td>開発用と同じ</td></tr>
           <tr><td>一覧のカーソルの鍵</td><td>配備のたびに作り直す（古いカーソルは使えなくなる）</td><td>Secrets Manager</td></tr>
           <tr><td>WAF・DynamoDB の復旧</td><td>なし</td><td>あり（ウェブ ACL は中継・スタジオと共用、A-28）</td></tr>
@@ -799,7 +799,7 @@ td.files{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
 
   <div class="plan">
     <h3>まだないもの</h3>
-    <p>アプリに内蔵する本番のリストと、第三者のチャンネルの本番での受け付け（ARCH-001 未決事項 No.8）はまだありません。鍵の移し替えの本人確認の手順は運用の開始前に決めます（審査基準 SanpoGuide の <code>docs/channel-review-policy.md</code> は 2026-10-11 に 1.0 を承認済み）。進み具合は <code>docs/TODO.md</code> にあります。</p>
+    <p>アプリは運営のリストを内蔵します（ARCH-001 A-29）。運営以外のチャンネルの本番での受け付け（未決事項 No.8）はまだありません。鍵の移し替えの本人確認の手順は運用の開始前に決めます（審査基準 SanpoGuide の <code>docs/channel-review-policy.md</code> は 2026-10-11 に 1.0 を承認済み）。進み具合は <code>docs/TODO.md</code> にあります。</p>
   </div>
 </main>
 </body>
