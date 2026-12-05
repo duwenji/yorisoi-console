@@ -124,7 +124,25 @@ Gmail（`contact@` の転送先）の 設定 → アカウントとインポー�
 
 ## 本番用（prod）
 
-運営の AI の中継・スポットのタイル・スタジオは配備した。管理システムは未配備。作る順番は [platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) のとおり。本番も開発用と同じアカウントに `-prod` のスタックを並べ、4 つのスタックには削除の保護が付く。管理システムは、本番のルート鍵（[鍵の手順書](keys.md) 3 章）、独自ドメイン（ARCH-001 未決事項 No.1）がそろってから。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。
+| 項目 | 値 |
+|---|---|
+| AWS アカウント | 140023390410（開発用と同じ。SSO プロファイル `sanpo-dev`） |
+| リージョン | ap-northeast-1 |
+| スタック | `YorisoiConsole-prod` |
+| リストの名前 | Yorisoi 公式チャンネル |
+| リストID | `sc1zwmny5rm2d7avnqxvbktken5kbtlquxr` |
+| ルート鍵の公開鍵 | `r1ZnI6eYWnfshJVHCjMaqKC5b36tDlEz88IK-BG0lnk` |
+| 署名鍵 | `k-2026-12`（KMS） |
+| 公開 URL | https://channels.yorisoi-guide.com |
+| 運営の画面 | https://console.yorisoi-guide.com |
+| ログイン | https://yorisoi-console-prod.auth.ap-northeast-1.amazoncognito.com（ユーザープール `ap-northeast-1_qnhBr4rzy`） |
+| 運営 | tofumiyoshi@gmail.com（`operator` グループ） |
+| 窓口（案内文書の `contact`） | contact@yorisoi-guide.com |
+| 通知の送信元 | noreply@yorisoi-guide.com（SES） |
+
+本番のルート鍵の秘密鍵は、オフラインの USB メモリ 2 本にだけある（[鍵の手順書](keys.md) 1 章）。
+
+運営の AI の中継・スポットのタイル・スタジオ・管理システムを配備した。作る順番は [platform ADR-PRODUCTION](https://github.com/duwenji/yorisoi-platform/blob/main/docs/decisions/ADR-PRODUCTION.md) のとおり。本番も開発用と同じアカウントに `-prod` のスタックを並べ、4 つのスタックには削除の保護が付く。最初の鍵セットは `tools/provision` を使わず、[鍵の手順書](keys.md) 4 章のとおり画面とオフラインの端末で登録する。
 
 ### 本番の名前と証明書
 

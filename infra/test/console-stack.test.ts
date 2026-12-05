@@ -14,11 +14,11 @@ writeFileSync(join(webDist, 'index.html'), '<!doctype html>');
 const validatorZip = join(webDist, 'validator.zip');
 writeFileSync(validatorZip, 'zip');
 
-function template(name: 'dev' | 'prod') {
+function template(name: 'dev' | 'prod', overrides: Partial<(typeof configs)['prod']> = {}) {
   // Skip bundling the Lambda code; tests look at the resources, not the bundle.
   const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
   const stack = new ConsoleStack(app, `Test-${name}`, {
-    config: { ...configs[name], rootPublicKey: 'A'.repeat(43) },
+    config: { ...configs[name], ...overrides, rootPublicKey: 'A'.repeat(43) },
     webDist,
     validatorZip,
     env: { region: 'ap-northeast-1', account: '123456789012' },
@@ -73,7 +73,7 @@ describe('ConsoleStack', () => {
     prod.hasResourceProperties('AWS::Lambda::Function', {
       Runtime: 'nodejs22.x',
       ReservedConcurrentExecutions: 1,
-      Environment: { Variables: Match.objectLike({ ROOT_PUBLIC_KEY: 'A'.repeat(43), PROVIDER_NAME: 'SanpoGuide 公式チャンネル' }) },
+      Environment: { Variables: Match.objectLike({ ROOT_PUBLIC_KEY: 'A'.repeat(43), PROVIDER_NAME: 'Yorisoi 公式チャンネル' }) },
     });
     prod.hasResourceProperties('AWS::Scheduler::Schedule', {
       ScheduleExpression: 'cron(0 18 * * ? *)',
@@ -83,11 +83,11 @@ describe('ConsoleStack', () => {
   });
 
   it('delivers the ledger and the exclusion list into the spot tiles bucket only where it is deployed (DES-015 W-12)', () => {
-    const dev = JSON.stringify(template('dev').toJSON());
-    expect(dev).toContain('/yorisoi-spot-tiles/dev/bucket');
-    expect(dev).toContain('/web-sources/*');
-    expect(dev).toContain('/web-exclusion.json');
-    expect(JSON.stringify(prod.toJSON())).not.toContain('yorisoi-spot-tiles');
+    const json = JSON.stringify(prod.toJSON());
+    expect(json).toContain('/yorisoi-spot-tiles/prod/bucket');
+    expect(json).toContain('/web-sources/*');
+    expect(json).toContain('/web-exclusion.json');
+    expect(JSON.stringify(template('prod', { spotTiles: false }).toJSON())).not.toContain('yorisoi-spot-tiles');
   });
 
   it("runs the preparer's samples only where the spot tiles are, on the relay's models (DES-016)", () => {
@@ -107,7 +107,11 @@ describe('ConsoleStack', () => {
     const puts = consoleStatements.filter((st) => [st.Action].flat().some((a) => a.startsWith('s3:PutObject')));
     expect(puts.some((st) => JSON.stringify(st.Resource).includes('agent-samples/*'))).toBe(true);
     expect(json).toContain('foundation-model/qwen.qwen3-235b-a22b-2507-v1:0');
-    expect(JSON.stringify(prod.toJSON())).not.toContain('AgentSamplesHandler');
+    prod.hasResourceProperties('AWS::Lambda::Function', {
+      Handler: 'console.validator.AgentSamplesHandler::handleRequest',
+      Environment: { Variables: Match.objectLike({ MODEL_AGENT_PARAM: '/yorisoi-ai-relay/prod/model-agent' }) },
+    });
+    expect(JSON.stringify(template('prod', { spotTiles: false }).toJSON())).not.toContain('AgentSamplesHandler');
   });
 
   it('keeps production data on stack deletion, but not development data', () => {
@@ -207,7 +211,7 @@ describe('ConsoleStack', () => {
     });
     // The API copies approved collections to col/ and knows each app's version of each stage (DES-008 K-4・K-6, DES-011 N-4).
     prod.hasResourceProperties('AWS::Lambda::Function', {
-      Environment: { Variables: Match.objectLike({ APP_STAGE_VERSIONS: '{"sanpoguide":{"0":1,"1":1,"2":9999,"3":9999},"cycleguide":{"0":1,"1":9999,"2":9999,"3":9999}}' }) },
+      Environment: { Variables: Match.objectLike({ APP_STAGE_VERSIONS: '{"sanpoguide":{"0":1,"1":1,"2":9999,"3":9999},"cycleguide":{"0":1,"1":7,"2":9999,"3":9999}}' }) },
     });
     // Reading a collection's outside resources takes up to 10 minutes (J-5); it resolves against the listed ones (J-2).
     prod.hasResourceProperties('AWS::Lambda::Function', {
@@ -235,18 +239,13 @@ describe('ConsoleStack', () => {
     prod.hasResourceProperties('AWS::SQS::Queue', { RedrivePolicy: { maxReceiveCount: 3, deadLetterTargetArn: Match.anyValue() } });
     prod.hasResourceProperties('AWS::Lambda::EventSourceMapping', { FunctionResponseTypes: ['ReportBatchItemFailures'] });
     prod.hasResourceProperties('AWS::CloudWatch::Alarm', { AlarmDescription: Match.stringLikeRegexp('dead-letter'), AlarmActions: Match.anyValue() });
-    prod.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ NOTIFY_MODE: 'log' }) } });
     expect(JSON.stringify(prod.findResources('AWS::IAM::Policy'))).toContain('cognito-idp:AdminGetUser');
-    // No sending until a domain is set up (T-7); then only from that identity.
-    expect(JSON.stringify(prod.findResources('AWS::IAM::Policy'))).not.toContain('ses:SendEmail');
-    const app = new App({ context: { 'aws:cdk:bundling-stacks': [] } });
-    const ses = Template.fromStack(
-      new ConsoleStack(app, 'Test-ses', {
-        config: { ...configs.prod, rootPublicKey: 'A'.repeat(43), notify: { mode: 'ses', from: 'no-reply@channels.example' } },
-        webDist, validatorZip, env: { region: 'ap-northeast-1', account: '123456789012' },
-      }),
-    );
-    ses.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ NOTIFY_MODE: 'ses', NOTIFY_FROM: 'no-reply@channels.example' }) } });
-    expect(JSON.stringify(ses.findResources('AWS::IAM::Policy'))).toContain('identity/channels.example');
+    // Production sends from the domain verified in SES (DES-006 J-12), and only from that identity.
+    prod.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ NOTIFY_MODE: 'ses', NOTIFY_FROM: 'noreply@yorisoi-guide.com' }) } });
+    expect(JSON.stringify(prod.findResources('AWS::IAM::Policy'))).toContain('identity/yorisoi-guide.com');
+    // Development only records the notices.
+    const dev = template('dev');
+    dev.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ NOTIFY_MODE: 'log' }) } });
+    expect(JSON.stringify(dev.findResources('AWS::IAM::Policy'))).not.toContain('ses:SendEmail');
   });
 });

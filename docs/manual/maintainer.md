@@ -149,7 +149,7 @@ npx cdk deploy -c env=dev -c rootPublicKey=<ルート鍵の公開鍵>
    ROOT_KEY_PASSPHRASE=… npm run root-key -w tools/root-key -- generate --out <フォルダ>
    ```
 
-   表示された `rootKey` を `cdk deploy -c rootPublicKey=…` に使い、`provider`（リストID）を控えます。合言葉は 16 文字以上。秘密鍵の写しを複数の場所に置きます。開発用の鍵は `~/.yorisoi-console/dev/` にあります（合言葉も同じ場所。開発用だけの扱い）
+   表示された `rootKey` を `cdk deploy -c rootPublicKey=…` に使い、`provider`（リストID）を控えます。合言葉は 16 文字以上。秘密鍵の写しを複数の場所に置きます。本番は[鍵の手順書](../operations/keys.md) 2・3 章のとおり、1 本にまとめた CLI をオフラインの端末で使います。開発用の鍵は `~/.yorisoi-console/dev/` にあります（合言葉も同じ場所。開発用だけの扱い）
 2. **署名鍵と鍵セットを登録して公開する**: 運営の画面（[運営ガイド 5.2](operator.md#52-鍵セットを登録する)）で行うか、`tools/provision` で一度に行います
 
    ```sh

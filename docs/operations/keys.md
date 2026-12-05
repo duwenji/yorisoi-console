@@ -22,8 +22,23 @@
 
 - 専用のノート PC、またはネットにつないでいない PC を USB メモリの Linux（Ubuntu のライブ USB など）で起動したもの
 - Wi-Fi と Bluetooth を切り、LAN ケーブルを抜く
-- Node.js 22 以上と、このリポジトリを `npm ci` した状態のものを入れる。ネットにつながる端末で用意して USB メモリで写す（`node_modules` ごと）。使うのは `tools/root-key` と `packages/protocol` だけ
-- オフラインの端末に写すのはルート鍵の CLI と、署名する入力（`keyset-input.json`）だけ。持ち出すのは署名した鍵セット（`keyset.json`）と公開鍵だけ
+- 写すのは、ルート鍵の CLI を 1 本にまとめた `root-key.mjs` と、Node.js（22 以上）の配布物だけ。CLI は Node.js の標準の暗号の機能しか使わないので、`npm ci` は要らない。ネットにつながる端末で用意し、受け渡しの USB メモリで写す
+- ほかに写すのは署名する入力（`keyset-input.json`）だけ。持ち出すのは署名した鍵セット（`keyset.json`）と公開鍵だけ
+
+一式の作り方（ネットにつながる端末で。`<V>` は Node.js の版、例 `v24.15.0`）:
+
+```sh
+npm ci
+npx esbuild tools/root-key/src/cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=offline/root-key.mjs
+npx vitest run tools/root-key                       # 元の CLI のテスト
+cd offline
+curl -sSfO https://nodejs.org/dist/<V>/SHASUMS256.txt
+curl -sSfO https://nodejs.org/dist/<V>/node-<V>-linux-x64.tar.xz   # Windows の端末なら node-<V>-win-x64.zip
+grep " node-<V>-linux-x64.tar.xz$" SHASUMS256.txt | sha256sum -c -
+sha256sum root-key.mjs                               # 控えて、オフラインの端末で同じ値か確かめる
+```
+
+オフラインの端末では Node.js を展開し、`node root-key.mjs …` で動かす（Windows の PowerShell では `& <node.exe のパス> root-key.mjs …`）。合言葉は、PowerShell なら `$s = Read-Host -AsSecureString` で入れて `$env:ROOT_KEY_PASSPHRASE = [System.Net.NetworkCredential]::new('', $s).Password` に渡し、終わったら `Remove-Item Env:ROOT_KEY_PASSPHRASE` で消す。
 
 合言葉はコマンドの行に書かず、画面に出さずに入れる（シェルの履歴に残さないため）。
 
@@ -38,7 +53,7 @@ read -rs ROOT_KEY_PASSPHRASE && export ROOT_KEY_PASSPHRASE
 
    ```sh
    read -rs ROOT_KEY_PASSPHRASE && export ROOT_KEY_PASSPHRASE
-   npm run root-key -w tools/root-key -- generate --out /media/usb1/yorisoi-prod
+   node root-key.mjs generate --out /media/usb1/yorisoi-prod
    ```
 
    画面に `provider:`（リストID）と `rootKey:`（公開鍵）が出る。同じ値が `root-key.pub` にもある。すでに `root-key.pem` があるフォルダには作らない（上書きを拒む）
@@ -57,11 +72,11 @@ read -rs ROOT_KEY_PASSPHRASE && export ROOT_KEY_PASSPHRASE
 4. オフラインの端末で署名し、`verify-keyset` で確かめてから持ち出す
 
    ```sh
-   npm run root-key -w tools/root-key -- sign-keyset --root-key /media/usb1/yorisoi-prod/root-key.pem --in /media/transfer/keyset-input.json --out /media/transfer/keyset.json
-   npm run root-key -w tools/root-key -- verify-keyset --in /media/transfer/keyset.json --root-public-key <rootKey> --provider <リストID>
+   node root-key.mjs sign-keyset --root-key /media/usb1/yorisoi-prod/root-key.pem --in /media/transfer/keyset-input.json --out /media/transfer/keyset.json
+   node root-key.mjs verify-keyset --in /media/transfer/keyset.json --root-public-key <rootKey> --provider <リストID>
    ```
 
-   `/media/transfer` は運営の端末との受け渡しに使う USB メモリ（ルート鍵の写しとは別）。CLI は `tools/root-key` のフォルダで動くので、ファイルは絶対パスで書く
+   `/media/transfer` は運営の端末との受け渡しに使う USB メモリ（ルート鍵の写しとは別）。運営の画面からコピーした入力は、UTF-8（BOM なし）で保存する（BOM があると読めない）
 
 5. 画面で登録する。リストが作り直される
 6. 準拠テストを流す（[配備の手順](deploy.md)の 3）
