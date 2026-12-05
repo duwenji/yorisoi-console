@@ -91,18 +91,17 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     region: 'ap-northeast-1',
     publicDomainName: 'channels.yorisoi-guide.com',
     consoleDomainName: 'console.yorisoi-guide.com',
-    providerName: 'SanpoGuide 公式チャンネル',
-    signingKeyIds: ['k-2026-10'],
-    contact: 'duwenji@gmail.com',
-    // Switch to { mode: 'ses', from: … } once the domain (T-7) and SES production access (T-8) are ready.
-    notify: { mode: 'log' },
+    providerName: 'Yorisoi 公式チャンネル',
+    signingKeyIds: ['k-2026-12'],
+    // platform ADR-PRODUCTION P-4: reports and rights claims come to the domain, forwarded to Gmail (P-14).
+    contact: 'contact@yorisoi-guide.com',
+    // The domain is verified in SES and out of the sandbox (ADR-PRODUCTION P-4, DES-006 J-12).
+    notify: { mode: 'ses', from: 'noreply@yorisoi-guide.com' },
     // SanpoGuide versionCode 1 shows stage 0 and 1 (text and images); audio and video wait.
-    // CycleGuide: stage 1 (a cue's text read out) once 1.4.0 (7) is on Google Play.
-    appStageVersions: { sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 }, cycleguide: { 0: 1, 1: 9999, 2: 9999, 3: 9999 } },
-    // Until the studio's production stack is deployed (production preparation).
-    localMaterials: false,
-    // Until the spot tiles' production stack is deployed (production preparation).
-    spotTiles: false,
+    // CycleGuide reads out a cue's text from versionCode 7 (1.4.0, F-32; images are passed over).
+    appStageVersions: { sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 }, cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 } },
+    localMaterials: true,
+    spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },
     // platform ADR-PRODUCTION P-12.
     alarmEmail: 'alerts@yorisoi-guide.com',
