@@ -63,11 +63,11 @@ def wikidata_id(tags: dict) -> str | None:
 # ---- talking to the API ----
 
 
-def http_get(params: dict, retries: int = 8) -> dict:
+def http_get(params: dict, retries: int = 8, api: str = API) -> dict:
     """One API request: in series, with `maxlag` and gzip, waiting and trying again when told to (F-7).
 
     The databases' lag rises for a while now and then; each wait doubles up to a minute, so one
-    request gives up after about five minutes. Wikidata's `maxlag` also counts the query service's
+    request gives up after about five minutes. [api] is Wikidata's, or Wikipedia's (platform REQ-SPOT-REFERENCES F-4). Wikidata's `maxlag` also counts the query service's
     lag, which holds back bots that edit; these requests only read and add nothing for the query
     service to catch up on, so on that lag the request is sent again without `maxlag`.
     """
@@ -75,7 +75,7 @@ def http_get(params: dict, retries: int = 8) -> dict:
     wait = 5.0
     for attempt in range(retries):
         query = urllib.parse.urlencode({**params, "format": "json", "formatversion": "2", **maxlag})
-        request = urllib.request.Request(f"{API}?{query}", headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"})
+        request = urllib.request.Request(f"{api}?{query}", headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"})
         try:
             with urllib.request.urlopen(request, timeout=60) as r:
                 raw = r.read()
@@ -88,12 +88,12 @@ def http_get(params: dict, retries: int = 8) -> dict:
                 if error.get("type") == "wikibase-queryservice":
                     maxlag = {}
                     continue
-                print(json.dumps({"event": "wikidata_lag", "lag": error.get("lag"), "wait": wait}), flush=True)
+                print(json.dumps({"event": "wiki_lag", "api": api, "lag": error.get("lag"), "wait": wait}), flush=True)
                 time.sleep(max(float(retry_after or 0), wait))
                 wait = min(wait * 2, MAX_WAIT)
                 continue
             if "error" in body:
-                raise IOError(f"Wikidata API: {body['error'].get('code')}")
+                raise IOError(f"{api}: {body['error'].get('code')}")
             return body
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504) or attempt == retries - 1:
@@ -105,7 +105,7 @@ def http_get(params: dict, retries: int = 8) -> dict:
                 raise
             time.sleep(wait)
             wait = min(wait * 2, MAX_WAIT)
-    raise IOError("Wikidata API: still lagging")
+    raise IOError(f"{api}: still lagging")
 
 
 # ---- what is kept ----

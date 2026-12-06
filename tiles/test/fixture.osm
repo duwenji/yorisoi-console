@@ -58,4 +58,27 @@
     <tag k="name" v="Pond"/>
     <tag k="natural" v="water"/>
   </relation>
+  <!-- Areas for the refs layer (REQ-RICH-TALK F-5): a town with its article's tag, a river with an item, a road
+       named 〜街道, a ward (a boundary: left out) and a town without an article (left out). Not spots. -->
+  <node id="400" version="1" lat="35.3240" lon="139.5530">
+    <tag k="name" v="雪ノ下"/><tag k="place" v="quarter"/><tag k="wikipedia" v="ja:雪ノ下 (鎌倉市)"/>
+  </node>
+  <node id="401" version="1" lat="35.3250" lon="139.5540">
+    <tag k="name" v="名もない町"/><tag k="place" v="neighbourhood"/>
+  </node>
+  <node id="402" version="1" lat="35.3260" lon="139.5550">
+    <tag k="name" v="鎌倉区"/><tag k="place" v="suburb"/><tag k="admin_level" v="7"/><tag k="wikipedia" v="ja:鎌倉区"/>
+  </node>
+  <node id="410" version="1" lat="35.2800" lon="139.5000"/>
+  <node id="411" version="1" lat="35.3600" lon="139.6200"/>
+  <way id="420" version="1">
+    <nd ref="410"/><nd ref="411"/>
+    <tag k="name" v="滑川"/><tag k="waterway" v="river"/><tag k="wikidata" v="Q900"/>
+  </way>
+  <node id="412" version="1" lat="35.3150" lon="139.5450"/>
+  <node id="413" version="1" lat="35.3160" lon="139.5460"/>
+  <way id="421" version="1">
+    <nd ref="412"/><nd ref="413"/>
+    <tag k="name" v="鎌倉街道"/><tag k="highway" v="tertiary"/><tag k="wikipedia" v="ja:鎌倉街道"/>
+  </way>
 </osm>

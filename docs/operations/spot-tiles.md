@@ -1,16 +1,16 @@
 # スポットのタイルの手順
 
-運営のスポットのタイル（platform [API-SPOT-TILES](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-SPOT-TILES.md)）と、その地域の催しの層（platform [REQ-LOCAL-EVENTS](https://github.com/duwenji/yorisoi-platform/blob/main/docs/requirements/REQ-LOCAL-EVENTS.md)）を配備し、作り直し、止まったときに直す手順。タイルは管理システムとも運営の AI とも別のスタック（`YorisoiSpotTiles-<env>`）で、別の CDK アプリ（`infra/bin/tiles.ts`）から配備する。
+運営のスポットのタイル（platform [API-SPOT-TILES](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-SPOT-TILES.md)）と、その地域の催しの層（platform [REQ-LOCAL-EVENTS](https://github.com/duwenji/yorisoi-platform/blob/main/docs/requirements/REQ-LOCAL-EVENTS.md)）、参考の文章の層（platform [REQ-SPOT-REFERENCES](https://github.com/duwenji/yorisoi-platform/blob/main/docs/requirements/REQ-SPOT-REFERENCES.md)・[REQ-RICH-TALK](https://github.com/duwenji/yorisoi-platform/blob/main/docs/requirements/REQ-RICH-TALK.md)）を配備し、作り直し、止まったときに直す手順。タイルは管理システムとも運営の AI とも別のスタック（`YorisoiSpotTiles-<env>`）で、別の CDK アプリ（`infra/bin/tiles.ts`）から配備する。
 
 ## 構成
 
 | 部品 | 内容 |
 |---|---|
-| S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`・`v1/events/<geohash>.json`（gzip。催しの層は催しのあるタイルだけ）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`、前回取った Wikidata の項目 `_state/wikidata.json.gz`、前回取った催しの一覧 `_state/events.json.gz`、位置参照情報の zip `_state/isj/<種類>/<版>/<都道府県>.zip`、町名の読みと郵便番号データ `_state/places/places.json.gz`・`_state/places/utf_ken_all.zip`。`_state/` は配信しない |
+| S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`・`v1/events/<geohash>.json`・`v1/refs/<geohash>.json`（gzip。催しの層は催しのあるタイルだけ、参考の文章の層は文章のあるタイルだけ）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`、前回取った Wikidata の項目 `_state/wikidata.json.gz`、前回取った Wikipedia の記事 `_state/wikipedia.json.gz`、前回取った催しの一覧 `_state/events.json.gz`、位置参照情報の zip `_state/isj/<種類>/<版>/<都道府県>.zip`、町名の読みと郵便番号データ `_state/places/places.json.gz`・`_state/places/utf_ken_all.zip`。`_state/` は配信しない |
 | CloudFront | バケットを OAC で配る。アクセスログは取らない（S-12）。範囲外のタイルは 404（バケットの一覧を許している）。根は `LICENSE.txt` |
-| ECS Fargate のタスク（`tiles/`） | Geofabrik の日本の抽出を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。同じ間に、自治体のイベント一覧をカタログから探して取り、選び、位置参照情報を取る（`events.py`・`event_rows.py`・`isj.py`、REQ-LOCAL-EVENTS）。町名の読み（`base` の `places`）も、郵便番号データと全都道府県の位置参照情報（大字・町丁目）から作る（`places.py`、API-SPOT-TILES「町名の読み」）。4 vCPU・16GB・ディスク 40GB |
+| ECS Fargate のタスク（`tiles/`） | Geofabrik の日本の抽出を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。同じ間に、自治体のイベント一覧をカタログから探して取り、選び、位置参照情報を取る（`events.py`・`event_rows.py`・`isj.py`、REQ-LOCAL-EVENTS）。町名の読み（`base` の `places`）も、郵便番号データと全都道府県の位置参照情報（大字・町丁目）から作る（`places.py`、API-SPOT-TILES「町名の読み」）。Wikidata の項目が取れたあと、スポットと町・川・街道の Wikipedia の記事のうち版が変わったものを取り、要約・歴史・言い伝えの節を切り出して参考の文章の層にする（`wikipedia.py`・`refs.py`、API-SPOT-TILES ST-15）。記事の全文は 1 回に 12,000 件まで取り、残りは冒頭の要約だけを入れて翌週以降に回す。4 vCPU・16GB・ディスク 40GB |
 | EventBridge Scheduler | 毎週水曜 3:00（日本時間）にタスクを動かす |
-| EventBridge のルール → SNS（メール） | タスクがエラーで止まったとき。タイルが前回より 1 割を超えて減ったときも、上げずに止まる（終了コード 2）。Wikidata の項目の 1 割を超えて取れなかったときは、前の週の Wikidata の値でタイルを上げてから知らせる（終了コード 3）。地域の催しのまとめは、`publish.py` が毎回同じ宛先に送る（REQ-LOCAL-EVENTS F-21） |
+| EventBridge のルール → SNS（メール） | タスクがエラーで止まったとき。タイルが前回より 1 割を超えて減ったときも、上げずに止まる（終了コード 2）。Wikidata の項目の 1 割を超えて取れなかったとき、Wikipedia の記事の 1 割を超えて確かめられなかったとき、参考の文章の層を作れなかったときは、前の週の値でタイルを上げてから知らせる（終了コード 3）。地域の催しのまとめは、`publish.py` が毎回同じ宛先に送る（REQ-LOCAL-EVENTS F-21） |
 
 設定は `infra/lib/tiles-config.ts` にある。VPC は公開サブネットだけで、NAT ゲートウェイは置かない（タスクに公開 IP を付ける）。
 
@@ -75,6 +75,14 @@ aws ecs run-task ...（上と同じ） \
 `{"event":"wikidata_stale", …}` で終わったときは、タイルは上がっていて、Wikidata の値だけが前の週のまま。Wikidata が長く止まっていた・混んでいたことが多い。次の週に取り直されるので、何もしなくてよい。続くときは、ログの `wikidata_lag` と、`failed` の数を見る。
 
 `_state/wikidata.json.gz` を消すと、次の回に全項目を取り直す（30〜50 分ほど延びる）。
+
+## 参考の文章が取れなかったと知らせが来たとき
+
+`{"event":"refs_stale", …}` で終わったときは、タイルは上がっていて、参考の文章の層だけが前の週のまま（`failed` があれば層ごと、`wikipedia.stale` が真なら記事が前の週のまま）。Wikipedia が混んでいたことが多いので、次の週を待つ。`failed` のエラーが続くときは、ログを見て直す。
+
+`make` の行の `refs` に、文章のあるスポット・町や川や街道・タイルの数と、層の大きさ（`bytes`）が出る。`manifest.json` の `refs.wikipedia` の `pending` は、全文をまだ取れていない記事の数で、週ごとに減っていく。
+
+`_state/wikipedia.json.gz` を消すと、次の回にすべての記事を取り直す（全文は 1 回に 12,000 件までなので、数週かけて埋まる）。
 
 ## 地域の催しのまとめが届いたとき
 

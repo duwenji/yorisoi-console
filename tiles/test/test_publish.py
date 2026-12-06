@@ -41,3 +41,19 @@ def test_the_license_names_the_sources_of_the_towns_readings():
     assert "郵便番号データ（日本郵便株式会社、2026-10-23）" in text
     assert "- 大字・町丁目位置参照情報　国土交通省（2025年、13000-19.0b.zip）" in text
     assert "郵便番号データ" not in publish.license_text({**manifest({}), "places": {"failed": "x"}})
+
+
+def test_refs_tiles_are_published_by_their_own_list_and_kept_when_they_fail():
+    old = {**manifest({"base/a": "1"}), "refsTiles": {"refs/a": "1", "refs/b": "2"}}
+    new = {**manifest({"base/a": "1"}), "refsTiles": {"refs/a": "1", "refs/c": "3"}}
+    assert publish.changes(old, new, "refsTiles") == (["refs/c"], ["refs/b"])
+    failed = {**manifest({"base/a": "1"}), "refs": {"failed": "OSError: down"}}
+    kept = publish.keep_refs(old, failed)
+    assert kept["refsTiles"] == old["refsTiles"] and kept["refs"]["kept"]
+    assert publish.keep_refs(old, new) is new
+
+
+def test_the_license_says_the_refs_are_wikipedia_s_under_cc_by_sa():
+    text = publish.license_text({**manifest({}), "refsTiles": {"refs/a": "1"}})
+    assert "CC BY-SA 4.0" in text and "v1/refs/" in text
+    assert "v1/refs/" not in publish.license_text(manifest({}))

@@ -16,7 +16,8 @@ timestamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp japan
 # What the apps search (API-SPOT-TILES「抜き出しの条件」); make_tiles.py applies the rest (names,
 # access, chains). The members of relations are kept for their outlines. osmium can't match a
 # name's ending, so the ways whose names have 坂 or 橋 in them are kept, and make_tiles.py keeps
-# the roads whose names end so.
+# the roads whose names end so. The towns, rivers and roads named 〜街道 are for the refs layer's
+# areas (platform REQ-RICH-TALK F-5); refs.py keeps those with a Wikipedia article.
 echo '{"event":"filter"}'
 osmium tags-filter japan.osm.pbf \
   nwr/historic \
@@ -27,6 +28,9 @@ osmium tags-filter japan.osm.pbf \
   nwr/man_made=bridge \
   w/name=*坂 \
   w/name=*橋 \
+  n/place=suburb,quarter,neighbourhood,village,hamlet \
+  wr/waterway=river,canal \
+  w/name=*街道 \
   nwr/amenity=place_of_worship,library,theatre,toilets,drinking_water,vending_machine,shelter,bench,bicycle_parking,bicycle_repair_station,compressed_air,restaurant,cafe,ice_cream,marketplace \
   nwr/shop=convenience,bicycle,confectionery,pastry,bakery,chocolate,deli,tea,coffee,alcohol,wine,seafood,butcher,greengrocer,cheese,spices,tofu,rice,craft,gift,antiques,art,books,second_hand,stationery,fabric,clothes,shoes,bag,jewelry,leather,musical_instrument,music,toys,florist,kitchen,interior_decoration \
   n/highway=traffic_signals \
@@ -38,7 +42,7 @@ rm -rf out
 # The spots' Wikidata values, the local events and the towns' readings are fetched while the extract
 # is read (platform REQ-WIKIDATA F-7b, REQ-LOCAL-EVENTS F-6a, API-SPOT-TILES「町名の読み」).
 python /app/make_tiles.py filtered.osm.pbf japan.poly out --timestamp "$timestamp"   --wikidata-state "s3://$BUCKET/_state/wikidata.json.gz"   --events-state "s3://$BUCKET/_state/events.json.gz" --isj-cache "s3://$BUCKET/_state/isj" \
-  --places-state "s3://$BUCKET/_state/places"
+  --places-state "s3://$BUCKET/_state/places" --wikipedia-state "s3://$BUCKET/_state/wikipedia.json.gz"
 
 # The municipalities' representative points from the same 位置参照情報 (platform AGENT A-14); a
 # prefecture that can't be had keeps last week's file.

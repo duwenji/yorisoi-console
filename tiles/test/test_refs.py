@@ -1,0 +1,122 @@
+"""The refs layer (platform API-SPOT-TILES ST-15・ST-16, REQ-RICH-TALK F-5〜F-8) from the hand-made extract."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+import make_tiles
+import refs as rf
+import wikidata as wd
+import wikipedia as wp
+from test_make_tiles import HERE, POLY
+from test_wikipedia import SHRINE, TOWN
+
+RIVER = """滑川は、神奈川県鎌倉市を流れる二級河川である。鎌倉の町を南に流れ、由比ヶ浜で相模湾に注ぐ川である。
+
+== 歴史 ==
+鎌倉時代には、川の名を場所ごとに変えて呼んだと伝わる。上流から胡桃川、滑川、座禅川、閻魔川と呼ばれていた。
+"""
+
+
+def fetch(ids):
+    """The shrine's item (its article named), and the river's."""
+    shrine = wd.compact({"id": "Q1146088", "lastrevid": 1, "sitelinks": {"jawiki": {"title": "鶴岡八幡宮"}}, "claims": {}})
+    river = wd.compact({"id": "Q900", "lastrevid": 1, "sitelinks": {"jawiki": {"title": "滑川 (神奈川県)"}}, "claims": {}})
+    return wd.State({"Q1146088": shrine, "Q900": river}, {}), wd.Report(items=len(ids))
+
+
+ASKED: list[dict] = []
+
+
+def articles(titles):
+    ASKED.append(titles)
+    texts = {"鶴岡八幡宮": SHRINE, "雪ノ下 (鎌倉市)": TOWN, "滑川 (神奈川県)": RIVER, "鎌倉街道": "鎌倉街道は、鎌倉と各地を結んだ中世の道の総称である。鎌倉幕府の御家人が「いざ鎌倉」と駆けつけた道と言われる。"}
+    found = {t: {"rev": 1, "full": True, "title": t, "retrieved": "2026-12-13", "parts": wp.parts(texts[t], area)} for t, area in titles.items() if t in texts}
+    return wp.State(found), wp.Report(titles=len(titles), full=len(found))
+
+
+@pytest.fixture(scope="module")
+def made(tmp_path_factory):
+    out = tmp_path_factory.mktemp("refs")
+    poly = out / "area.poly"
+    poly.write_text(POLY, encoding="utf-8")
+    ASKED.clear()
+    manifest = make_tiles.make(HERE / "fixture.osm", poly, out / "site", "2026-12-13T00:00:00Z", fetch, wikipedia=articles)
+    return out / "site", manifest
+
+
+def refs_tiles(site: Path) -> dict[str, dict]:
+    return {f.stem: json.loads(f.read_text(encoding="utf-8")) for f in (site / "v1" / "refs").glob("*.json")}
+
+
+def test_the_articles_asked_are_the_spots_and_the_areas(made):
+    _, manifest = made
+    # The shrine by its item's article; the town and the road by their tags; the river by its item; not the ward or the nameless town.
+    assert ASKED == [{"鶴岡八幡宮": False, "雪ノ下 (鎌倉市)": True, "滑川 (神奈川県)": True, "鎌倉街道": True}]
+    assert manifest["refs"]["spots"] == 1 and manifest["refs"]["areas"] == 3
+
+
+def test_a_spot_s_text_is_in_its_own_tile(made):
+    site, _ = made
+    tiles = refs_tiles(site)
+    shrine = tiles["xn70z"]["spots"]["node/1"]
+    assert [e["part"] for e in shrine] == ["summary", "history", "legend"]
+    assert shrine[0]["title"] == "鶴岡八幡宮" and shrine[0]["license"] == "CC-BY-SA-4.0"
+
+
+def test_areas_go_in_every_tile_they_reach(made):
+    site, manifest = made
+    tiles = refs_tiles(site)
+    river_tiles = {h for h, t in tiles.items() if any(a["name"] == "滑川" for a in t.get("areas", []))}
+    assert len(river_tiles) >= 3, "the river crosses several tiles"
+    town = next(a for a in tiles["xn70z"]["areas"] if a["name"] == "雪ノ下")
+    assert town["kind"] == "town" and [e["part"] for e in town["refs"]] == ["summary", "history"]
+    assert town["refs"][1]["text"].startswith("冬に雪を蓄えて")
+    assert all(a["name"] != "鎌倉区" for t in tiles.values() for a in t.get("areas", []))
+    assert set(manifest["refsTiles"]) == {f"refs/{h}" for h in tiles}
+
+
+def test_refs_tiles_match_the_schema(made):
+    jsonschema = pytest.importorskip("jsonschema")
+    import os
+
+    path = Path(os.environ["SPOT_REFS_SCHEMA"]) if "SPOT_REFS_SCHEMA" in os.environ else HERE.parents[2] / "yorisoi-platform" / "docs" / "contracts" / "api" / "spot-refs.schema.json"
+    if not path.is_file():
+        pytest.skip(f"no schema at {path}")
+    validator = jsonschema.Draft202012Validator(json.loads(path.read_text(encoding="utf-8")))
+    site, _ = made
+    for h, tile in refs_tiles(site).items():
+        assert [e.message for e in validator.iter_errors(tile)] == [], h
+
+
+def test_the_refs_hash_leaves_the_time_out(made, tmp_path):
+    _, manifest = made
+    poly = tmp_path / "area.poly"
+    poly.write_text(POLY, encoding="utf-8")
+    again = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-12-20T00:00:00Z", fetch, wikipedia=articles)
+    assert again["refsTiles"] == manifest["refsTiles"]
+
+
+def test_when_the_articles_fail_the_tiles_go_on(tmp_path):
+    poly = tmp_path / "area.poly"
+    poly.write_text(POLY, encoding="utf-8")
+
+    def broken(titles):
+        raise IOError("down")
+
+    m = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-12-13T00:00:00Z", fetch, wikipedia=broken)
+    assert "refsTiles" not in m and m["refs"]["failed"].startswith("OSError")
+    assert (tmp_path / "site" / "v1" / "base" / "xn70z.json").is_file()
+
+
+def test_a_spot_without_an_item_uses_its_tag_and_one_with_an_item_only_the_item():
+    assert rf.spot_title({"wikipedia": "ja:長谷寺 (鎌倉市)"}, None) == "長谷寺 (鎌倉市)"
+    assert rf.spot_title({"wikipedia": "ja:長谷寺", "wikidata": "Q1"}, None) is None, "an item that didn't pass the checks"
+    assert rf.spot_title({"wikipedia": "en:Hase-dera"}, None) is None
+
+
+def test_a_city_s_item_is_no_area():
+    city = wd.compact({"id": "Q5", "sitelinks": {"jawiki": {"title": "鎌倉市"}}, "claims": {"P31": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": {"id": "Q1059478"}}}}]}})
+    a = rf.Area("node", 1, "town", "鎌倉", {"name": "鎌倉", "place": "suburb", "wikidata": "Q5"})
+    assert rf.area_title(a, wd.State({"Q5": city}, {})) is None
