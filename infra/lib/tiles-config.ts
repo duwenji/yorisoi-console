@@ -6,6 +6,11 @@ export interface TilesConfig {
   region: 'ap-northeast-1';
   /** When the weekly batch runs, in Japan time (S-5). Geofabrik's extract of the day is out by then. */
   schedule: { weekDay: string; hour: string };
+  /**
+   * The Geofabrik extract the tiles are made from (its path, as `asia/japan`). Development makes Kanto's only, a fifth of
+   * Japan's, which is enough to try the apps in Tokyo and Kamakura; production makes Japan's.
+   */
+  extract: string;
   /** The Fargate task of the batch: Japan's extract is about 2GB, and the batch keeps the tiles in memory. */
   cpu: number;
   memoryMiB: number;
@@ -23,6 +28,7 @@ export const tilesConfigs: Record<TilesConfig['name'], TilesConfig> = {
     name: 'dev',
     region: 'ap-northeast-1',
     schedule: { weekDay: 'WED', hour: '3' },
+    extract: 'asia/japan/kanto',
     cpu: 4096,
     memoryMiB: 16384,
     diskGiB: 40,
@@ -34,6 +40,7 @@ export const tilesConfigs: Record<TilesConfig['name'], TilesConfig> = {
     region: 'ap-northeast-1',
     domainName: 'tiles.yorisoi-guide.com',
     schedule: { weekDay: 'WED', hour: '3' },
+    extract: 'asia/japan',
     cpu: 4096,
     memoryMiB: 16384,
     diskGiB: 40,

@@ -8,7 +8,7 @@
 |---|---|
 | S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`・`v1/events/<geohash>.json`・`v1/refs/<geohash>.json`（gzip。催しの層は催しのあるタイルだけ、参考の文章の層は文章のあるタイルだけ）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`、前回取った Wikidata の項目 `_state/wikidata.json.gz`、前回取った Wikipedia の記事 `_state/wikipedia.json.gz`、前回取った観光施設一覧・文化財一覧 `_state/municipal.json.gz`、前回取った催しの一覧 `_state/events.json.gz`、位置参照情報の zip `_state/isj/<種類>/<版>/<都道府県>.zip`、町名の読みと郵便番号データ `_state/places/places.json.gz`・`_state/places/utf_ken_all.zip`。`_state/` は配信しない |
 | CloudFront | バケットを OAC で配る。アクセスログは取らない（S-12）。範囲外のタイルは 404（バケットの一覧を許している）。根は `LICENSE.txt` |
-| ECS Fargate のタスク（`tiles/`） | Geofabrik の日本の抽出を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。同じ間に、自治体のイベント一覧をカタログから探して取り、選び、位置参照情報を取る（`events.py`・`event_rows.py`・`isj.py`、REQ-LOCAL-EVENTS）。町名の読み（`base` の `places`）も、郵便番号データと全都道府県の位置参照情報（大字・町丁目）から作る（`places.py`、API-SPOT-TILES「町名の読み」）。Wikidata の項目が取れたあと、スポットと町・川・街道の Wikipedia の記事のうち版が変わったものを取り、要約・歴史・言い伝えの節を切り出して参考の文章の層にする（`wikipedia.py`・`refs.py`、API-SPOT-TILES ST-15）。記事の全文は 1 回に 12,000 件まで取り、残りは冒頭の要約だけを入れて翌週以降に回す。抽出を読む間に、催しと同じカタログから自治体の観光施設一覧・文化財一覧も取り、200 m 以内の同じ名前のスポット 1 つに結び付けて、その説明を同じ層に入れる（`municipal.py`、REQ-SPOT-REFERENCES F-6〜F-10）。4 vCPU・16GB・ディスク 40GB |
+| ECS Fargate のタスク（`tiles/`） | Geofabrik の抽出（本番は日本、開発用は関東。`tiles-config.ts` の `extract`）を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。同じ間に、自治体のイベント一覧をカタログから探して取り、選び、位置参照情報を取る（`events.py`・`event_rows.py`・`isj.py`、REQ-LOCAL-EVENTS）。町名の読み（`base` の `places`）も、郵便番号データと全都道府県の位置参照情報（大字・町丁目）から作る（`places.py`、API-SPOT-TILES「町名の読み」）。Wikidata の項目が取れたあと、スポットと町・川・街道の Wikipedia の記事のうち版が変わったものを取り、要約・歴史・言い伝えの節を切り出して参考の文章の層にする（`wikipedia.py`・`refs.py`、API-SPOT-TILES ST-15）。記事の全文は 1 回に 12,000 件まで取り、残りは冒頭の要約だけを入れて翌週以降に回す。抽出を読む間に、催しと同じカタログから自治体の観光施設一覧・文化財一覧も取り、200 m 以内の同じ名前のスポット 1 つに結び付けて、その説明を同じ層に入れる（`municipal.py`、REQ-SPOT-REFERENCES F-6〜F-10）。4 vCPU・16GB・ディスク 40GB |
 | EventBridge Scheduler | 毎週水曜 3:00（日本時間）にタスクを動かす |
 | EventBridge のルール → SNS（メール） | タスクがエラーで止まったとき。タイルが前回より 1 割を超えて減ったときも、上げずに止まる（終了コード 2）。Wikidata の項目の 1 割を超えて取れなかったとき、Wikipedia の記事の 1 割を超えて確かめられなかったとき、参考の文章の層を作れなかったときは、前の週の値でタイルを上げてから知らせる（終了コード 3）。地域の催しのまとめは、`publish.py` が毎回同じ宛先に送る（REQ-LOCAL-EVENTS F-21） |
 
@@ -32,6 +32,8 @@ npx cdk -a "npx tsx bin/tiles.ts" deploy -c env=dev
 | 本番 | https://tiles.yorisoi-guide.com/ |
 
 1 回目（日本全体）は、ダウンロード約 9 分・絞り込み約 1.5 分・タイル作り約 3 分・書き出し約 18 分（約 49 万ファイル。範囲の `.poly` が周りの海を含むので、空のタイルが多い）。2 回目からは中身が変わったタイルだけを書く。
+
+開発用は関東の抽出（日本の 5 分の 1 ほど）だけで作るので、開発用のタイルは関東の分だけある。関東の外でアプリを試すときは、本番のタイルを使うリリース版で試す。抽出を日本から関東に変えた最初の回は、タイルが減ったと止まるので、下の「減ったと言って止まったとき」の `PUBLISH_ARGS=--force` で動かす。
 
 本番は `-c env=prod` で配備し、下のコマンドのスタックの名前を `YorisoiSpotTiles-prod` に読み替える。
 

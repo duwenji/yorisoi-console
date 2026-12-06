@@ -1,6 +1,7 @@
 #!/bin/sh
 # The weekly batch of the spot tiles (platform API-SPOT-TILES S-6), run as the Fargate task's command.
-# BUCKET and DISTRIBUTION_ID come from the task's environment; PUBLISH_ARGS may be --force.
+# BUCKET and DISTRIBUTION_ID come from the task's environment; PUBLISH_ARGS may be --force. EXTRACT is the
+# Geofabrik extract's path (asia/japan, or asia/japan/kanto for development).
 set -eu
 
 work=${WORK_DIR:-/data}
@@ -9,8 +10,9 @@ cd "$work"
 ua="yorisoi-spot-tiles/1 (weekly batch; https://github.com/duwenji/yorisoi-platform)"
 
 echo '{"event":"download"}'
-curl -fsSL --retry 3 -A "$ua" -o japan.osm.pbf https://download.geofabrik.de/asia/japan-latest.osm.pbf
-curl -fsSL --retry 3 -A "$ua" -o japan.poly https://download.geofabrik.de/asia/japan.poly
+extract=${EXTRACT:-asia/japan}
+curl -fsSL --retry 3 -A "$ua" -o japan.osm.pbf "https://download.geofabrik.de/$extract-latest.osm.pbf"
+curl -fsSL --retry 3 -A "$ua" -o japan.poly "https://download.geofabrik.de/$extract.poly"
 timestamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp japan.osm.pbf)
 
 # What the apps search (API-SPOT-TILES「抜き出しの条件」); make_tiles.py applies the rest (names,

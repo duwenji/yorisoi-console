@@ -34,6 +34,12 @@ describe('TilesStack', () => {
     expect(policy).toContain('cloudfront.amazonaws.com');
   });
 
+  it("makes Japan's tiles in production and Kanto's only in development", () => {
+    const extract = (t: Template) => JSON.stringify(t.findResources('AWS::ECS::TaskDefinition'));
+    expect(extract(prod)).toContain('{"Name":"EXTRACT","Value":"asia/japan"}');
+    expect(extract(dev)).toContain('{"Name":"EXTRACT","Value":"asia/japan/kanto"}');
+  });
+
   it('runs the batch every Wednesday at 3:00 in Japan, on Fargate (S-5, S-6)', () => {
     prod.hasResourceProperties('AWS::Scheduler::Schedule', {
       ScheduleExpression: 'cron(0 3 ? * WED *)',
