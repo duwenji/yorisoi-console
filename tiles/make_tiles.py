@@ -573,7 +573,12 @@ def main(argv: list[str]) -> None:
     p.add_argument("--wikipedia-state", default=None, help="where the fetched Wikipedia articles are kept: a file or s3://<bucket>/<key>")
     p.add_argument("--municipal-state", default=None, help="where the fetched 観光施設一覧 and 文化財一覧 are kept (with --wikipedia-state): a file or s3://<bucket>/<key>")
     p.add_argument("--places-state", default=None, help="where last week's towns' readings and the postal code data are kept: a folder or s3://<bucket>/<prefix>")
+    p.add_argument(
+        "--prefectures", type=int, nargs="*", default=None,
+        help="only these prefectures' event lists, municipalities' lists and towns' readings (development's, with its region's extract); all when left out",
+    )
     a = p.parse_args(argv)
+    only = set(a.prefectures) if a.prefectures else None
     ts = a.timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     fetch = None
     if a.wikidata_state:
@@ -585,11 +590,11 @@ def main(argv: list[str]) -> None:
         cache = (a.isj_cache or str(a.out.parent / "isj")).rstrip("/")
         http = ev.Http()
         store = ev.IsjStore(config["isj"], lambda k: load(f"{cache}/{k}"), lambda k, b: save(f"{cache}/{k}", b, "application/zip"), http.get)
-        collect = lambda: ev.collect(config, ev.State.from_json(load(a.events_state)), http.get, store)  # noqa: E731
+        collect = lambda: ev.collect(config, ev.State.from_json(load(a.events_state)), http.get, store, prefectures=only)  # noqa: E731
     name = None
     if a.places_state:
         versions = json.loads(a.events_config.read_text(encoding="utf-8"))["isj"]
-        name = lambda: towns(a.places_state, a.isj_cache or str(a.out.parent / "isj"), versions)  # noqa: E731
+        name = lambda: towns(a.places_state, a.isj_cache or str(a.out.parent / "isj"), versions, prefectures=only)  # noqa: E731
     articles = None
     if a.wikipedia_state:
         kept = wp.State.from_json(load(a.wikipedia_state))
@@ -597,7 +602,7 @@ def main(argv: list[str]) -> None:
     lists = None
     if a.wikipedia_state and a.municipal_state:
         config = json.loads(a.events_config.read_text(encoding="utf-8"))
-        lists = lambda: mu.collect(config, mu.State.from_json(load(a.municipal_state)), ev.Http().get)  # noqa: E731
+        lists = lambda: mu.collect(config, mu.State.from_json(load(a.municipal_state)), ev.Http().get, prefectures=only)  # noqa: E731
     m = make(a.pbf, a.poly, a.out, ts, fetch, collect, name, articles, lists)
     if a.municipal_state and "_municipalState" in m:
         save(a.municipal_state, m.pop("_municipalState").to_json())
@@ -618,7 +623,9 @@ def main(argv: list[str]) -> None:
     print(json.dumps({"tiles": len(m["tiles"]), **m["counts"], **({"wikidata": m["wikidata"]} if "wikidata" in m else {}), **({"events": events} if events else {}), **({"places": named} if named else {}), **({"refs": refs} if refs else {})}, ensure_ascii=False), flush=True)
 
 
-def towns(state: str, isj_cache: str, versions: dict[str, str], get: "Callable | None" = None) -> tuple[dict[str, list[dict]], dict]:
+def towns(
+    state: str, isj_cache: str, versions: dict[str, str], get: "Callable | None" = None, prefectures: "set[int] | None" = None,
+) -> tuple[dict[str, list[dict]], dict]:
     """This week's `places`, kept in [state] for next week; last week's when they can't be made (with why)."""
     import gzip
 
@@ -628,6 +635,7 @@ def towns(state: str, isj_cache: str, versions: dict[str, str], get: "Callable |
     try:
         tiles, report = pl.collect(
             store, get, lambda: load(f"{folder}/utf_ken_all.zip"), lambda b: save(f"{folder}/utf_ken_all.zip", b, "application/zip"), encode,
+            sorted(prefectures) if prefectures else range(1, 48),
         )
     except Exception as e:  # noqa: BLE001 - the tiles go on with last week's readings
         why = f"{type(e).__name__}: {e}"

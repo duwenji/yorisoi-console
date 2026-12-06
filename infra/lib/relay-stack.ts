@@ -204,6 +204,7 @@ export class RelayStack extends Stack {
     dailyLimit.grantRead(usage);
     plusLimit.grantRead(usage);
     new scheduler.Schedule(this, 'DailyUsageSchedule', {
+      enabled: config.scheduled,
       schedule: scheduler.ScheduleExpression.cron({ minute: '30', hour: '15' }), // 00:30 JST
       target: new targets.LambdaInvoke(usage, { input: scheduler.ScheduleTargetInput.fromObject({}) }),
       description: 'Keep yesterday’s distribution of calls per install (platform value-proposition H-9)',

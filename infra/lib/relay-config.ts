@@ -57,6 +57,8 @@ export interface RelayConfig {
   waf: boolean;
   /** Where the key for install hashes comes from: a secret, or a value made at synthesis (AR-2). */
   installKey: 'secret' | 'environment';
+  /** Whether yesterday's distribution of calls is kept every night (ARCH-001); development's isn't. */
+  scheduled: boolean;
   /** Where alarms go. */
   alarmEmail?: string;
   /** The name it answers at in production (ARCH-001 A-24); development uses the AWS names. */
@@ -102,6 +104,7 @@ export const MODELS: RelayModel[] = [
 export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
   dev: {
     name: 'dev',
+    scheduled: false,
     region: 'ap-northeast-1',
     models: MODELS,
     model: 'deepseek-v3-2',
@@ -123,6 +126,7 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
   },
   prod: {
     name: 'prod',
+    scheduled: true,
     region: 'ap-northeast-1',
     domainName: 'relay.yorisoi-guide.com',
     models: MODELS,

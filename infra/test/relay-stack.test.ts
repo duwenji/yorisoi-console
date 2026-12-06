@@ -23,9 +23,10 @@ describe('RelayStack', () => {
     dev.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ ACCEPT_TEST_PURCHASES: 'true' }) } });
   });
 
-  it('keeps each day’s distribution of calls, at 00:30 JST (platform value-proposition H-9)', () => {
+  it('keeps each day’s distribution of calls, at 00:30 JST, in production; by hand in development (H-9, ARCH-001)', () => {
+    prod.hasResourceProperties('AWS::Scheduler::Schedule', { ScheduleExpression: 'cron(30 15 * * ? *)', State: 'ENABLED' });
+    dev.hasResourceProperties('AWS::Scheduler::Schedule', { ScheduleExpression: 'cron(30 15 * * ? *)', State: 'DISABLED' });
     for (const t of [prod, dev]) {
-      t.hasResourceProperties('AWS::Scheduler::Schedule', { ScheduleExpression: 'cron(30 15 * * ? *)' });
       t.hasResourceProperties('AWS::Lambda::Function', {
         Environment: { Variables: Match.objectLike({ PARAM_DAILY_LIMIT: Match.anyValue(), TABLE_NAME: Match.anyValue() }) },
         Timeout: 300,

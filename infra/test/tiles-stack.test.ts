@@ -34,6 +34,20 @@ describe('TilesStack', () => {
     expect(policy).toContain('cloudfront.amazonaws.com');
   });
 
+  it('runs on its schedules in production only; development is run by hand (ARCH-001)', () => {
+    const states = (t: Template) => Object.values(t.findResources('AWS::Scheduler::Schedule')).map((r) => (r as { Properties: { State?: string } }).Properties.State);
+    expect(states(prod)).toEqual(['ENABLED', 'ENABLED', 'ENABLED']);
+    expect(states(dev)).toEqual(['DISABLED', 'DISABLED', 'DISABLED']);
+  });
+
+  it("reads only Kanto's prefectures, on a smaller task, in development", () => {
+    const defs = (t: Template) => JSON.stringify(t.findResources('AWS::ECS::TaskDefinition'));
+    expect(defs(dev)).toContain('{"Name":"PREFECTURES","Value":"8 9 10 11 12 13 14"}');
+    expect(defs(prod)).not.toContain('PREFECTURES');
+    dev.hasResourceProperties('AWS::ECS::TaskDefinition', { Cpu: '2048', Memory: '8192' });
+    prod.hasResourceProperties('AWS::ECS::TaskDefinition', { Cpu: '4096', Memory: '16384' });
+  });
+
   it("makes Japan's tiles in production and Kanto's only in development", () => {
     const extract = (t: Template) => JSON.stringify(t.findResources('AWS::ECS::TaskDefinition'));
     expect(extract(prod)).toContain('{"Name":"EXTRACT","Value":"asia/japan"}');
