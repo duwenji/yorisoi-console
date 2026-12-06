@@ -49,5 +49,12 @@
     "play": ["audio"], "ambient": ["audio"], "fullscreen": ["image", "video"]
   },
   "materialTypes": ["text", "image", "audio", "video"],
-  "textChars": 2000
+  "textChars": 2000,
+  "agentScenes": {
+    "calendar": "暦", "season": "季節の様子", "livelihood": "暮らし・なりわい", "events": "催し", "spot": "スポット", "story": "土地の物語"
+  },
+  "agentSourceKinds": {
+    "national": "国の機関", "prefecture": "都道府県", "municipality": "市区町村", "tourism": "観光協会", "association": "団体（農協・漁協など）"
+  },
+  "agentLimits": { "paths": 5, "sources": 10, "sourceUrls": 3, "sourceName": 20, "skip": 20, "topics": 10, "topic": 20 }
 }

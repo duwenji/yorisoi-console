@@ -99,6 +99,22 @@ describe('the screen’s checks (R-9)', () => {
     expect(where(withManifest(good(), ['calendar'], 'kou'))).toEqual(['話し方: 暦']);
   });
 
+  it('take the preparer’s agent, and find what the machine review would turn away (platform AGENT A-9)', () => {
+    const agent = {
+      mode: 'plan', scenes: ['calendar', 'season', 'events'], paths: ['calendar>season'], topics: ['眼鏡'],
+      sources: [{ name: '鯖江市の観光', urls: ['https://sabae.example/news/'], scenes: ['events'] }],
+      skip: ['association', 'matome.example.com', 'https://www.city.example.lg.jp/nyusatsu/'],
+    };
+    expect(check(withManifest(good(), ['agent'], agent), ctx)).toEqual([]);
+    expect(check(withManifest(good(), ['agent'], { mode: 'plan' }), ctx)).toEqual([]);
+    expect(where(withManifest(good(), ['agent'], { ...agent, mode: 'auto' }))).toEqual(['準備役: 使う']);
+    expect(where(withManifest(good(), ['agent'], { ...agent, paths: ['calendar>spot'] }))).toEqual(['準備役: 筋の型 calendar>spot']);
+    expect(where(withManifest(good(), ['agent'], { ...agent, paths: ['calendar>livelihood'] }))).toEqual(['準備役: 筋の型 calendar>livelihood']);
+    expect(where(withManifest(good(), ['agent'], { ...agent, sources: [{ name: 'x', urls: ['http://a.example/'], scenes: ['events'] }] }))).toEqual(['準備役: 出どころ 1 URL']);
+    expect(where(withManifest(good(), ['agent'], { ...agent, skip: ['blogs'] }))).toEqual(['準備役: 使わない出どころ']);
+    expect(where(withManifest(good(), ['agent'], { ...agent, topics: ['https://a.example/'] }))).toEqual(['準備役: 話題 1']);
+  });
+
   it('know the slots’ forbidden text (API-CHANNEL-PACKAGE F-2)', () => {
     expect(forbiddenText('- 由来を話す\n')).toBeUndefined();
     expect(forbiddenText('詳しくは https://example.com')).toMatch('URL');

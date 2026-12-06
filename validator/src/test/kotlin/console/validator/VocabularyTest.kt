@@ -1,6 +1,9 @@
 package console.validator
 
 import io.github.duwenji.yorisoi.core.format.Activity
+import io.github.duwenji.yorisoi.core.format.AgentScene
+import io.github.duwenji.yorisoi.core.format.ChannelAgent
+import io.github.duwenji.yorisoi.core.format.SourceKindName
 import io.github.duwenji.yorisoi.core.format.CalendarKind
 import io.github.duwenji.yorisoi.core.format.CueEvent
 import io.github.duwenji.yorisoi.core.format.Feature
@@ -61,5 +64,17 @@ class VocabularyTest {
             map("presentAs").mapValues { (it.value as JSONArray).strings() },
         )
         assertEquals(ResourceReader.MAX_TEXT_CHARS, vocabulary.getInt("textChars"))
+    }
+
+    /** platform AGENT A-52: `agent`'s scenes, the ledger's kinds `skip` may name, and the limits, as core-format has them. */
+    @Test
+    fun `the preparer's scenes, source kinds and limits are core-format's`() {
+        assertEquals(AgentScene.entries.map { it.json }.sorted(), map("agentScenes").keys.sorted())
+        assertEquals(SourceKindName.entries.map { it.json }.sorted(), map("agentSourceKinds").keys.sorted())
+        val limits = vocabulary.getJSONObject("agentLimits")
+        assertEquals(ChannelAgent.MAX_PATHS, limits.getInt("paths"))
+        assertEquals(ChannelAgent.MAX_SOURCES, limits.getInt("sources"))
+        assertEquals(ChannelAgent.MAX_SKIP, limits.getInt("skip"))
+        assertEquals(ChannelAgent.MAX_TOPICS, limits.getInt("topics"))
     }
 }
