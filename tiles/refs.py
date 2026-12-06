@@ -26,7 +26,12 @@ FORMAT = "yorisoi-spot-refs"
 VERSION = 1
 LICENSE = "CC-BY-SA-4.0"
 ATTRIBUTION = "Wikipedia の記事（CC BY-SA 4.0）と各自治体のオープンデータ（CC BY 4.0）をもとに、整えて切ったもの"
-NOTICES = {"CC-BY-SA-4.0": "Wikipedia の記事をもとに改変（CC BY-SA 4.0）"}
+NOTICES = {
+    "CC-BY-SA-4.0": "Wikipedia の記事をもとに改変（CC BY-SA 4.0）",
+    "CC-BY-4.0": "各自治体のオープンデータをもとに改変（CC BY 4.0）",
+    "CC-BY-2.1-JP": "各自治体のオープンデータをもとに改変（CC BY 2.1 JP）",
+    "CC0-1.0": "各自治体のオープンデータをもとに改変（CC0 1.0）",
+}
 SPOT_PARTS = ("summary", "history", "legend")
 AREA_PARTS = ("summary", "history")
 TOWNS = frozenset({"suburb", "quarter", "neighbourhood", "village", "hamlet"})
@@ -178,17 +183,21 @@ class Report:
 
 def layer(
     spots: list[tuple[str, float, float, str]], areas: list[tuple[Area, str]], articles: wp.State, encode: Callable[[float, float], str],
+    municipal: dict[str, tuple[float, float, list[dict]]] | None = None,
 ) -> tuple[dict[str, dict], Report]:
-    """Each tile's `spots` and `areas` ([spots]: id, position and article; [areas]: the area and its article)."""
+    """Each tile's `spots` and `areas` ([spots]: id, position and article; [areas]: the area and its article;
+    [municipal]: a spot's position and its entries from the municipalities' lists, put before its article's)."""
     report = Report()
     tiles: dict[str, dict] = defaultdict(lambda: {"spots": {}, "areas": []})
+    found: dict[str, tuple[float, float, list[dict]]] = {k: (lat, lon, list(es)) for k, (lat, lon, es) in (municipal or {}).items()}
     for key, lat, lon, title in spots:
-        entries = wp.refs(articles.articles.get(title), SPOT_PARTS)
+        found.setdefault(key, (lat, lon, []))[2].extend(wp.refs(articles.articles.get(title), SPOT_PARTS))
+    for key, (lat, lon, entries) in found.items():
         if entries:
             tiles[encode(lat, lon)]["spots"][key] = entries
             report.spots += 1
             for e in entries:
-                report.parts[e["part"]] += 1
+                report.parts[e["part"] if e["source"] == "wikipedia" else e["source"]] += 1
     for a, title in areas:
         entries = wp.refs(articles.articles.get(title), AREA_PARTS)
         if not entries:
@@ -214,13 +223,19 @@ def order(key: str) -> tuple[int, int]:
     return ({"node": 0, "way": 1, "relation": 2}[kind], int(number))
 
 
+def notices(body: dict) -> dict[str, str]:
+    """The notices of the licenses the tile's entries have (API-SPOT-TILES「参考の文章の層」)."""
+    used = {e["license"] for es in body.get("spots", {}).values() for e in es} | {e["license"] for a in body.get("areas", []) for e in a["refs"]}
+    return {k: v for k, v in NOTICES.items() if k in used}
+
+
 def write(out: Path, tiles: dict[str, dict], generated: str, report: Report) -> dict[str, str]:
     """Writes the layer's files and gives each one's hash without the time, for the manifest's `refsTiles`."""
     hashes = {}
     for h, body in sorted(tiles.items()):
         tile = {
             "format": FORMAT, "version": VERSION, "layer": "refs", "tile": h, "generatedAt": generated,
-            "license": LICENSE, "attribution": ATTRIBUTION, "notices": NOTICES, **body,
+            "license": LICENSE, "attribution": ATTRIBUTION, "notices": notices(body), **body,
         }
         text = json.dumps(tile, ensure_ascii=False, separators=(",", ":"))
         path = out / "v1" / "refs" / f"{h}.json"

@@ -6,10 +6,12 @@ from pathlib import Path
 import pytest
 
 import make_tiles
+import municipal as mu
 import refs as rf
 import wikidata as wd
 import wikipedia as wp
 from test_make_tiles import HERE, POLY
+from test_municipal import CATALOG, TODAY, Server
 from test_wikipedia import SHRINE, TOWN
 
 RIVER = """滑川は、神奈川県鎌倉市を流れる二級河川である。鎌倉の町を南に流れ、由比ヶ浜で相模湾に注ぐ川である。
@@ -42,7 +44,8 @@ def made(tmp_path_factory):
     poly = out / "area.poly"
     poly.write_text(POLY, encoding="utf-8")
     ASKED.clear()
-    manifest = make_tiles.make(HERE / "fixture.osm", poly, out / "site", "2026-12-13T00:00:00Z", fetch, wikipedia=articles)
+    lists = lambda: mu.collect({"catalogs": [CATALOG]}, mu.State(), Server(), TODAY)  # noqa: E731
+    manifest = make_tiles.make(HERE / "fixture.osm", poly, out / "site", "2026-12-13T00:00:00Z", fetch, wikipedia=articles, municipal=lists)
     return out / "site", manifest
 
 
@@ -61,8 +64,21 @@ def test_a_spot_s_text_is_in_its_own_tile(made):
     site, _ = made
     tiles = refs_tiles(site)
     shrine = tiles["xn70z"]["spots"]["node/1"]
-    assert [e["part"] for e in shrine] == ["summary", "history", "legend"]
-    assert shrine[0]["title"] == "鶴岡八幡宮" and shrine[0]["license"] == "CC-BY-SA-4.0"
+    # The municipalities' lists first (the heritage, then the tourism), then the article's parts.
+    assert [(e["source"], e["part"]) for e in shrine] == [
+        ("municipal-heritage", "summary"), ("municipal-tourism", "summary"),
+        ("wikipedia", "summary"), ("wikipedia", "history"), ("wikipedia", "legend"),
+    ]
+    assert shrine[2]["title"] == "鶴岡八幡宮" and shrine[2]["license"] == "CC-BY-SA-4.0"
+    assert tiles["xn70z"]["notices"].keys() == {"CC-BY-SA-4.0", "CC-BY-4.0", "CC-BY-2.1-JP"}
+
+
+def test_the_operator_is_told_what_the_lists_gave(made):
+    _, manifest = made
+    told = manifest["refs"]["municipal"]
+    assert told["datasets"] == 3 and told["rows"]["municipal-heritage:matched"] == 1 and told["rows"]["municipal-tourism:matched"] == 1
+    assert manifest["refs"]["parts"]["municipal-heritage"] == 1
+    assert "_municipalState" in manifest
 
 
 def test_areas_go_in_every_tile_they_reach(made):
@@ -94,7 +110,8 @@ def test_the_refs_hash_leaves_the_time_out(made, tmp_path):
     _, manifest = made
     poly = tmp_path / "area.poly"
     poly.write_text(POLY, encoding="utf-8")
-    again = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-12-20T00:00:00Z", fetch, wikipedia=articles)
+    lists = lambda: mu.collect({"catalogs": [CATALOG]}, mu.State(), Server(), TODAY)  # noqa: E731
+    again = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-12-20T00:00:00Z", fetch, wikipedia=articles, municipal=lists)
     assert again["refsTiles"] == manifest["refsTiles"]
 
 

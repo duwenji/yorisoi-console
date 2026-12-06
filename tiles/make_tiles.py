@@ -42,6 +42,7 @@ from shapely.geometry import LineString, MultiPolygon, Polygon, box
 from shapely.prepared import prep
 
 import events as ev
+import municipal as mu
 import places as pl
 import refs as rf
 import wikidata as wd
@@ -369,22 +370,26 @@ def make(
     events: "Callable[[], ev.Collected] | None" = None,
     places: "Callable[[], tuple[dict[str, list[dict]], dict]] | None" = None,
     wikipedia: "Callable[[dict[str, bool]], tuple[wp.State, wp.Report]] | None" = None,
+    municipal: "mu.Collect | None" = None,
 ) -> dict:
     """The tiles; [wikidata] brings the items of the spots' ids up to date (REQ-WIKIDATA F-7b: while `read` runs),
     [events] collects the local events (REQ-LOCAL-EVENTS F-6a: while `read` runs too), [places] gives
     each tile's towns' readings and their report, and [wikipedia] brings the articles of the spots and the
     towns, rivers and roads up to date for the `refs` layer (API-SPOT-TILES ST-15, after the Wikidata items:
-    they name the articles)."""
+    they name the articles), and [municipal] collects the municipalities' 観光施設一覧 and 文化財一覧 for it too
+    (REQ-SPOT-REFERENCES F-6〜F-10)."""
     state, report = None, None
     collected, failure = None, None
     readings, readings_report = {}, None
     areas: list[rf.Area] = []
-    with ThreadPoolExecutor(4) as pool:
+    lists, lists_failure = None, None
+    with ThreadPoolExecutor(5) as pool:
         ids = (lambda: scan_ids(pbf) | rf.area_wikidata_ids(pbf)) if wikipedia else (lambda: scan_ids(pbf))
         fetching = pool.submit(lambda: wikidata(ids())) if wikidata else None
         collecting = pool.submit(events) if events else None
         naming = pool.submit(places) if places else None
         reading_areas = pool.submit(rf.read_areas, pbf) if wikipedia else None
+        listing = pool.submit(municipal) if wikipedia and municipal else None
         found, signals = read(pbf)
         if naming:
             readings, readings_report = naming.result()
@@ -392,6 +397,11 @@ def make(
             state, report = fetching.result()
         if reading_areas:
             areas = reading_areas.result()
+        if listing:
+            try:
+                lists = listing.result()
+            except Exception as e:  # noqa: BLE001 - the refs go on with the articles only
+                lists_failure = f"{type(e).__name__}: {e}"
         if collecting:
             try:
                 collected = collecting.result()
@@ -400,6 +410,7 @@ def make(
     tiles: dict[str, dict[str, list]] = defaultdict(lambda: {"spots": [], "facilities": [], "shops": [], "signals": []})
     with_wikidata = 0
     spot_titles: list[tuple[str, float, float, str]] = []
+    named_spots: list[mu.Spot] = []
     for w in found:
         bucket = {"facility": "facilities", "spot": "spots", "shop": "shops"}[w.what[0]]
         e = element(w, state)
@@ -407,6 +418,8 @@ def make(
         tiles[encode(w.lat, w.lon)][bucket].append(e)
         if w.what[0] == "spot" and (title := rf.spot_title(w.tags, e.get("wikidata"))):
             spot_titles.append((e["id"], w.lat, w.lon, title))
+        if lists is not None and w.what[0] == "spot" and (keys := mu.spot_keys(w.tags)):
+            named_spots.append((e["id"], w.lat, w.lon, keys))
     for lat, lon in sorted(signals):
         tiles[encode(lat, lon)]["signals"].append((round(lat, 5), round(lon, 5)))
 
@@ -445,12 +458,15 @@ def make(
         manifest["counts"]["signals"] += len(t["signals"])
     if events:
         write_events(out, found, collected, failure, timestamp, generated, manifest)
-    articles = write_refs(out, spot_titles, areas, state, wikipedia, generated, manifest) if wikipedia else None
+    found_lists = (lists, lists_failure, named_spots)
+    articles = write_refs(out, spot_titles, areas, state, wikipedia, generated, manifest, found_lists) if wikipedia else None
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     if state is not None:
         manifest["_state"] = state
     if articles is not None:
         manifest["_refsState"] = articles
+    if lists is not None and "refsTiles" in manifest:
+        manifest["_municipalState"] = lists.state
     if collected is not None and "eventTiles" in manifest:
         manifest["_eventsState"] = collected.state
     return manifest
@@ -459,19 +475,27 @@ def make(
 def write_refs(
     out: Path, spot_titles: list[tuple[str, float, float, str]], areas: list[rf.Area], state: "wd.State | None",
     wikipedia: "Callable[[dict[str, bool]], tuple[wp.State, wp.Report]]", generated: str, manifest: dict,
+    lists: "tuple[mu.Collected | None, str | None, list[mu.Spot]]" = (None, None, []),
 ) -> "wp.State | None":
     """The `refs` layer (API-SPOT-TILES ST-15) and what the operator is told; on a failure, only that (last week's layer stays).
-    The articles to keep for next week, unless they are last week's (F-5)."""
+    The articles to keep for next week, unless they are last week's (F-5). [lists] are the municipalities' rows, why they
+    couldn't be had, and the spots to tie them to (REQ-SPOT-REFERENCES F-8)."""
+    collected, lists_failure, named_spots = lists
     try:
         area_titles = [(a, t) for a in areas if (t := rf.area_title(a, state))]
         titles = {t: True for _, t in area_titles} | {t: False for *_, t in spot_titles}
         articles, report = wikipedia(titles)
-        layer, built = rf.layer(spot_titles, area_titles, articles, encode)
+        municipal = {}
+        if collected is not None:
+            where = {sid: (lat, lon) for sid, lat, lon, _ in named_spots}
+            municipal = {sid: (*where[sid], es) for sid, es in mu.match(collected, named_spots).items()}
+        layer, built = rf.layer(spot_titles, area_titles, articles, encode, municipal)
         manifest["refsTiles"] = rf.write(out, layer, generated, built)
     except Exception as e:  # noqa: BLE001 - the spot tiles go on without the refs
         manifest["refs"] = {"failed": f"{type(e).__name__}: {e}"}
         return None
-    manifest["refs"] = {"wikipedia": report.as_dict(), **built.as_dict()}
+    lists_report = collected.report.as_dict() if collected is not None else {"failed": lists_failure} if lists_failure else None
+    manifest["refs"] = {"wikipedia": report.as_dict(), **({"municipal": lists_report} if lists_report else {}), **built.as_dict()}
     return None if report.stale else articles
 
 
@@ -535,6 +559,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--events-config", type=Path, default=Path(__file__).with_name("events_config.json"))
     p.add_argument("--isj-cache", default=None, help="where the 位置参照情報 zips are kept: a folder or s3://<bucket>/<prefix>")
     p.add_argument("--wikipedia-state", default=None, help="where the fetched Wikipedia articles are kept: a file or s3://<bucket>/<key>")
+    p.add_argument("--municipal-state", default=None, help="where the fetched 観光施設一覧 and 文化財一覧 are kept (with --wikipedia-state): a file or s3://<bucket>/<key>")
     p.add_argument("--places-state", default=None, help="where last week's towns' readings and the postal code data are kept: a folder or s3://<bucket>/<prefix>")
     a = p.parse_args(argv)
     ts = a.timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -557,7 +582,14 @@ def main(argv: list[str]) -> None:
     if a.wikipedia_state:
         kept = wp.State.from_json(load(a.wikipedia_state))
         articles = lambda titles: wp.Fetcher().refresh(titles, kept)  # noqa: E731
-    m = make(a.pbf, a.poly, a.out, ts, fetch, collect, name, articles)
+    lists = None
+    if a.wikipedia_state and a.municipal_state:
+        config = json.loads(a.events_config.read_text(encoding="utf-8"))
+        lists = lambda: mu.collect(config, mu.State.from_json(load(a.municipal_state)), ev.Http().get)  # noqa: E731
+    m = make(a.pbf, a.poly, a.out, ts, fetch, collect, name, articles, lists)
+    if a.municipal_state and "_municipalState" in m:
+        save(a.municipal_state, m.pop("_municipalState").to_json())
+    m.pop("_municipalState", None)
     if a.wikipedia_state and "_refsState" in m:
         save(a.wikipedia_state, m.pop("_refsState").to_json())
     m.pop("_refsState", None)

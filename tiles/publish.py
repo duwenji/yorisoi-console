@@ -135,9 +135,11 @@ The towns' readings in the base tiles (`places`) are made by the operator (yoris
 REFS_LICENSE = """
 The refs layer (v1/refs/) is NOT part of the database above: it is text from the Japanese Wikipedia
 (https://ja.wikipedia.org/), available under CC BY-SA 4.0
-(https://creativecommons.org/licenses/by-sa/4.0/). The operator (yorisoi) cut and tidied it (removed
-readings, footnote marks and contact details, and shortened it at a sentence's end); the layer is
-made available under CC BY-SA 4.0 too. Each entry names its article (`title`, `url`).
+(https://creativecommons.org/licenses/by-sa/4.0/), and from the municipalities' open data
+(観光施設一覧・文化財一覧, under CC BY 4.0, CC BY 2.1 JP or CC0 1.0, as each entry's `license` says). The
+operator (yorisoi) cut and tidied it (removed readings, footnote marks and contact details, and
+shortened it at a sentence's end); the layer is made available under CC BY-SA 4.0 too. Each entry names
+its source (`publisher`, `title`, `url`) and its license.
 """
 
 POINTS_LICENSE = """
