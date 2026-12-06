@@ -29,6 +29,7 @@ import json
 import math
 import re
 import sys
+import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -364,6 +365,15 @@ def order(e: dict) -> tuple[int, int]:
     return ({"node": 0, "way": 1, "relation": 2}[kind], int(number))
 
 
+def timed(step: str, fn: Callable):
+    """[fn]'s result, with how long it took logged as `{"event": "timing", ...}`, so the operator sees where the batch spends its time."""
+    start = time.monotonic()
+    try:
+        return fn()
+    finally:
+        print(json.dumps({"event": "timing", "step": step, "seconds": round(time.monotonic() - start)}), flush=True)
+
+
 def make(
     pbf: Path, poly: Path, out: Path, timestamp: str,
     wikidata: "Callable[[set[str]], tuple[wd.State, wd.Report]] | None" = None,
@@ -385,12 +395,12 @@ def make(
     lists, lists_failure = None, None
     with ThreadPoolExecutor(5) as pool:
         ids = (lambda: scan_ids(pbf) | rf.area_wikidata_ids(pbf)) if wikipedia else (lambda: scan_ids(pbf))
-        fetching = pool.submit(lambda: wikidata(ids())) if wikidata else None
-        collecting = pool.submit(events) if events else None
-        naming = pool.submit(places) if places else None
-        reading_areas = pool.submit(rf.read_areas, pbf) if wikipedia else None
-        listing = pool.submit(municipal) if wikipedia and municipal else None
-        found, signals = read(pbf)
+        fetching = pool.submit(lambda: (lambda found_ids: timed("wikidata", lambda: wikidata(found_ids)))(timed("wikidata_ids", ids))) if wikidata else None
+        collecting = pool.submit(timed, "events", events) if events else None
+        naming = pool.submit(timed, "places", places) if places else None
+        reading_areas = pool.submit(timed, "areas", lambda: rf.read_areas(pbf)) if wikipedia else None
+        listing = pool.submit(timed, "municipal", municipal) if wikipedia and municipal else None
+        found, signals = timed("read", lambda: read(pbf))
         if naming:
             readings, readings_report = naming.result()
         if fetching:
@@ -423,6 +433,7 @@ def make(
     for lat, lon in sorted(signals):
         tiles[encode(lat, lon)]["signals"].append((round(lat, 5), round(lon, 5)))
 
+    written = time.monotonic()
     hashes = covering(read_poly(poly)) | set(tiles)
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = {"osmTimestamp": timestamp, "generatedAt": generated, "tiles": {}, "counts": defaultdict(int)}
@@ -456,8 +467,9 @@ def make(
         for key in ("spots", "facilities", "shops"):
             manifest["counts"][key] += len(t[key])
         manifest["counts"]["signals"] += len(t["signals"])
+    print(json.dumps({"event": "timing", "step": "write_base", "seconds": round(time.monotonic() - written)}), flush=True)
     if events:
-        write_events(out, found, collected, failure, timestamp, generated, manifest)
+        timed("write_events", lambda: write_events(out, found, collected, failure, timestamp, generated, manifest))
     found_lists = (lists, lists_failure, named_spots)
     articles = write_refs(out, spot_titles, areas, state, wikipedia, generated, manifest, found_lists) if wikipedia else None
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -484,13 +496,13 @@ def write_refs(
     try:
         area_titles = [(a, t) for a in areas if (t := rf.area_title(a, state))]
         titles = {t: True for _, t in area_titles} | {t: False for *_, t in spot_titles}
-        articles, report = wikipedia(titles)
+        articles, report = timed("wikipedia", lambda: wikipedia(titles))
         municipal = {}
         if collected is not None:
             where = {sid: (lat, lon) for sid, lat, lon, _ in named_spots}
             municipal = {sid: (*where[sid], es) for sid, es in mu.match(collected, named_spots).items()}
-        layer, built = rf.layer(spot_titles, area_titles, articles, encode, municipal)
-        manifest["refsTiles"] = rf.write(out, layer, generated, built)
+        layer, built = timed("refs_layer", lambda: rf.layer(spot_titles, area_titles, articles, encode, municipal))
+        manifest["refsTiles"] = timed("write_refs", lambda: rf.write(out, layer, generated, built))
     except Exception as e:  # noqa: BLE001 - the spot tiles go on without the refs
         manifest["refs"] = {"failed": f"{type(e).__name__}: {e}"}
         return None
