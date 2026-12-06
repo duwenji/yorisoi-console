@@ -460,6 +460,19 @@ export class ConsoleApp extends Construct {
     consoleFn.addEnvironment('DRAFT_CHECK_FUNCTION', draftCheck.functionName);
     draftCheck.grantInvoke(consoleFn);
 
+    // Both reviews turn away a channel's own agent.sources on the operator's exclusion list (platform AGENT A-9).
+    // Where there are no spot tiles there is no list, and the sources aren't checked against it.
+    if (tiles) {
+      for (const fn of [validator, draftCheck]) {
+        fn.addEnvironment('TILES_BUCKET', tiles.bucket);
+        fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [`arn:${stack.partition}:s3:::${tiles.bucket}/web-exclusion.json`] }));
+        // With ListBucket on the key, a list not delivered yet is NoSuchKey rather than AccessDenied.
+        fn.addToRolePolicy(new iam.PolicyStatement({
+          actions: ['s3:ListBucket'], resources: [`arn:${stack.partition}:s3:::${tiles.bucket}`], conditions: { StringLike: { 's3:prefix': ['web-exclusion.json'] } },
+        }));
+      }
+    }
+
     // The preparer's samples for the review (DES-016): the validator's code, started by the console API without
     // waiting. It reads the tiles' delivered files, so it is only where the spot tiles are.
     if (tiles) {

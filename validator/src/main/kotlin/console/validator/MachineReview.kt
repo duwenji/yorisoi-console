@@ -24,6 +24,8 @@ import io.github.duwenji.yorisoi.core.format.PackageRef
 import io.github.duwenji.yorisoi.core.format.PublisherChange
 import io.github.duwenji.yorisoi.core.format.StationCheck
 import io.github.duwenji.yorisoi.core.format.StationValidator
+import io.github.duwenji.yorisoi.core.format.agentWarnings
+import io.github.duwenji.yorisoi.core.web.ExclusionList
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -89,9 +91,16 @@ sealed interface Outcome {
         val samplePrompts: String,
         val listing: ChannelListing,
         val collections: List<CollectionResult>,
+        /** What doesn't fail it but the publisher should know (API-001 C-19; AGENT A-9). */
+        val warnings: List<Finding> = emptyList(),
     ) : Outcome
 
-    data class Failed(val findings: List<Finding>, val version: Int?, val collections: List<CollectionResult> = emptyList()) : Outcome
+    data class Failed(
+        val findings: List<Finding>,
+        val version: Int?,
+        val collections: List<CollectionResult> = emptyList(),
+        val warnings: List<Finding> = emptyList(),
+    ) : Outcome
 }
 
 /** What the console knows about a collection submission (DM-001). */
@@ -156,17 +165,32 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.85.0, sanpoguide prompts 5.4.0, cycleguide prompts 0.22.0"
+    const val VALIDATOR = "core-format 2.87.0, sanpoguide prompts 5.4.0, cycleguide prompts 0.22.0"
     const val MAX_PACKAGE = 2 * 1024 * 1024
+
+    /** A-9's warning: what the channel's `agent` names that does nothing (scenes A-7 turns off, a plan that never prepares). */
+    const val AGENT_UNUSED = "agent_unused"
     const val MAX_ICON = 100 * 1024
     const val MAX_ICON_SIDE = 256
 
     /** DES-007 J-5: all of a collection's outside resources are read within this. */
     const val EXTERNAL_BUDGET_MS = 10 * 60 * 1000L
 
-    /** [verifier] reads the publisher's signature: a draft's review takes any (DES-014 R-17); the collections it uses are always verified. */
-    fun review(upload: Upload, zip: ByteArray, icon: ByteArray, catalog: Catalog = Catalog.NONE, verifier: Ed25519Verifier = JcaEd25519): Outcome {
+    /**
+     * [verifier] reads the publisher's signature: a draft's review takes any (DES-014 R-17); the collections it uses are always verified.
+     * [exclusion] is the operator's list of pages not to read (AGENT A-25): a channel's own `agent.sources` on it are turned away (A-9);
+     * null when it can't be read, and then they aren't checked against it.
+     */
+    fun review(
+        upload: Upload,
+        zip: ByteArray,
+        icon: ByteArray,
+        catalog: Catalog = Catalog.NONE,
+        verifier: Ed25519Verifier = JcaEd25519,
+        exclusion: ExclusionList? = null,
+    ): Outcome {
         val findings = mutableListOf<Finding>()
+        var warnings = emptyList<Finding>()
         var version: Int? = null
         var passed: Outcome.Passed? = null
         var collections = emptyList<CollectionResult>()
@@ -187,17 +211,29 @@ object MachineReview {
                     upload.latestApprovedVersion?.let { latest ->
                         if (manifest.version <= latest) findings += Finding("version_not_newer", "version ${manifest.version} is not after the approved $latest")
                     }
+                    findings += excludedSources(manifest.agent.sources.map { it.urls }, exclusion)
+                    warnings = manifest.agentWarnings().map { Finding(AGENT_UNUSED, it) }
                     val resolved = resolveCollections(upload, result, catalog)
                     collections = resolved.results
                     resolved.rejection?.let { (code, detail) -> findings += Finding(code, detail) }
                     if (findings.isEmpty()) {
-                        passed = Outcome.Passed(manifest.version, sha256Hex(zip), zip.size, "", samplePrompts(result), resolved.listing, collections)
+                        passed = Outcome.Passed(manifest.version, sha256Hex(zip), zip.size, "", samplePrompts(result), resolved.listing, collections, warnings)
                     }
                 }
             }
         }
         findings += iconFindings(icon)
-        return if (findings.isEmpty()) passed!!.copy(iconSha256 = sha256Hex(icon)) else Outcome.Failed(findings.take(100), version, collections)
+        return if (findings.isEmpty()) passed!!.copy(iconSha256 = sha256Hex(icon)) else Outcome.Failed(findings.take(100), version, collections, warnings)
+    }
+
+    /** AGENT A-9: a channel's own source on the operator's exclusion list is turned away, as `bad_value` like the other `agent` errors. */
+    internal fun excludedSources(sources: List<List<String>>, exclusion: ExclusionList?): List<Finding> {
+        if (exclusion == null) return emptyList()
+        return sources.flatMapIndexed { i, urls ->
+            urls.mapNotNull { url ->
+                exclusion.match(url)?.let { Finding("bad_value", "agent.sources[$i].urls \"$url\" is on the exclusion list (${it.kind}) (version ${exclusion.version})") }
+            }
+        }
     }
 
     private class Resolved(val results: List<CollectionResult>, val rejection: Pair<String, String>?, val listing: ChannelListing)
