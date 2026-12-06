@@ -15,6 +15,10 @@ week. When the manifest has no `eventTiles` (the events failed, F-6b), last week
 stay as they were. With TOPIC_ARN in the environment, the week's summary of the events goes to
 the operator (F-21, F-22).
 
+The refs layer (platform API-SPOT-TILES ST-15) is published by its own list too, `refsTiles`, and
+isn't counted in the drop check. When the manifest has no `refsTiles` (the articles failed), last
+week's refs tiles stay as they were.
+
 The other delivered files (the municipalities' representative points, platform AGENT A-14) are
 put at their own paths when their content changed, and never deleted: a prefecture not made this
 week keeps last week's file.
@@ -115,11 +119,26 @@ def keep_events(old: dict | None, new: dict) -> dict:
     return {**new, "eventTiles": old["eventTiles"], "events": {**(new.get("events") or {}), **kept, "kept": True}}
 
 
+def keep_refs(old: dict | None, new: dict) -> dict:
+    """When the refs failed (no `refsTiles`), last week's refs layer stays."""
+    if "refsTiles" in new or not old or "refsTiles" not in old:
+        return new
+    return {**new, "refsTiles": old["refsTiles"], "refs": {**(new.get("refs") or {}), "kept": True}}
+
+
 PLACES_LICENSE = """
 The towns' readings in the base tiles (`places`) are made by the operator (yorisoi) from MLIT's
 位置参照情報 (大字・町丁目レベル) and Japan Post's postal code data: 位置参照情報（国土交通省）と
 郵便番号データ（日本郵便株式会社、{ken_all}）を加工して作成
 {isj}"""
+
+REFS_LICENSE = """
+The refs layer (v1/refs/) is NOT part of the database above: it is text from the Japanese Wikipedia
+(https://ja.wikipedia.org/), available under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/). The operator (yorisoi) cut and tidied it (removed
+readings, footnote marks and contact details, and shortened it at a sentence's end); the layer is
+made available under CC BY-SA 4.0 too. Each entry names its article (`title`, `url`).
+"""
 
 POINTS_LICENSE = """
 The municipalities' representative points (municipality-points/) are made from MLIT's 位置参照情報
@@ -138,6 +157,8 @@ def license_text(manifest: dict) -> str:
     places = manifest.get("places") or {}
     if places.get("towns"):
         events += PLACES_LICENSE.format(ken_all=places["kenAll"], isj="".join(f"- {f}\n" for f in places.get("isjFiles", [])))
+    if manifest.get("refsTiles"):
+        events += REFS_LICENSE
     if any(k.startswith("municipality-points/") for k in manifest.get("files", {})):
         events += POINTS_LICENSE
     return LICENSE.format(timestamp=manifest["osmTimestamp"], events=events)
@@ -197,10 +218,14 @@ def main(argv: list[str]) -> int:
         return 2
 
     new = keep_events(old, new)
+    new = keep_refs(old, new)
     new, files = keep_files(old, new, delivered(a.out))
     upload, delete = changes(old, new)
     if "eventTiles" in new:
         up, down = changes(old, new, "eventTiles")
+        upload, delete = upload + up, delete + down
+    if "refsTiles" in new:
+        up, down = changes(old, new, "refsTiles")
         upload, delete = upload + up, delete + down
 
     def put(key: str) -> None:
@@ -235,6 +260,9 @@ def main(argv: list[str]) -> int:
     print(json.dumps({"event": "published", "uploaded": len(upload), "deleted": len(delete), "files": len(files), "tiles": len(new["tiles"]), **new["counts"]}), flush=True)
     if (topic := os.environ.get("TOPIC_ARN")) and (text := summary(new)):
         boto3.client("sns").publish(TopicArn=topic, Subject="Yorisoi spot tiles: 地域の催しのまとめ", Message=text)
+    if (new.get("refs") or {}).get("failed") or (new.get("refs") or {}).get("wikipedia", {}).get("stale"):
+        print(json.dumps({"event": "refs_stale", **(new.get("refs") or {})}, ensure_ascii=False), flush=True)
+        return 3
     if new.get("wikidata", {}).get("stale"):
         print(json.dumps({"event": "wikidata_stale", **new["wikidata"]}), flush=True)
         return 3
