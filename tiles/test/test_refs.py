@@ -137,3 +137,12 @@ def test_a_city_s_item_is_no_area():
     city = wd.compact({"id": "Q5", "sitelinks": {"jawiki": {"title": "鎌倉市"}}, "claims": {"P31": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": {"id": "Q1059478"}}}}]}})
     a = rf.Area("node", 1, "town", "鎌倉", {"name": "鎌倉", "place": "suburb", "wikidata": "Q5"})
     assert rf.area_title(a, wd.State({"Q5": city}, {})) is None
+
+
+def test_every_license_of_the_schema_has_its_notice():
+    import os
+
+    path = Path(os.environ["SPOT_REFS_SCHEMA"]) if "SPOT_REFS_SCHEMA" in os.environ else HERE.parents[2] / "yorisoi-platform" / "docs" / "contracts" / "api" / "spot-refs.schema.json"
+    if not path.is_file():
+        pytest.skip(f"no schema at {path}")
+    assert set(rf.NOTICES) == set(json.loads(path.read_text(encoding="utf-8"))["$defs"]["license"]["enum"])

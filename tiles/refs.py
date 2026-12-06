@@ -30,7 +30,9 @@ NOTICES = {
     "CC-BY-SA-4.0": "Wikipedia の記事をもとに改変（CC BY-SA 4.0）",
     "CC-BY-4.0": "各自治体のオープンデータをもとに改変（CC BY 4.0）",
     "CC-BY-2.1-JP": "各自治体のオープンデータをもとに改変（CC BY 2.1 JP）",
+    "CC-BY": "各自治体のオープンデータをもとに改変（CC BY）",
     "CC0-1.0": "各自治体のオープンデータをもとに改変（CC0 1.0）",
+    "PDL-1.0": "各自治体のオープンデータをもとに改変（公共データ利用規約 第1.0版）",
 }
 SPOT_PARTS = ("summary", "history", "legend")
 AREA_PARTS = ("summary", "history")

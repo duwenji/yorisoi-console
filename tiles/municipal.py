@@ -61,8 +61,10 @@ def column(name: str) -> str:
 
 
 def license_of(pkg: dict) -> str | None:
-    """The license as the `refs` entries name it, or None when it isn't known to be CC BY or CC0 (F-10)."""
-    if ev.license_of(pkg) is None:  # not one the batch may use at all (non-commercial, no derivatives, share-alike)
+    """The license as the `refs` entries name it (as the events layer does), or None when it isn't known to be
+    CC BY, CC0 or the 公共データ利用規約 (F-10)."""
+    found = ev.license_of(pkg)
+    if found is None:  # not one the batch may use (non-commercial, no derivatives, share-alike, unknown)
         return None
     v = f"{pkg.get('license_id') or ''} {pkg.get('license_title') or ''}".lower()
     if re.search(r"cc0|cc-zero|public domain", v):
@@ -71,7 +73,7 @@ def license_of(pkg: dict) -> str | None:
         return "CC-BY-4.0"
     if re.search(r"by-21|2\.1", v):
         return "CC-BY-2.1-JP"
-    return None  # a CC BY without its version, 公共データ利用規約 and others: not a license the entries can name
+    return found  # CC-BY (a CC BY without its version) or PDL-1.0
 
 
 # ---- the catalogs (F-6, F-10) ----

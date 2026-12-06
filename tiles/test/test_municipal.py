@@ -33,11 +33,11 @@ def pkg(name, title, csv_url, license_id="cc-by-40-intl", license_title="Creativ
 PACKAGES = {
     "文化財": [pkg("haebaru-heritage", "文化財一覧", "https://town.example/heritage.csv"),
             pkg("haebaru-stats", "文化財の件数", "https://town.example/stats.csv"),
-            pkg("haebaru-pdl", "文化財一覧（PDL）", "https://town.example/pdl.csv", "PDL1.0", "Public Data License 1.0")],
+            pkg("haebaru-other", "文化財一覧（その他）", "https://town.example/other.csv", "other-at", "Other (Attribution)")],
     "観光施設": [pkg("haebaru-tourism", "観光施設一覧", "https://town.example/tourism.csv", "cc-by-21-jp", "Creative Commons Attribution 2.1 JP"),
              pkg("haebaru-nc", "観光施設一覧（非営利）", "https://town.example/nc.csv", "cc-by-nc", "Creative Commons Non-Commercial")],
 }
-FILES = {"heritage.csv": HERITAGE, "stats.csv": NOT_A_LIST, "pdl.csv": HERITAGE, "tourism.csv": TOURISM, "nc.csv": TOURISM}
+FILES = {"heritage.csv": HERITAGE, "stats.csv": NOT_A_LIST, "other.csv": HERITAGE, "tourism.csv": TOURISM, "nc.csv": TOURISM}
 
 
 class Server:
@@ -69,12 +69,14 @@ def collected(server=None, state=None):
     return mu.collect({"catalogs": [CATALOG]}, state or mu.State(), server or Server(), TODAY)
 
 
-def test_only_the_lists_with_a_known_cc_by_or_cc0_are_read():
+def test_only_the_lists_with_a_known_cc_by_cc0_or_pdl_are_read():
     c = collected()
     assert sorted(c.state.datasets) == ["https://town.example/heritage.csv", "https://town.example/stats.csv", "https://town.example/tourism.csv"]
     assert c.report.skipped["municipal-heritage:license"] == 1 and c.report.skipped["municipal-tourism:license"] == 1
     assert c.report.skipped["municipal-heritage:not_standard"] == 1, "a dataset of counts isn't a list"
-    assert mu.license_of({"license_id": "cc-by", "license_title": "Creative Commons Attribution"}) is None, "no version to name"
+    assert mu.license_of({"license_id": "cc-by", "license_title": "Creative Commons Attribution"}) == "CC-BY", "no version to name"
+    assert mu.license_of({"license_id": "PDL1.0", "license_title": "Public Data License 1.0"}) == "PDL-1.0"
+    assert mu.license_of({"license_id": "cc-by-21-jp", "license_title": "Creative Commons Attribution 2.1 JP"}) == "CC-BY-2.1-JP"
     assert mu.license_of({"license_id": "CC-BY-4.0", "license_title": "クリエイティブ・コモンズ 表示（CC BY）"}) == "CC-BY-4.0"
 
 
