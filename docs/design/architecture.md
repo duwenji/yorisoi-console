@@ -269,6 +269,8 @@ flowchart LR
 | 警報・知らせの宛先 | 開発者の Gmail | `alerts@yorisoi-guide.com`（A-27） |
 | 費用の上限の通知 | 月 5 USD | タグ `environment=prod` に月 60 USD、アカウント全体に月 80 USD（A-27） |
 | 運営の AI の月の予算 | 10 USD | 30 USD（A-27） |
+| 決まった時刻の実行 | 承認済みのリストの公開（毎日）だけ。タイル・台帳の候補・季節の観測・回数の分布は手で動かす（A-30） | すべて |
+| スポットのタイルの範囲 | 関東（茨城・栃木・群馬・埼玉・千葉・東京・神奈川）。2 vCPU・8GB（A-30） | 日本。4 vCPU・16GB |
 | アプリ | デバッグ版がつなぐ。開発用のリストを内蔵する（A-29） | リリース版（内部テスト・クローズドテストを含む）がつなぐ。本番のリストを内蔵する（A-29） |
 
 配備の手順は [docs/operations/deploy.md](../operations/deploy.md)、鍵の手順は [docs/operations/keys.md](../operations/keys.md)、費用は [docs/operations/cost.md](../operations/cost.md)。
@@ -355,6 +357,7 @@ flowchart LR
 | A-26 | アカウントの守り | A-2 に加えて、S3 の公開をアカウント全体で防ぐ（Block Public Access）、IAM Access Analyzer（外からのアクセス）、ルートユーザーのログインと IAM の変更の知らせ、コストの異常の検出、GuardDuty（基本の検出と S3 の保護。開発用の資源も一緒に見る）を有効にし、知らせはすべて `alerts@` に送る。スタック `YorisoiAccountGuard`（東京と us-east-1。ルートのログイン・IAM の変更は us-east-1 に届く）が知らせのルールと SNS を作る。アカウントに IAM ユーザーは置かず、人の操作は SSO だけにする（例外は A-25 の SMTP）。Security Hub・Config・Inspector・Macie・Detective は入れない（1 人で回すには知らせが多く、月 5〜15 USD 増える）。運営が 2 人になったとき、または本番を移すとき（未決事項 No.9）に考え直す |
 | A-27 | 監視と予算 | 本番の各スタックの警報（中継 4・タイル・スタジオ 4・管理システム 2）と予算の知らせは `alerts@yorisoi-guide.com` に送り、配備のあと SNS の確認のリンクを開く。AWS Budgets は、タグ `environment=prod` に月 60 USD、アカウント全体に月 80 USD で、実績 80%・予測 100% で知らせる（コスト配分タグ `environment`・`project` を有効にする）。運営の AI の月の予算（中継の `monthlyBudgetUsd`）は本番 30 USD から始め、日ごとの回数の分布を見て上げる。費用の見込みは [費用](../operations/cost.md) |
 | A-28 | 本番の WAF | 本番のウェブ ACL は 1 つ（東京のリージョン）にし、ユーザープール・中継・スタジオにつなぐ。中継のスタックが作って ARN を Parameter Store に置き、スタジオと管理システムがそれを読んでつなぐ（`infra/lib/waf.ts`）。送信元ごとの回数の制限は、要求の宛先（Host）で絞ったルールを用途ごとに置いて分ける（5 分 300 回、A-18・A-21・A-23）。Amazon の IP の評判のルールも付ける。費用は [費用](../operations/cost.md)「本番の WAF」 |
+| A-30 | 開発用の環境は使うときだけ動かす | 開発用は、アプリを試すときに要るものだけを、要るときに手で動かす（時間と費用を減らすため）。① 決まった時刻の実行は、承認済みのリストの公開（毎日。リストの有効期間 14 日を保つため）だけを残し、スポットのタイル（毎週）・台帳の候補（毎年）・季節の観測（毎時）・回数の分布（毎日）のスケジュールは無効にして置く（`tiles-config.ts`・`relay-config.ts` の `scheduled`）。動かし方は [スポットのタイルの手順](../operations/spot-tiles.md)「いま作る」・[運営の AI の手順](../operations/ai-relay.md)「回数の分布を見る」 ② スポットのタイルは関東の抽出から作り、自治体のイベント一覧・観光施設と文化財の一覧・位置参照情報（町名の読み・自治体の位置）も関東の 7 都県（JIS 8〜14、`prefectures`）の分だけ読む ③ タイルのタスクは 2 vCPU・8GB。関東の外で試すときは、本番を使うリリース版で試す |
 | A-29 | アプリに内蔵するリスト | 両アプリは、デバッグ版に開発用のリスト（`https://d32t2reyxml47d.cloudfront.net`）、リリース版に本番のリスト（`https://channels.yorisoi-guide.com`）の URL とリストIDを組み込み、利用者が入力しなくても一覧に出す（[platform API-CHANNEL-LIST「内蔵のリスト」](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-CHANNEL-LIST.md#内蔵のリスト)）。本番のリストに載るのは運営が承認したものだけなので、運営以外のチャンネルを本番で受け付け始める（未決事項 No.8）までは、運営は開発者本人のチャンネル（yorisoi-channels）だけを本番で承認する |
 
 ```mermaid

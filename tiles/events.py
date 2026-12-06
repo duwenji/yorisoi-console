@@ -244,8 +244,11 @@ def log(line: dict) -> None:
     print(json.dumps(line, ensure_ascii=False), flush=True)
 
 
-def collect(config: dict, state: State, get: Get, isj_store: "IsjStore", today: date | None = None) -> Collected:
-    """Steps F-1〜F-12 and F-15a: everything that needs the network, before the spots are read."""
+def collect(
+    config: dict, state: State, get: Get, isj_store: "IsjStore", today: date | None = None, prefectures: "set[int] | None" = None,
+) -> Collected:
+    """Steps F-1〜F-12 and F-15a: everything that needs the network, before the spots are read. With [prefectures]
+    (development's), only the lists whose publisher is in one of them."""
     today = today or datetime.now(JST).date()
     until = today + timedelta(days=DAYS)
     report = Report()
@@ -266,7 +269,10 @@ def collect(config: dict, state: State, get: Get, isj_store: "IsjStore", today: 
     new_state = State()
     candidates: list[Candidate] = []
     sources: dict[str, Dataset] = {}
-    todo = sorted((url, d) for url, d in datasets.items() if url not in blocked and d.dataset_id not in blocked)
+    todo = sorted(
+        (url, d) for url, d in datasets.items()
+        if url not in blocked and d.dataset_id not in blocked and in_prefectures(d.publisher, prefectures)
+    )
     log({"event": "events_lists", "lists": len(todo)})
     for done, (url, d) in enumerate(todo, start=1):
         if done % 50 == 0:
@@ -341,6 +347,11 @@ def _fetch_list(url: str, kept: dict | None, new_state: State, get: Get, report:
 def _code5(row: er.Row) -> str | None:
     code = re.sub(r"\D", "", er.norm(row.get("code")))
     return code[:5] if len(code) in (5, 6) else None
+
+
+def in_prefectures(publisher: str, prefectures: "set[int] | None") -> bool:
+    """Whether a list's publisher is in one of [prefectures]; any is when there are none (production's whole Japan)."""
+    return prefectures is None or isj.prefecture_of(publisher or "") in prefectures
 
 
 def _prefecture(row: er.Row) -> int | None:

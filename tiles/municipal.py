@@ -234,8 +234,9 @@ class Collected:
     report: Report
 
 
-def collect(config: dict, state: State, get: ev.Get, today: date | None = None) -> Collected:
-    """Steps F-6, F-7, F-9 and F-10: everything that needs the network, before the spots are read."""
+def collect(config: dict, state: State, get: ev.Get, today: date | None = None, prefectures: "set[int] | None" = None) -> Collected:
+    """Steps F-6, F-7, F-9 and F-10: everything that needs the network, before the spots are read. With [prefectures]
+    (development's), only the lists whose publisher is in one of them."""
     today = today or datetime.now(ev.JST).date()
     report = Report()
     blocked = set(config.get("refs_blocked", []))
@@ -252,7 +253,7 @@ def collect(config: dict, state: State, get: ev.Get, today: date | None = None) 
                         datasets.setdefault(url, Dataset(**d))
     new_state = State()
     items: list[Item] = []
-    todo = sorted((u, d) for u, d in datasets.items() if u not in blocked and d.page not in blocked)
+    todo = sorted((u, d) for u, d in datasets.items() if u not in blocked and d.page not in blocked and ev.in_prefectures(d.publisher, prefectures))
     report.datasets = len(todo)
     ev.log({"event": "refs_municipal_lists", "lists": len(todo)})
     for url, d in todo:

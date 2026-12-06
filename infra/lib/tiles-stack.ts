@@ -91,7 +91,12 @@ export class TilesStack extends Stack {
         streamPrefix: 'tiles',
         logGroup: new logs.LogGroup(this, 'BatchLogs', { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
       }),
-      environment: { BUCKET: bucket.bucketName, DISTRIBUTION_ID: distribution.distributionId, EXTRACT: config.extract },
+      environment: {
+        BUCKET: bucket.bucketName,
+        DISTRIBUTION_ID: distribution.distributionId,
+        EXTRACT: config.extract,
+        ...(config.prefectures ? { PREFECTURES: config.prefectures.join(' ') } : {}),
+      },
     });
     bucket.grantReadWrite(task.taskRole);
     bucket.grantDelete(task.taskRole);
@@ -104,6 +109,7 @@ export class TilesStack extends Stack {
 
     new scheduler.Schedule(this, 'Weekly', {
       description: 'Make the spot tiles from the week’s OpenStreetMap (API-SPOT-TILES S-5)',
+      enabled: config.scheduled,
       schedule: scheduler.ScheduleExpression.cron({ minute: '0', hour: config.schedule.hour, weekDay: config.schedule.weekDay, timeZone: TimeZone.ASIA_TOKYO }),
       target: new schedulerTargets.EcsRunFargateTask(cluster, {
         taskDefinition: task,
@@ -140,6 +146,7 @@ export class TilesStack extends Stack {
     );
     new scheduler.Schedule(this, 'Yearly', {
       description: "Make the ledger's candidates again (AGENT A-22); the operator decides each row",
+      enabled: config.scheduled,
       schedule: scheduler.ScheduleExpression.cron({ minute: '0', hour: '4', day: '1', month: '4', timeZone: TimeZone.ASIA_TOKYO }),
       target: new schedulerTargets.EcsRunFargateTask(cluster, {
         taskDefinition: ledgerTask,
@@ -191,6 +198,7 @@ export class TilesStack extends Stack {
     );
     new scheduler.Schedule(this, 'Hourly', {
       description: "Read JMA's long feed for the season's observations (AGENT A-27)",
+      enabled: config.scheduled,
       schedule: scheduler.ScheduleExpression.cron({ minute: '17', timeZone: TimeZone.ASIA_TOKYO }),
       target: new schedulerTargets.LambdaInvoke(seasonObs, {}),
     });
@@ -213,6 +221,7 @@ export class TilesStack extends Stack {
     new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
     new CfnOutput(this, 'ClusterName', { value: cluster.clusterName });
+    new CfnOutput(this, 'SeasonObsFunction', { value: seasonObs.functionName });
     new CfnOutput(this, 'TaskDefinition', { value: task.taskDefinitionArn });
     new CfnOutput(this, 'LedgerTaskDefinition', { value: ledgerTask.taskDefinitionArn });
     new CfnOutput(this, 'Subnets', { value: vpc.publicSubnets.map((s) => s.subnetId).join(',') });

@@ -15,6 +15,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Sequence
 
 import events as ev
 import isj
@@ -40,7 +41,7 @@ def csv_text(pref: isj.Prefecture) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write(out: Path, store: ev.IsjStore, prefectures: range = range(1, 48)) -> dict:
+def write(out: Path, store: ev.IsjStore, prefectures: "Sequence[int]" = range(1, 48)) -> dict:
     """Writes each prefecture's file under [out]; what was made and what failed."""
     folder = out / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
@@ -83,11 +84,13 @@ def main(argv: list[str]) -> None:
     p.add_argument("out", type=Path)
     p.add_argument("--isj-cache", required=True, help="where the 位置参照情報 zips are kept: a folder or s3://<bucket>/<prefix>")
     p.add_argument("--events-config", type=Path, default=Path(__file__).with_name("events_config.json"))
+    p.add_argument("--prefectures", type=int, nargs="*", default=None, help="only these prefectures (development's); all when left out")
     a = p.parse_args(argv)
     versions = json.loads(a.events_config.read_text(encoding="utf-8"))["isj"]
     cache = a.isj_cache.rstrip("/")
     store = ev.IsjStore(versions, lambda k: load(f"{cache}/{k}"), lambda k, b: save(f"{cache}/{k}", b, "application/zip"), ev.Http().get)
-    print(json.dumps({"event": "municipality_points", **write(a.out, store)}, ensure_ascii=False), flush=True)
+    made = write(a.out, store, sorted(a.prefectures) if a.prefectures else range(1, 48))
+    print(json.dumps({"event": "municipality_points", **made}, ensure_ascii=False), flush=True)
 
 
 if __name__ == "__main__":

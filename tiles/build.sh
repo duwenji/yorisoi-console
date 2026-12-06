@@ -1,7 +1,8 @@
 #!/bin/sh
 # The weekly batch of the spot tiles (platform API-SPOT-TILES S-6), run as the Fargate task's command.
 # BUCKET and DISTRIBUTION_ID come from the task's environment; PUBLISH_ARGS may be --force. EXTRACT is the
-# Geofabrik extract's path (asia/japan, or asia/japan/kanto for development).
+# Geofabrik extract's path (asia/japan, or asia/japan/kanto for development); PREFECTURES (development's: the
+# extract's, as `8 9 10`) narrows the event lists, the municipalities' lists and the 位置参照情報 to them.
 set -eu
 
 work=${WORK_DIR:-/data}
@@ -46,11 +47,12 @@ rm -rf out
 # API-SPOT-TILES「町名の読み」, REQ-SPOT-REFERENCES F-6).
 python /app/make_tiles.py filtered.osm.pbf japan.poly out --timestamp "$timestamp"   --wikidata-state "s3://$BUCKET/_state/wikidata.json.gz"   --events-state "s3://$BUCKET/_state/events.json.gz" --isj-cache "s3://$BUCKET/_state/isj" \
   --places-state "s3://$BUCKET/_state/places" --wikipedia-state "s3://$BUCKET/_state/wikipedia.json.gz" \
-  --municipal-state "s3://$BUCKET/_state/municipal.json.gz"
+  --municipal-state "s3://$BUCKET/_state/municipal.json.gz" ${PREFECTURES:+--prefectures $PREFECTURES}
 
 # The municipalities' representative points from the same 位置参照情報 (platform AGENT A-14); a
 # prefecture that can't be had keeps last week's file.
-python /app/municipality_points.py out --isj-cache "s3://$BUCKET/_state/isj"
+# shellcheck disable=SC2086
+python /app/municipality_points.py out --isj-cache "s3://$BUCKET/_state/isj" ${PREFECTURES:+--prefectures $PREFECTURES}
 
 echo '{"event":"publish"}'
 # shellcheck disable=SC2086

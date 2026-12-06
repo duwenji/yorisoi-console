@@ -296,3 +296,11 @@ def test_a_csv_unchanged_for_more_than_a_year_is_not_fetched():
     ]}
     found = ev.discover(CONFIG["catalogs"][0], lambda *a, **k: ckan([old]), TODAY)
     assert [d.url for d in found] == ["https://city.example/2026.csv", "https://city.example/undated.csv"]
+
+
+def test_development_reads_only_its_prefectures_lists():
+    # Development narrows the lists to its extract's prefectures by their publishers; production reads all.
+    assert ev.in_prefectures("東京都足立区", {8, 13, 14})
+    assert not ev.in_prefectures("大阪府大阪市", {8, 13, 14})
+    assert not ev.in_prefectures("", {13}), "a list whose publisher names no prefecture is left out"
+    assert ev.in_prefectures("大阪府大阪市", None)
