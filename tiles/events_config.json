@@ -4,6 +4,7 @@
     { "name": "東京都", "api": "https://catalog.data.metro.tokyo.lg.jp/api/3/action/package_search", "q": "title:イベント" }
   ],
   "blocked": [],
+  "refs_blocked": [],
   "exclude_words": [
     "講座", "教室", "研修", "相談", "検診", "健診", "説明会", "セミナー", "募集", "会議", "面接", "講習", "訓練",
     "講演", "学習会", "勉強会", "ワークショップ", "審議会", "委員会", "協議会", "選挙", "接種", "検査", "体験会"
