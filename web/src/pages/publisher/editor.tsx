@@ -13,6 +13,7 @@ import { ValidationView } from '../validation';
 import { STATE, upload } from './channels';
 import { Cues, Declarations } from './editor-cues';
 import { ChannelBasics, ChannelPrompts, ChannelTalk, CollectionBasics, OtherFields, TextField } from './editor-fields';
+import { ChannelAgent } from './editor-agent';
 import { Resources } from './editor-resources';
 
 // DES-014: making a channel or a collection on the screen. The draft is kept by the console
@@ -151,7 +152,7 @@ function Editor({ kind }: { kind: Kind }) {
           {notice && <p role="status">{notice}</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <nav className="editor-nav small">
-            {(kind === 'channel' ? ['基本', '話し方', 'プロンプト', '素材', 'きっかけ', '素材集', 'そのほか', '確かめる', '申請'] : ['基本', '素材', 'そのほか', '確かめる', '申請']).map((s) => (
+            {(kind === 'channel' ? ['基本', '話し方', '準備役', 'プロンプト', '素材', 'きっかけ', '素材集', 'そのほか', '確かめる', '申請'] : ['基本', '素材', 'そのほか', '確かめる', '申請']).map((s) => (
               <a key={s} href={`#${s}`}>{s}</a>
             ))}
           </nav>
@@ -161,6 +162,8 @@ function Editor({ kind }: { kind: Kind }) {
             <>
               <h2 id="話し方">話し方</h2>
               <ChannelTalk d={draft} edit={edit} />
+              <h2 id="準備役">準備役（その場で調べて話す）</h2>
+              <ChannelAgent d={draft} edit={edit} />
               <h2 id="プロンプト">プロンプト</h2>
               <ChannelPrompts d={draft} edit={edit} />
             </>

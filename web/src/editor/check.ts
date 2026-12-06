@@ -339,6 +339,7 @@ function channel(out: Problem[], d: Draft) {
       if (bothCalendar.length) out.push({ where: '話し方: 暦', message: `先に話すと話さないを重ねられません: ${bothCalendar.join('・')}` });
     }
   }
+  agent(out, m);
   oneOf(out, '話し方: 解説の長さ', getIn(m, ['guide', 'length']), V.guideLengths);
   if (typeof getIn(m, ['mood', 'tone']) !== 'boolean') out.push({ where: '話し方: 雰囲気', message: '合わせるかどうかを選んでください' });
   oneOf(out, '話し方: 背景音', getIn(m, ['mood', 'sound']), V.sounds);
@@ -360,6 +361,63 @@ function channel(out: Problem[], d: Draft) {
   resources(out, d, false);
   declarations(out, d);
   cues(out, d);
+}
+
+/** platform AGENT A-6・A-9 (core-format `ChannelAgent`): `agent` is optional; what the review turns away is shown here first. */
+function agent(out: Problem[], m: Json) {
+  const a = getIn(m, ['agent']);
+  if (a === undefined) return;
+  const where = '準備役';
+  if (typeof a !== 'object' || a === null || Array.isArray(a)) return void out.push({ where, message: '準備役の設定の形が違います' });
+  const o = a as Json;
+  const L = V.agentLimits;
+  const scenes = Object.keys(V.agentScenes);
+  if (o.mode !== undefined) oneOf(out, `${where}: 使う`, o.mode, ['off', 'plan']);
+  if (o.web !== undefined) oneOf(out, `${where}: ウェブのページ`, o.web, ['off', 'on']);
+  const chosen = o.scenes === undefined ? scenes : strings(o.scenes);
+  if (o.scenes !== undefined) list(out, `${where}: 場面`, o.scenes, scenes, 0, scenes.length);
+  if (o.paths !== undefined) {
+    const paths = strings(o.paths);
+    if (!Array.isArray(o.paths) || paths.length > L.paths) out.push({ where: `${where}: 筋の型`, message: `${L.paths} 個までの一覧にしてください` });
+    for (const p of paths) {
+      const parts = p.split('>');
+      if (parts.length < 2 || parts.length > 4) out.push({ where: `${where}: 筋の型 ${p}`, message: '場面を > でつなぎ 2〜4 個にしてください' });
+      else if (parts.some((x) => !scenes.includes(x))) out.push({ where: `${where}: 筋の型 ${p}`, message: '知らない場面があります' });
+      else if (parts.includes('spot') || parts.includes('story')) out.push({ where: `${where}: 筋の型 ${p}`, message: 'spot・story は筋の型に入れられません' });
+      else if (parts.some((x) => !chosen.includes(x))) out.push({ where: `${where}: 筋の型 ${p}`, message: '調べてよい場面にない場面があります' });
+    }
+  }
+  if (o.sources !== undefined) {
+    const sources = Array.isArray(o.sources) ? (o.sources as unknown[]) : [];
+    if (!Array.isArray(o.sources) || sources.length > L.sources) out.push({ where: `${where}: 出どころ`, message: `${L.sources} 個までの一覧にしてください` });
+    sources.forEach((x, i) => {
+      const w = `${where}: 出どころ ${i + 1}`;
+      const s = (typeof x === 'object' && x !== null ? x : {}) as Json;
+      textLength(out, `${w} 名前`, s.name, 1, L.sourceName);
+      const urls = strings(s.urls);
+      if (urls.length < 1 || urls.length > L.sourceUrls) out.push({ where: `${w} URL`, message: `1〜${L.sourceUrls} 個にしてください` });
+      for (const u of urls) if (!/^https:\/\/[^/\s]+\S*$/.test(u) || u.length > 500) out.push({ where: `${w} URL`, message: `https:// で始まる 500 文字までの URL にしてください: ${u}` });
+      list(out, `${w} 場面`, s.scenes, scenes, 1, scenes.length);
+    });
+  }
+  if (o.skip !== undefined) {
+    const skip = strings(o.skip);
+    if (!Array.isArray(o.skip) || skip.length > L.skip) out.push({ where: `${where}: 使わない出どころ`, message: `${L.skip} 個までの一覧にしてください` });
+    for (const v of skip) {
+      const ok = v.includes('://') ? /^https?:\/\/[^/\s]+\S*$/.test(v) && v.length <= 500
+        : v.includes('.') ? /^[a-z0-9.-]+\.[a-z]{2,}$/.test(v)
+          : v in V.agentSourceKinds;
+      if (!ok) out.push({ where: `${where}: 使わない出どころ`, message: `台帳の種類・ドメイン・URL のどれでもありません: ${v}` });
+    }
+  }
+  if (o.topics !== undefined) {
+    const topics = strings(o.topics);
+    if (!Array.isArray(o.topics) || topics.length > L.topics) out.push({ where: `${where}: 話題`, message: `${L.topics} 個までの一覧にしてください` });
+    topics.forEach((t, i) => {
+      textLength(out, `${where}: 話題 ${i + 1}`, t, 1, L.topic);
+      if (t.includes('{{') || URL_IN_TEXT.test(t)) out.push({ where: `${where}: 話題 ${i + 1}`, message: 'URL と「{{」は書けません' });
+    });
+  }
 }
 
 function collection(out: Problem[], d: Draft) {

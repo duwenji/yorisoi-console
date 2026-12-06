@@ -88,7 +88,7 @@ export function packageZip(d: Draft): Uint8Array {
 }
 
 /** The fields of a channel the screen's forms edit; the rest show in the box of other fields (DES-014 R-11). */
-export const CHANNEL_FORM_KEYS = ['format', 'id', 'version', 'publisher', 'name', 'summary', 'lang', 'activities', 'genres', 'requires', 'greeting', 'talk', 'spots', 'calendar', 'guide', 'mood', 'resources', 'collections', 'cues'] as const;
+export const CHANNEL_FORM_KEYS = ['format', 'id', 'version', 'publisher', 'name', 'summary', 'lang', 'activities', 'genres', 'requires', 'greeting', 'talk', 'spots', 'calendar', 'agent', 'guide', 'mood', 'resources', 'collections', 'cues'] as const;
 
 /** A new channel with every required field (platform API-CHANNEL-PACKAGE `channel.json`). */
 export function blankChannel(id: string, publisher: string, version: number): Draft {
