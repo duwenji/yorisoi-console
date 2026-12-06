@@ -38,6 +38,10 @@ SPOT_PARTS = ("summary", "history", "legend")
 AREA_PARTS = ("summary", "history")
 TOWNS = frozenset({"suburb", "quarter", "neighbourhood", "village", "hamlet"})
 STEP_M = 500.0
+# A river's or road's `points` (platform API-SPOT-TILES, REQ-RICH-TALK F-7): its line thinned to about this, and in a tile
+# those within POINT_MARGIN_M of it, so the app can tell whether one is near (F-15's 300 m).
+POINT_STEP_M = 200.0
+POINT_MARGIN_M = 300.0
 
 
 def jawiki_tag(tags: dict) -> str | None:
@@ -171,6 +175,46 @@ def tiles_of(a: Area, encode: Callable[[float, float], str]) -> set[str]:
     return cells_along(a.lines, encode)
 
 
+def thinned(lines: list[list[tuple[float, float]]]) -> list[tuple[float, float]]:
+    """Each line's ends, and points every POINT_STEP_M along it between them."""
+    out: list[tuple[float, float]] = []
+    for line in lines:
+        if not line:
+            continue
+        out.append(line[0])
+        left = POINT_STEP_M
+        for (lat1, lon1), (lat2, lon2) in zip(line, line[1:]):
+            d = wd.distance_m((lat1, lon1), (lat2, lon2))
+            at = left
+            while at <= d:
+                f = at / d
+                out.append((lat1 + (lat2 - lat1) * f, lon1 + (lon2 - lon1) * f))
+                at += POINT_STEP_M
+            left = at - d
+        if len(line) > 1:
+            out.append(line[-1])
+    return out
+
+
+def points_by_tile(a: Area, tiles: set[str], encode: Callable[[float, float], str]) -> dict[str, list[float]]:
+    """Each of [tiles]' `points` of the area: a town's representative point; a river's or road's thinned line, those
+    within POINT_MARGIN_M of the tile (those a little farther when none is, which a tile passed by a short piece may have)."""
+    if a.kind == "town":
+        lat, lon = a.lines[0][0]
+        return {h: [round(lat, 5), round(lon, 5)] for h in tiles}
+    pts = list(dict.fromkeys((round(lat, 5), round(lon, 5)) for lat, lon in thinned(a.lines)))
+    near: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for p in pts:
+        for h in pl.cells_near(p[0], p[1], encode, POINT_MARGIN_M):
+            if h in tiles:
+                near[h].append(p)
+    out = {}
+    for h in tiles:
+        chosen = near.get(h) or next((c for r in (POINT_STEP_M * 3, STEP_M * 3) if (c := [p for p in pts if h in pl.cells_near(p[0], p[1], encode, r)])), pts[:1])
+        out[h] = [x for p in chosen for x in p]
+    return out
+
+
 @dataclass
 class Report:
     spots: int = 0
@@ -205,9 +249,10 @@ def layer(
         if not entries:
             continue
         report.areas += 1
-        entry = {"id": a.key, "name": a.name, "kind": a.kind, "refs": entries}
-        for h in tiles_of(a, encode):
-            tiles[h]["areas"].append(entry)
+        reached = tiles_of(a, encode)
+        points = points_by_tile(a, reached, encode)
+        for h in reached:
+            tiles[h]["areas"].append({"id": a.key, "name": a.name, "kind": a.kind, "points": points[h], "refs": entries})
     out = {}
     for h, t in tiles.items():
         body: dict = {}
