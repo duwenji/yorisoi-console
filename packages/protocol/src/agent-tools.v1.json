@@ -21,7 +21,7 @@
     },
     {
       "name": "nearby_spots",
-      "description": "周り 1 km と前方のスポットを返す。名前・種類・地図データと Wikidata の情報・距離（100 m 単位）・向き（8 方位）。座標は返さない。",
+      "description": "周り 1 km と前方のスポットを返す。名前・種類・地図データと Wikidata の情報・参考の文章の一言・公式サイト（寺社・史跡・博物館・美術館・公園・文化施設だけ）・距離（100 m 単位）・向き（8 方位）。周りの町・川・街道の名前と番号（A1 など）も返す。座標は返さない。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -32,12 +32,13 @@
     },
     {
       "name": "materials",
-      "description": "スポットの番号（S1 など）か話題についての、素材と参考の文章を返す。",
+      "description": "スポットの番号（S1 など）か町・川・街道の番号（A1 など）か話題についての、素材と参考の文章を返す。言い伝えの結果には印が付く。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "spot": { "type": "string", "pattern": "^S[0-9]{1,3}$" },
+          "area": { "type": "string", "pattern": "^A[0-9]{1,3}$" },
           "topic": { "type": "string", "maxLength": 20 }
         }
       }
@@ -60,8 +61,8 @@
               "properties": {
                 "path": {
                   "type": "string",
-                  "pattern": "^(calendar|season|livelihood|events)(>(calendar|season|livelihood|events)){1,3}$",
-                  "description": "場面を > でつないだ型。例: calendar>season>livelihood"
+                  "pattern": "^(story|(calendar|season|livelihood|events)(>(calendar|season|livelihood|events)){1,3})$",
+                  "description": "場面を > でつないだ型（例: calendar>season>livelihood）か、いくつかのスポットと町・川・街道を共通のものでつなぐ土地の物語の story"
                 },
                 "steps": {
                   "type": "array",
