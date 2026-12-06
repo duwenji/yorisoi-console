@@ -17,12 +17,12 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.duwenji.yorisoi:core-format:2.85.0")
+    implementation("io.github.duwenji.yorisoi:core-format:2.87.0")
     implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:5.4.0")
     implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.22.0")
     // The preparer as the apps run it, for the review's samples (DES-016 G-4・G-7, platform AGENT A-54).
-    implementation("io.github.duwenji.yorisoi:kit-agent:2.85.0")
-    implementation("io.github.duwenji.yorisoi:kit-agent-tools:2.85.0")
+    implementation("io.github.duwenji.yorisoi:kit-agent:2.87.0")
+    implementation("io.github.duwenji.yorisoi:kit-agent-tools:2.87.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     // core-format leaves org.json to its users (Android ships one).
     implementation("org.json:json:20240303")

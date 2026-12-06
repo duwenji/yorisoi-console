@@ -1,6 +1,7 @@
 package console.validator
 
 import io.github.duwenji.yorisoi.core.format.AccountIds
+import io.github.duwenji.yorisoi.core.web.ExclusionList
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -210,5 +211,21 @@ class MachineReviewTest {
         val outcome = MachineReview.review(upload, pkg(manifest().put("talk", manifest().getJSONObject("talk").put("events", events))), png())
         assertTrue("$outcome", outcome is Outcome.Passed)
         assertTrue(scenarioIds(outcome).none { it.startsWith("local-event-") })
+    }
+
+    /** platform AGENT A-9: a source on the exclusion list is turned away; scenes A-7 turns off are warned of, and pass. */
+    @Test
+    fun `agent sources on the exclusion list fail, and scenes that do nothing are warned of`() {
+        val exclusion = ExclusionList.parse("""{"version":4,"entries":[{"match":{"domain":"matome.example.com"},"kind":"aggregator"}]}""")
+        fun agent(sources: String) = manifest().put("agent", JSONObject("""{ "mode": "plan", "scenes": ["calendar", "season"], "sources": $sources }"""))
+        val bad = MachineReview.review(upload, pkg(agent("""[{ "name": "まとめ", "urls": ["https://www.matome.example.com/kamakura"], "scenes": ["season"] }]""")), png(), exclusion = exclusion)
+        assertEquals(listOf("bad_value"), codes(bad))
+        assertTrue((bad as Outcome.Failed).findings.single().detail.contains("exclusion list (aggregator) (version 4)"))
+        // Without the list the source isn't checked against it; talk.events.calendar is on when left out, so nothing is warned of.
+        assertTrue(MachineReview.review(upload, pkg(agent("""[{ "name": "まとめ", "urls": ["https://www.matome.example.com/kamakura"], "scenes": ["season"] }]""")), png()) is Outcome.Passed)
+        val noCalendar = agent("[]").apply { getJSONObject("talk").getJSONObject("events").put("calendar", false) }
+        val warned = MachineReview.review(upload, pkg(noCalendar), png(), exclusion = exclusion) as Outcome.Passed
+        assertEquals(listOf(MachineReview.AGENT_UNUSED), warned.warnings.map { it.code })
+        assertTrue(warned.warnings.single().detail.contains("calendar"))
     }
 }

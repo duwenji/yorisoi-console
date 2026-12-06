@@ -3,6 +3,7 @@ package console.validator
 import com.amazonaws.services.lambda.runtime.Context
 import com.amazonaws.services.lambda.runtime.RequestHandler
 import com.amazonaws.services.lambda.runtime.events.S3Event
+import io.github.duwenji.yorisoi.core.web.ExclusionList
 import io.github.duwenji.yorisoi.core.format.material.Grants
 import io.github.duwenji.yorisoi.core.format.ListedCollection
 import io.github.duwenji.yorisoi.core.format.PackageRef
@@ -54,7 +55,12 @@ class Handler(
     private val publicBucket: String = env("PUBLIC_BUCKET"),
     private val fetcher: ExternalFetcher = HttpsFetcher(),
     private val clock: () -> Instant = Instant::now,
+    /** Where the operator's exclusion list is delivered (AGENT A-25); without it, `agent.sources` aren't checked against it (A-9). */
+    private val tilesBucket: String? = System.getenv("TILES_BUCKET"),
 ) : RequestHandler<S3Event, String> {
+
+    /** Read for each review: a warm function would otherwise keep a list the operator has since changed. */
+    private val exclusion: ExclusionList? get() = tilesBucket?.let { TilesData(s3, it).exclusion() }
 
     override fun handleRequest(event: S3Event, context: Context?): String {
         val results = event.records.map { record ->
@@ -94,10 +100,10 @@ class Handler(
             if (channel) {
                 val zip = Draft.forReview(contents.files, Draft.Kind.CHANNEL, accountId, publicKey)
                 val upload = Upload(id, "draft", accountId, latest, accountIdsOf(publisherId) - accountId)
-                val warnings = if (contents.icon == null) listOf(Finding("icon_missing", "the draft has no icon; it was not checked")) else emptyList()
-                when (val outcome = MachineReview.review(upload, zip, contents.icon ?: Draft.PLACEHOLDER_ICON, DynamoCatalog(), Draft.ACCEPT_ANY)) {
-                    is Outcome.Passed -> validation(true, emptyList(), now, outcome.listing.appStage, mapOf("collections" to collectionResults(outcome.collections), "warnings" to findings(warnings)))
-                    is Outcome.Failed -> validation(false, outcome.findings, now, null, mapOf("collections" to collectionResults(outcome.collections), "warnings" to findings(warnings)))
+                val noIcon = if (contents.icon == null) listOf(Finding("icon_missing", "the draft has no icon; it was not checked")) else emptyList()
+                when (val outcome = MachineReview.review(upload, zip, contents.icon ?: Draft.PLACEHOLDER_ICON, DynamoCatalog(), Draft.ACCEPT_ANY, exclusion)) {
+                    is Outcome.Passed -> validation(true, emptyList(), now, outcome.listing.appStage, mapOf("collections" to collectionResults(outcome.collections), "warnings" to findings(noIcon + outcome.warnings)))
+                    is Outcome.Failed -> validation(false, outcome.findings, now, null, mapOf("collections" to collectionResults(outcome.collections), "warnings" to findings(noIcon + outcome.warnings)))
                 }
             } else {
                 val zip = Draft.forReview(contents.files, Draft.Kind.COLLECTION, accountId, publicKey)
@@ -152,7 +158,7 @@ class Handler(
         val accountId = sub.str("accountId").orEmpty()
         val former = channel?.str("publisherId")?.let(::accountIdsOf)?.minus(accountId).orEmpty()
         val upload = Upload(channelId, submissionId, accountId, latest, former)
-        val outcome = MachineReview.review(upload, zip, icon, DynamoCatalog())
+        val outcome = MachineReview.review(upload, zip, icon, DynamoCatalog(), exclusion = exclusion)
         val now = iso(clock())
         return try {
             when (outcome) {
@@ -191,7 +197,7 @@ class Handler(
                 mapOf(
                     ":awaiting" to s("awaiting_review"), ":uploading" to s("uploading"), ":v" to n(outcome.version),
                     ":sha" to s(outcome.sha256), ":size" to n(outcome.size), ":icon" to s(outcome.iconSha256),
-                    ":val" to validation(true, emptyList(), now, l.appStage, mapOf("collections" to collectionResults(outcome.collections))),
+                    ":val" to validation(true, emptyList(), now, l.appStage, mapOf("collections" to collectionResults(outcome.collections), "warnings" to findings(outcome.warnings))),
                     ":listing" to av(listing), ":samples" to s(samplesKey), ":now" to s(now), ":one" to n(1),
                     ":queue" to s("QUEUE#REVIEW"), ":order" to s("$now#${upload.channelId}"),
                 ),
@@ -202,7 +208,7 @@ class Handler(
     }
 
     private fun channelFailed(upload: Upload, outcome: Outcome.Failed, now: String, zipKey: String, iconKey: String): String {
-        val extra = mapOf("collections" to collectionResults(outcome.collections))
+        val extra = mapOf("collections" to collectionResults(outcome.collections), "warnings" to findings(outcome.warnings))
         transact(
             update(
                 "CH#${upload.channelId}", "SUB#${upload.submissionId}",
