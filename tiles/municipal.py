@@ -127,10 +127,10 @@ def discover(catalog: dict, source: str, get: ev.Get, skipped: Counter) -> list[
 
 def read_rows(text: str, source: str) -> list[dict[str, str]] | None:
     """The rows by the keys of `COLUMNS`; None when the header isn't a list of the standard shape."""
-    reader = csv.reader(io.StringIO(text))
+    reader = csv.reader(io.StringIO(text, newline=""))
     try:
         header = [column(h) for h in next(reader)]
-    except StopIteration:
+    except (StopIteration, csv.Error):
         return None
     where = {key: next((header.index(column(n)) for n in names if column(n) in header), None) for key, names in COLUMNS.items()}
     if any(where[k] is None for k in REQUIRED[source]) or (where["description"] is None and where["abstract"] is None):
@@ -155,6 +155,7 @@ def position(row: dict[str, str]) -> tuple[float, float] | None:
 def sentence(s: str) -> str:
     """A text with `;` (some lists' line breaks) as sentence ends, ending with one, without the sentences that
     tell how to reach someone (a phone number, an address, a page: F-9 as F-3)."""
+    s = re.sub(r"<[^>]*>", "", s)  # some lists keep the links of their pages: the words stay, the tags go
     s = re.sub(r"\s*[;；]\s*", "。", s.replace("\r", "\n"))
     kept = [x for x in re.split(r"(?<=[。！？!?])", s) if x.strip() and not CONTACT.search(x)]
     s = re.sub(r"。+", "。", wp.clean("".join(kept))).strip("。 ")
@@ -258,7 +259,11 @@ def collect(config: dict, state: State, get: ev.Get, today: date | None = None) 
         if fetched is None:
             continue
         text, retrieved = fetched
-        rows = read_rows(text, d.source)
+        try:
+            rows = read_rows(text, d.source)
+        except csv.Error as e:  # a broken file is skipped, not the others
+            report.errors.append(f"list {url}: {e}")
+            rows = None
         if rows is None:
             report.skipped[f"{d.source}:not_standard"] += 1
             new_state.lists.pop(url, None)

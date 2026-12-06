@@ -108,6 +108,16 @@ def test_a_row_near_two_spots_of_its_name_is_left_out():
     assert c.report.rows["municipal-heritage:two_spots"] == 1
 
 
+def test_the_tags_of_a_link_are_taken_out_and_its_words_kept():
+    row = {"description": '古代の道 <a href="https://example.jp/?page=1&id=104" target="blank">東山道武蔵路</a>の跡から見つかった、頭に化仏をいただく銅の観音像。'}
+    assert mu.text_of(row, "municipal-tourism") == "古代の道 東山道武蔵路の跡から見つかった、頭に化仏をいただく銅の観音像。"
+
+
+def test_a_list_with_only_cr_for_its_line_ends_is_read():
+    rows = mu.read_rows("名称,緯度,経度,説明\r寺,35.1,139.1,古い寺。\r", "municipal-tourism")
+    assert [r["name"] for r in rows] == ["寺"]
+
+
 def test_names_tie_with_or_without_跡_and_碑():
     assert mu.name_keys("岸和田城跡") == mu.name_keys("岸和田城") == {"岸和田城"}
     assert mu.name_keys("忠魂之碑") == mu.name_keys("忠魂") and mu.name_keys("都立清澄庭園（清澄公園）") == {"清澄庭園"}
