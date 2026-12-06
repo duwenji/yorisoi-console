@@ -93,9 +93,14 @@ class MachineReviewTest {
         val ids = (0 until samples.getJSONArray("scenarios").length()).map { samples.getJSONArray("scenarios").getJSONObject(it).getString("id") }
         // SanpoGuide's scenes, with one of each way the calendar is told (platform REQ-KOYOMI F-19) and a spot
         // whose facts are Wikidata's only (platform REQ-WIKIDATA F-18), a local event in chat and ahead (prompts 4.9.0, platform REQ-LOCAL-EVENTS F-33),
-        // and chats made three at a time (prompts 4.10.0, platform REQ-NEARBY-TALK D-22・F-36).
-        assertEquals(22, ids.size)
+        // and chats made three at a time (prompts 4.10.0, platform REQ-NEARBY-TALK D-22・F-36), a spot with 参考の文章
+        // and a legend and a chat on the town (prompts 5.3.0, platform REQ-RICH-TALK X-7), and each narrator style
+        // the channel allows (platform REQ-NARRATOR-STYLE F-14: all three here, on the events it talks on).
+        assertEquals(37, ids.size)
         assertTrue("chat-batch" in ids)
+        assertTrue("guide-refs" in ids && "chat-place" in ids)
+        assertEquals(13, ids.count { it.startsWith("style-") })
+        assertTrue("style-humor-guide-memorial" in ids)
         assertTrue("guide-wikidata" in ids)
         assertEquals(listOf("local-event-point", "local-event-area", "local-event-preview"), ids.filter { it.startsWith("local-event-") })
         assertEquals(listOf("calendar-sekki", "calendar-rokuyou", "calendar-kinenbi", "calendar-regional", "calendar-lunar"), ids.filter { it.startsWith("calendar-") })
