@@ -93,6 +93,27 @@ def test_areas_go_in_every_tile_they_reach(made):
     assert set(manifest["refsTiles"]) == {f"refs/{h}" for h in tiles}
 
 
+def test_areas_carry_where_they_are(made):
+    site, _ = made
+    tiles = refs_tiles(site)
+    # A town its representative point, the same in every tile it is in (REQ-RICH-TALK F-7).
+    towns = [a for t in tiles.values() for a in t.get("areas", []) if a["name"] == "雪ノ下"]
+    assert len(towns) >= 2 and all(len(a["points"]) == 2 and a["points"] == towns[0]["points"] for a in towns)
+    # A river the points of its line near each tile: each tile's points are its own.
+    rivers = {h: a["points"] for h, t in tiles.items() for a in t.get("areas", []) if a["name"] == "滑川"}
+    assert all(len(p) >= 2 and len(p) % 2 == 0 for p in rivers.values())
+    assert len({tuple(p) for p in rivers.values()}) > 1
+
+
+def test_a_line_is_thinned_to_about_200_m():
+    # Some 1.1 km along a meridian: its ends and a point every 200 m between.
+    pts = rf.thinned([[(35.0, 139.0), (35.01, 139.0)]])
+    assert pts[0] == (35.0, 139.0) and pts[-1] == (35.01, 139.0)
+    assert len(pts) == 2 + int(wd.distance_m((35.0, 139.0), (35.01, 139.0)) // rf.POINT_STEP_M)
+    steps = [wd.distance_m(a, b) for a, b in zip(pts[:-2], pts[1:-1])]
+    assert all(abs(s - rf.POINT_STEP_M) < 1 for s in steps)
+
+
 def test_refs_tiles_match_the_schema(made):
     jsonschema = pytest.importorskip("jsonschema")
     import os
