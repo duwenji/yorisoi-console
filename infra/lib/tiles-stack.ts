@@ -91,7 +91,7 @@ export class TilesStack extends Stack {
         streamPrefix: 'tiles',
         logGroup: new logs.LogGroup(this, 'BatchLogs', { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
       }),
-      environment: { BUCKET: bucket.bucketName, DISTRIBUTION_ID: distribution.distributionId },
+      environment: { BUCKET: bucket.bucketName, DISTRIBUTION_ID: distribution.distributionId, EXTRACT: config.extract },
     });
     bucket.grantReadWrite(task.taskRole);
     bucket.grantDelete(task.taskRole);
