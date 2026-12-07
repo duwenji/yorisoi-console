@@ -11,6 +11,11 @@ export interface Mail {
   to: string;
   subject: string;
   body: string;
+  /**
+   * SES message tags (DES-006 J-13): a bounce or complaint about the mail comes back with them, so it is recorded
+   * against the publisher and the notice without the address.
+   */
+  tags: { publisher: string; notice: string; event: string };
 }
 
 export interface NotifyPorts {
@@ -116,7 +121,7 @@ export async function deliver(ports: NotifyPorts, notice: Notice, attempt: numbe
   }
   let messageId: string;
   try {
-    messageId = await ports.send({ to, ...render(notice, ports.consoleUrl) });
+    messageId = await ports.send({ to, ...render(notice, ports.consoleUrl), tags: { publisher: notice.publisherId, notice: notice.noticeId, event: notice.event } });
   } catch (e) {
     if (attempt >= maxAttempts) {
       await ports.db.send(new TransactWriteCommand({ TransactItems: [record('notification.failed', { error: e instanceof Error ? e.name : 'error', attempts: attempt })] }));

@@ -25,7 +25,7 @@ export interface EnvConfig {
    * The publishers' emails (ARCH-001 A-19): sent with SES from a verified domain, or only recorded
    * (`log`) where there is no sending domain yet (T-7) or SES is still in the sandbox (T-8).
    */
-  notify: { mode: 'log' } | { mode: 'ses'; from: string; configurationSet?: string };
+  notify: { mode: 'log' } | { mode: 'ses'; from: string };
   /**
    * By app id (`KNOWN_APPS` in packages/protocol; DES-011 N-4): the version (versionCode) that first
    * shows each app stage of material (API-001 C-21, DES-008 K-6): 0 no material, 1 text and
