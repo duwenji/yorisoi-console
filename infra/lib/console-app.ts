@@ -7,6 +7,8 @@ import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as targets from 'aws-cdk-lib/aws-events-targets';
 import type * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import type * as kms from 'aws-cdk-lib/aws-kms';
@@ -17,6 +19,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as s3n from 'aws-cdk-lib/aws-s3-notifications';
 import * as secrets from 'aws-cdk-lib/aws-secretsmanager';
+import * as ses from 'aws-cdk-lib/aws-ses';
 import type * as sns from 'aws-cdk-lib/aws-sns';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
@@ -570,9 +573,7 @@ export class ConsoleApp extends Construct {
         USER_POOL_ID: userPool.userPoolId,
         CONSOLE_URL: consoleUrl,
         NOTIFY_MODE: config.notify.mode,
-        ...(config.notify.mode === 'ses'
-          ? { NOTIFY_FROM: config.notify.from, ...(config.notify.configurationSet ? { SES_CONFIGURATION_SET: config.notify.configurationSet } : {}) }
-          : {}),
+        ...(config.notify.mode === 'ses' ? { NOTIFY_FROM: config.notify.from } : {}),
         NODE_OPTIONS: '--enable-source-maps',
       },
     });
@@ -581,15 +582,40 @@ export class ConsoleApp extends Construct {
     notifier.addToRolePolicy(new iam.PolicyStatement({ actions: ['cognito-idp:AdminGetUser'], resources: [userPool.userPoolArn] }));
     if (config.notify.mode === 'ses') {
       const domainName = config.notify.from.split('@')[1]!;
+      // Bounces and complaints (DES-006 J-13): the mail goes through this configuration set, which sends them to
+      // the default event bus; a rule hands them to the Lambda that records them in the audit log.
+      const configurationSet = new ses.ConfigurationSet(this, 'NotifyConfigurationSet');
+      configurationSet.addEventDestination('ToEventBridge', {
+        destination: ses.EventDestination.eventBus(events.EventBus.fromEventBusName(this, 'DefaultBus', 'default')),
+        events: [ses.EmailSendingEvent.BOUNCE, ses.EmailSendingEvent.COMPLAINT],
+      });
+      notifier.addEnvironment('SES_CONFIGURATION_SET', configurationSet.configurationSetName);
       notifier.addToRolePolicy(
         new iam.PolicyStatement({
           actions: ['ses:SendEmail'],
           resources: [
             `arn:${stack.partition}:ses:${stack.region}:${stack.account}:identity/${domainName}`,
-            ...(config.notify.configurationSet ? [`arn:${stack.partition}:ses:${stack.region}:${stack.account}:configuration-set/${config.notify.configurationSet}`] : []),
+            `arn:${stack.partition}:ses:${stack.region}:${stack.account}:configuration-set/${configurationSet.configurationSetName}`,
           ],
         }),
       );
+      const feedback = new nodejs.NodejsFunction(this, 'NotifyFeedback', {
+        ...lambdaDefaults(repoRoot),
+        ...logGroupFor(this, 'NotifyFeedbackLogs', config),
+        entry: `${repoRoot}api/src/notify/feedback-handler.ts`,
+        memorySize: 256,
+        timeout: Duration.seconds(20),
+        environment: { TABLE_NAME: props.table.tableName, NODE_OPTIONS: '--enable-source-maps' },
+      });
+      props.table.grantReadWriteData(feedback);
+      new events.Rule(this, 'NotifyFeedbackRule', {
+        eventPattern: {
+          source: ['aws.ses'],
+          detailType: ['Email Bounced', 'Email Complaint Received'],
+          detail: { mail: { tags: { 'ses:configuration-set': [configurationSet.configurationSetName] } } },
+        },
+        targets: [new targets.LambdaFunction(feedback, { retryAttempts: 8 })],
+      });
     }
     new cloudwatch.Alarm(this, 'NoticesNotSent', {
       metric: deadNotices.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5), statistic: 'Maximum' }),

@@ -34,7 +34,8 @@ const ports: NotifyPorts = {
         FromEmailAddress: env('NOTIFY_FROM'),
         Destination: { ToAddresses: [mail.to] },
         Content: { Simple: { Subject: { Data: mail.subject, Charset: 'UTF-8' }, Body: { Text: { Data: mail.body, Charset: 'UTF-8' } } } },
-        ...(process.env.SES_CONFIGURATION_SET ? { ConfigurationSetName: process.env.SES_CONFIGURATION_SET } : {}),
+        EmailTags: Object.entries(mail.tags).map(([Name, Value]) => ({ Name, Value })),
+        ConfigurationSetName: env('SES_CONFIGURATION_SET'),
       }),
     );
     return out.MessageId ?? '';

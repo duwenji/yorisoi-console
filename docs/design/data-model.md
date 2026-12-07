@@ -214,7 +214,7 @@ stateDiagram-v2
 | キー | `PK`（文字列）、`SK`（文字列） |
 | 課金 | オンデマンド |
 | 復旧 | ポイントインタイムリカバリを有効にする。削除保護を有効にする |
-| TTL | 属性 `ttl`（UNIX 秒）。一度きりの文字列・上限の数・期限切れの申請だけに付ける |
+| TTL | 属性 `ttl`（UNIX 秒）。一度きりの文字列・上限の数・期限切れの申請・下書き・送ったメール・受けたバウンスと苦情だけに付ける |
 | ストリーム | 使わない（操作の記録はトランザクションの中で書く） |
 | GSI1 | `GSI1PK` / `GSI1SK`、射影は ALL。持ち主ごとの一覧と、対象ごとの操作の記録 |
 | GSI2 | `GSI2PK` / `GSI2SK`、射影は ALL。疎なインデックス。審査待ち・リストに載せるもの・取り下げ・移し替え待ち・チャンネル提供者の一覧 |
@@ -237,6 +237,7 @@ stateDiagram-v2
 | 鍵の移し替え | `PUB#{publisherId}` | `TRANSFER#{transferId}` | `TRANSFERS` / `{requestedAt}#{transferId}`（過去の申し出の一覧） | `requested` のとき `QUEUE#TRANSFER` / `{requestedAt}#{transferId}` |
 | スタジオの承認 | `PUB#{publisherId}` | `STUDIO` | — | 審査待ちのとき `QUEUE#STUDIO` / `{requestedAt}#{publisherId}` |
 | 送ったメール | `NOTICE#{noticeId}` | `NOTICE` | — | — |
+| 受けたバウンス・苦情 | `FEEDBACK#{messageId}` | `bounced` / `complained` | — | — |
 | 公開の先頭 | `PUBLICATION` | `HEAD` | — | — |
 | 公開の履歴 | `PUBLICATION` | `SEQ#{seq を 10 桁で 0 埋め}` | — | — |
 | 鍵セットの先頭 | `KEYSET` | `HEAD` | — | — |
@@ -256,6 +257,7 @@ stateDiagram-v2
 | 除外の行 | `EXCLUSION` | `ENTRY#{entryId}` | — | — |
 
 - 送ったメールは、SQS が同じ知らせを 2 度届けても 1 通だけ送るための印。`event`・`messageId` だけを持ち、30 日の TTL で消える（宛先は持たない）
+- 受けたバウンス・苦情は、EventBridge が同じ出来事を 2 度届けても操作の記録を 1 件にするための印。`type` だけを持ち、30 日の TTL で消える（DES-006 J-13）
 
 - 疎なインデックスの項目は、条件から外れたときに `GSI2PK`・`GSI2SK` を消す（例: 申請が `in_review` を出たら `QUEUE#REVIEW` から外れる）
 - `REVOKED` から外すのは、公開の Lambda が毎日の作り直しのときに行う（7 日を過ぎたものの `GSI2PK` を消す）
@@ -482,7 +484,7 @@ DES-015 W-1・W-8。都道府県の行は 1 回の Query で読める（約 1,80
 | `eventId` | S | ○ | ULID |
 | `at` | S | ○ | 日時 |
 | `actorSub`・`actorRole` | S | ○ | だれが（`publisher` / `operator` / `system`） |
-| `action` | S | ○ | 例: `publisher.register`・`key.bind`・`submission.create`・`submission.approve`・`channel.revoke`・`transfer.approve`・`keyset.register`・`publication.publish`・`publisher.suspend`・`publisher.delete`・`limits.update`・`notification.sent`・`notification.failed`（`detail` に出来事と SES のメッセージ ID。メールアドレスは入れない） |
+| `action` | S | ○ | 例: `publisher.register`・`key.bind`・`submission.create`・`submission.approve`・`channel.revoke`・`transfer.approve`・`keyset.register`・`publication.publish`・`publisher.suspend`・`publisher.delete`・`limits.update`・`notification.sent`・`notification.failed`・`notification.bounced`・`notification.complained`（`detail` に出来事と SES のメッセージ ID。メールアドレスは入れない。DES-006 J-13） |
 | `target` | S | ○ | 例: `CH#kamakura-history`・`PUB#01J…` |
 | `reason` | S | — | 理由（運営の操作では必須） |
 | `detail` | M | — | 前後の値など。秘密（API キー、トークン）は入れない |

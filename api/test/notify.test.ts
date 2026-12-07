@@ -1,6 +1,7 @@
 import { PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Notice } from '../src/console/deps.js';
+import { recordFeedback } from '../src/notify/feedback.js';
 import { deliver, render, type Mail, type NotifyPorts } from '../src/notify/notify.js';
 import { freshTable, startDynamoLocal } from './dynamo-local.js';
 
@@ -63,6 +64,7 @@ describe('the publisher’s emails', () => {
     expect(await deliver(ports, notice(), 1, 3)).toBe('sent');
     expect(await deliver(ports, notice(), 1, 3)).toBe('duplicate');
     expect(sent.map((m) => m.to)).toEqual(['alice@example.com']);
+    expect(sent[0]!.tags).toEqual({ publisher: PUB, notice: notice().noticeId, event: 'submission.returned' });
     const log = await audit();
     expect(log).toEqual([{ action: 'notification.sent', actorRole: 'system', detail: { event: 'submission.returned', noticeId: notice().noticeId, messageId: 'msg-1' } }]);
     expect(JSON.stringify(log)).not.toContain('alice@example.com');
@@ -83,5 +85,32 @@ describe('the publisher’s emails', () => {
     expect(await deliver(ports, notice(), 1, 3)).toBe('skipped');
     expect(sent).toEqual([]);
     expect((await audit())[0]).toMatchObject({ action: 'notification.failed', detail: { error: 'no_verified_email' } });
+  });
+});
+
+describe('bounces and complaints (DES-006 J-13)', () => {
+  const tags = { 'ses:configuration-set': ['notify'], publisher: [PUB], notice: ['01JZ0000000000000000000001'], event: ['submission.returned'] };
+
+  it('records a bounce and a complaint once each against the publisher, without the address', async () => {
+    const bounce = {
+      eventType: 'Bounce',
+      mail: { messageId: 'msg-1', tags },
+      bounce: { bounceType: 'Permanent', bounceSubType: 'General', bouncedRecipients: [{ emailAddress: 'alice@example.com' }] },
+    };
+    expect(await recordFeedback(ports, bounce)).toBe('recorded');
+    expect(await recordFeedback(ports, bounce)).toBe('duplicate');
+    expect(await recordFeedback(ports, { eventType: 'Complaint', mail: { messageId: 'msg-1', tags }, complaint: { complaintFeedbackType: 'abuse', complainedRecipients: [{ emailAddress: 'alice@example.com' }] } })).toBe('recorded');
+    // Both can be written in the same millisecond, so the order isn't fixed.
+    const log = (await audit()).sort((a, b) => String(a.action).localeCompare(String(b.action)));
+    expect(log).toEqual([
+      { action: 'notification.bounced', actorRole: 'system', detail: { messageId: 'msg-1', event: 'submission.returned', noticeId: '01JZ0000000000000000000001', bounceType: 'Permanent', bounceSubType: 'General', recipients: 1 } },
+      { action: 'notification.complained', actorRole: 'system', detail: { messageId: 'msg-1', event: 'submission.returned', noticeId: '01JZ0000000000000000000001', feedbackType: 'abuse', recipients: 1 } },
+    ]);
+    expect(JSON.stringify(log)).not.toContain('alice@example.com');
+  });
+
+  it('leaves other events', async () => {
+    expect(await recordFeedback(ports, { eventType: 'Delivery', mail: { messageId: 'msg-2', tags } })).toBe('ignored');
+    expect(await audit()).toEqual([]);
   });
 });

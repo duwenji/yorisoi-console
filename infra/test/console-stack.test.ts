@@ -243,9 +243,19 @@ describe('ConsoleStack', () => {
     // Production sends from the domain verified in SES (DES-006 J-12), and only from that identity.
     prod.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ NOTIFY_MODE: 'ses', NOTIFY_FROM: 'noreply@yorisoi-guide.com' }) } });
     expect(JSON.stringify(prod.findResources('AWS::IAM::Policy'))).toContain('identity/yorisoi-guide.com');
+    // Bounces and complaints come back through a configuration set and a rule to the Lambda that records them (DES-006 J-13).
+    prod.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ SES_CONFIGURATION_SET: Match.anyValue() }) } });
+    prod.hasResourceProperties('AWS::SES::ConfigurationSetEventDestination', {
+      EventDestination: Match.objectLike({ Enabled: true, MatchingEventTypes: Match.arrayWith(['bounce', 'complaint']), EventBridgeDestination: Match.anyValue() }),
+    });
+    prod.hasResourceProperties('AWS::Events::Rule', {
+      EventPattern: Match.objectLike({ source: ['aws.ses'], 'detail-type': ['Email Bounced', 'Email Complaint Received'] }),
+      Targets: Match.arrayWith([Match.objectLike({ RetryPolicy: { MaximumRetryAttempts: 8 } })]),
+    });
     // Development only records the notices.
     const dev = template('dev');
     dev.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ NOTIFY_MODE: 'log' }) } });
     expect(JSON.stringify(dev.findResources('AWS::IAM::Policy'))).not.toContain('ses:SendEmail');
+    expect(Object.keys(dev.findResources('AWS::SES::ConfigurationSet'))).toHaveLength(0);
   });
 });

@@ -206,7 +206,8 @@
 
 - 送れなくても操作は成功します。3 回試して送れなければ、操作の記録に `notification.failed` が残り、警報が出ます
 - 送ったものは操作の記録に `notification.sent` として残ります（宛先は残しません）
-- **開発用は送りません**。独自ドメイン（ARCH-001 未決事項 No.1）がないため、送る内容を記録するだけです（`notification.sent` の `messageId` が `log-only`）。本番も、ドメインと SES のサンドボックスの解除（ARCH-001 未決事項 No.6）が済むまでは同じです
+- 宛先が受け取れなかった（バウンス）・迷惑メールと報告された（苦情）ときは、操作の記録にそのチャンネル提供者を対象に `notification.bounced`・`notification.complained` が残ります（宛先は残しません。DES-006 J-13）。続くときは、チャンネル提供者に別の経路でメールアドレスを確かめてもらいます
+- **開発用は送りません**。送る内容を記録するだけです（`notification.sent` の `messageId` が `log-only`）。本番は `noreply@yorisoi-guide.com` から送ります
 
 ## 10. 操作の記録
 
