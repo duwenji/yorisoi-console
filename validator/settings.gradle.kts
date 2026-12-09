@@ -13,8 +13,7 @@ dependencyResolutionManagement {
             forRepository { maven("https://jitpack.io") }
             filter { includeGroup("io.github.cosinekitty") }
         }
-        // core-format from yorisoi-platform, the prompt packs from yorisoi-sanpoguide and yorisoi-cycleguide.
-        // Both are public repositories. Reading GitHub Packages needs a token with read:packages: $GITHUB_TOKEN in CI,
+        // core-format from yorisoi-platform, the prompt packs from yorisoi-sanpoguide, yorisoi-cycleguide and yorisoi-tabiguide. Reading GitHub Packages needs a token with read:packages: $GITHUB_TOKEN in CI,
         // or gpr.user / gpr.key in ~/.gradle/gradle.properties. Without one, only locally published
         // ones are used (asking without a token fails).
         val gprUser = providers.gradleProperty("gpr.user").orElse(providers.environmentVariable("GITHUB_ACTOR")).orNull
@@ -47,13 +46,23 @@ dependencyResolutionManagement {
                 }
                 content { includeGroup("io.github.duwenji.yorisoi.cycleguide") }
             }
+            maven {
+                name = "yorisoiTabiguide"
+                url = uri("https://maven.pkg.github.com/duwenji/yorisoi-tabiguide")
+                credentials {
+                    username = gprUser
+                    password = gprKey
+                }
+                content { includeGroup("io.github.duwenji.yorisoi.tabiguide") }
+            }
         }
-        // Built locally (`./gradlew publishToMavenLocal` in yorisoi-platform, yorisoi-sanpoguide and yorisoi-cycleguide).
+        // Built locally (`./gradlew publishToMavenLocal` in yorisoi-platform, yorisoi-sanpoguide, yorisoi-cycleguide and yorisoi-tabiguide).
         mavenLocal {
             content {
                 includeGroup("io.github.duwenji.yorisoi")
                 includeGroup("io.github.duwenji.yorisoi.sanpoguide")
                 includeGroup("io.github.duwenji.yorisoi.cycleguide")
+                includeGroup("io.github.duwenji.yorisoi.tabiguide")
             }
         }
     }

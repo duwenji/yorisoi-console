@@ -74,7 +74,12 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     notify: { mode: 'log' },
     // SanpoGuide versionCode 1 shows stage 0 and 1 (text and images); audio and video wait.
     // CycleGuide reads out a cue's text from versionCode 7 (1.4.0, F-32; images are passed over).
-    appStageVersions: { sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 }, cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 } },
+    // TabiGuide shows stage 0 and 1 from its first version, as SanpoGuide.
+    appStageVersions: {
+      sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
+      cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
+      tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
+    },
     localMaterials: true,
     spotTiles: true,
     // Development keeps cost to the minimum.
@@ -99,7 +104,12 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     notify: { mode: 'ses', from: 'noreply@yorisoi-guide.com' },
     // SanpoGuide versionCode 1 shows stage 0 and 1 (text and images); audio and video wait.
     // CycleGuide reads out a cue's text from versionCode 7 (1.4.0, F-32; images are passed over).
-    appStageVersions: { sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 }, cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 } },
+    // TabiGuide shows stage 0 and 1 from its first version, as SanpoGuide.
+    appStageVersions: {
+      sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
+      cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
+      tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
+    },
     localMaterials: true,
     spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },

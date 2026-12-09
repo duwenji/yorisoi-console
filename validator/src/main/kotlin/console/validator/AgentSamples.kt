@@ -35,9 +35,13 @@ import java.time.LocalDate
 import io.github.duwenji.yorisoi.cycleguide.prompt.BuiltInChannels as CycleChannels
 import io.github.duwenji.yorisoi.cycleguide.prompt.Prompts as CyclePrompts
 import io.github.duwenji.yorisoi.cycleguide.prompt.ReviewSamples as CycleSamples
+import io.github.duwenji.yorisoi.core.walk.prompts.WalkPrompts
 import io.github.duwenji.yorisoi.sanpoguide.prompt.BuiltInChannels as WalkChannels
-import io.github.duwenji.yorisoi.sanpoguide.prompt.Prompts as WalkPrompts
+import io.github.duwenji.yorisoi.sanpoguide.prompt.Prompts as SanpoPrompts
 import io.github.duwenji.yorisoi.sanpoguide.prompt.ReviewSamples as WalkSamples
+import io.github.duwenji.yorisoi.tabiguide.prompt.BuiltInChannels as TabiChannels
+import io.github.duwenji.yorisoi.tabiguide.prompt.Prompts as TabiPrompts
+import io.github.duwenji.yorisoi.tabiguide.prompt.ReviewSamples as TabiSamples
 
 /** A sample place (DES-016 G-3): a municipality's code and what it stands for (都市・郊外・いなか). */
 data class SamplePlace(val code: String, val label: String)
@@ -165,13 +169,18 @@ class AgentSamples(
     private fun apps(pkg: StationPackage): List<App> = buildList {
         val activities = pkg.manifest.activities
         if (Activity.WALK in activities) {
-            add(App("walk", WalkChannels.standard(), WalkPrompts.fromResources().render(WalkPrompts.Agent.SYSTEM), "散歩の途中（歩き始めて0分、0m）") { p, t, d, id, label ->
+            add(App("walk", WalkChannels.standard(), SanpoPrompts.fromResources().render(WalkPrompts.Agent.SYSTEM), "散歩の途中（歩き始めて0分、0m）") { p, t, d, id, label ->
                 WalkSamples.researched(p, t, d, id, label).map { listOf(it.id, it.label, it.system, it.user) }
             })
         }
         if (Activity.CYCLE in activities) {
             add(App("cycle", CycleChannels.standard(), CyclePrompts.fromResources().render(CyclePrompts.Agent.SYSTEM), "自転車で走行中（走り始めて0分、0m）") { p, t, d, id, label ->
                 CycleSamples.researched(p, t, d, id, label).map { listOf(it.id, it.label, it.system, it.user) }
+            })
+        }
+        if (Activity.TRAVEL in activities) {
+            add(App("travel", TabiChannels.standard(), TabiPrompts.fromResources().render(WalkPrompts.Agent.SYSTEM), "旅先を散策中（歩き始めて0分、0m）") { p, t, d, id, label ->
+                TabiSamples.researched(p, t, d, id, label).map { listOf(it.id, it.label, it.system, it.user) }
             })
         }
     }

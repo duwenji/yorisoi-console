@@ -78,7 +78,7 @@ class MachineReviewTest {
         val used = Regex(""""io\.github\.duwenji\.yorisoi(?:\.(\w+))?:(core-format|prompts):([\d.]+)"""").findAll(build)
             .map { m -> (if (m.groupValues[2] == "prompts") "${m.groupValues[1]} prompts" else m.groupValues[2]) + " " + m.groupValues[3] }
             .toList()
-        assertEquals(3, used.size)
+        assertEquals(4, used.size)
         assertEquals(used.joinToString(", "), MachineReview.VALIDATOR)
     }
 
@@ -188,6 +188,21 @@ class MachineReviewTest {
         val cycleOnly = JSONObject((MachineReview.review(upload, pkg(forActivities("cycle")), png()) as Outcome.Passed).samplePrompts)
         assertTrue(!cycleOnly.has("noRepresentativeApp"))
         assertTrue(cycleOnly.getJSONArray("scenarios").getJSONObject(0).getString("label").startsWith("自転車: "))
+    }
+
+    /** TabiGuide's pack for travel (REQ-TABIGUIDE AC-6), its scenes told apart from SanpoGuide's. */
+    @Test
+    fun `a travel channel gets TabiGuide's samples`() {
+        val walk = scenarioIds(MachineReview.review(upload, pkg(forActivities("walk")), png()))
+        val travel = JSONObject((MachineReview.review(upload, pkg(forActivities("travel")), png()) as Outcome.Passed).samplePrompts)
+        val scenarios = travel.getJSONArray("scenarios")
+        val ids = (0 until scenarios.length()).map { scenarios.getJSONObject(it).getString("id") }
+        assertTrue(!travel.has("noRepresentativeApp"))
+        assertEquals(walk.map { "travel-$it" }, ids)
+        assertTrue(scenarios.getJSONObject(0).getString("label").startsWith("旅行: "))
+        assertTrue(scenarios.getJSONObject(0).getString("system").contains("旅先"))
+        val both = scenarioIds(MachineReview.review(upload, pkg(forActivities("walk", "travel")), png()))
+        assertEquals(walk + ids, both)
     }
 
     @Test
