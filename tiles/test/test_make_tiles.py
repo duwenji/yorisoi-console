@@ -143,6 +143,15 @@ def test_spots_get_their_wikidata_values(made):
     assert all("wikidata" not in s for s in tile(site, "shops", "xn70z")["shops"])
 
 
+def test_a_travelers_facilities_are_facilities():
+    # TabiGuide REQ-TABIGUIDE F-3: a staffed office only, not a board or a map; lockers unless private.
+    office = {"name": "浅草文化観光センター", "tourism": "information", "information": "office"}
+    assert make_tiles.classify(office) == ("facility", "TOURIST_INFO")
+    assert make_tiles.classify({"name": "案内板", "tourism": "information", "information": "board"}) is None
+    assert make_tiles.classify({"amenity": "luggage_locker"}) == ("facility", "LUGGAGE_LOCKER")
+    assert make_tiles.classify({"amenity": "luggage_locker", "access": "private"}) is None
+
+
 def test_stations_bridges_slopes_libraries_and_theatres_are_spots():
     spot = ("spot", None)
     assert make_tiles.classify({"name": "鎌倉", "railway": "station"}) == spot

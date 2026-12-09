@@ -98,6 +98,9 @@ FACILITIES: list[tuple[str, object, object]] = [
         lambda t: t.get("amenity") == "compressed_air" or (t.get("amenity") == "bicycle_repair_station" and t.get("service:bicycle:pump") == "yes"),
         lambda t: t.get("amenity") != "compressed_air" or _open(t),
     ),
+    # What a traveler looks for (TabiGuide REQ-TABIGUIDE F-3): a staffed office, not a board or a map, and lockers.
+    ("TOURIST_INFO", lambda t: t.get("tourism") == "information" and t.get("information") == "office", lambda t: True),
+    ("LUGGAGE_LOCKER", lambda t: t.get("amenity") == "luggage_locker", _open),
 ]
 
 
