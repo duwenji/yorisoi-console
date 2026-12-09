@@ -68,6 +68,9 @@ SPOT_TOURISM = {"attraction", "museum", "viewpoint", "artwork", "gallery"}
 SPOT_LEISURE = {"park", "garden"}
 SPOT_NATURAL = {"tree", "peak", "spring", "water", "beach"}
 VENDING_EXCLUDED = re.compile("ticket|parking|cigarette|excrement|condom|newspaper|fuel|photo")
+# Offices for adult entertainment are tagged as tourist information too: told apart by an age limit on some and by
+# these words in their names (kit-geo FacilityKind.TOURIST_INFO, API-SPOT-TILES「施設の種類」).
+ADULT_OFFICE = re.compile("無料案内所|無料情報館|優良店")
 SHOP_VALUES = {
     "sweets": {"confectionery", "pastry", "bakery", "chocolate"},
     "food_shop": {"deli", "tea", "coffee", "alcohol", "wine", "seafood", "butcher", "greengrocer", "cheese", "spices", "tofu", "rice"},
@@ -99,7 +102,11 @@ FACILITIES: list[tuple[str, object, object]] = [
         lambda t: t.get("amenity") != "compressed_air" or _open(t),
     ),
     # What a traveler looks for (TabiGuide REQ-TABIGUIDE F-3): a staffed office, not a board or a map, and lockers.
-    ("TOURIST_INFO", lambda t: t.get("tourism") == "information" and t.get("information") == "office", lambda t: True),
+    (
+        "TOURIST_INFO",
+        lambda t: t.get("tourism") == "information" and t.get("information") == "office",
+        lambda t: "min_age" not in t and not ADULT_OFFICE.search(t.get("name", "")),
+    ),
     ("LUGGAGE_LOCKER", lambda t: t.get("amenity") == "luggage_locker", _open),
 ]
 
