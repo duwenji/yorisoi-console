@@ -369,7 +369,7 @@ function AgentSamples({ channelId, submissionId, onSaved }: { channelId: string;
 }
 
 function AgentPlaceView({ place }: { place: AgentPlace }) {
-  const who = `${place.activity === 'cycle' ? '自転車' : '散歩'}・${place.label}・${place.name ?? place.code}`;
+  const who = `${({ cycle: '自転車', travel: '旅行' } as Record<string, string>)[place.activity] ?? '散歩'}・${place.label}・${place.name ?? place.code}`;
   return (
     <details open={place.outcome === 'ready'}>
       <summary>

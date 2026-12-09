@@ -2,7 +2,7 @@
  * The ecosystem's vocabulary (platform API-CHANNEL-PACKAGE, ECOSYSTEM E-9), as `core-format` holds it.
  * Values are added there first; keep these in step when the console takes a new core-format.
  */
-export const ACTIVITIES = ['walk', 'cycle'] as const;
+export const ACTIVITIES = ['walk', 'cycle', 'travel'] as const;
 export const GENRES = ['general', 'history', 'nature', 'food', 'shopping'] as const;
 export const FEATURES = [
   'slot:guide', 'slot:companion',
@@ -27,6 +27,8 @@ export const KNOWN_APPS: Record<string, KnownApp> = {
   // CycleGuide's CycleProfile: cycling, the channel's slots and its spot and point cues, read out
   // only (CycleGuide requirements F-32).
   cycleguide: { name: 'サイクルガイド', activity: 'cycle', features: ['slot:guide', 'slot:companion', 'trigger:spot', 'trigger:point', 'present:speak'] },
+  // TabiGuide's TabiProfile: a traveler's walk, SanpoGuide's features (REQ-TABIGUIDE F-11).
+  tabiguide: { name: '旅行ガイド', activity: 'travel', features: FEATURES.filter((f) => f !== 'present:play' && f !== 'present:ambient') },
 };
 
 /** The apps a channel is offered in: for one of its activities, implementing all it requires (API-CHANNEL-PACKAGE G-4). */

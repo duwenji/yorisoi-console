@@ -55,7 +55,7 @@ export function StageNote({ appStage, minAppVersions }: { appStage?: number | un
   );
 }
 
-const ACTIVITY: Record<string, string> = { walk: '散歩', cycle: 'サイクリング' };
+const ACTIVITY: Record<string, string> = { walk: '散歩', cycle: 'サイクリング', travel: '旅行' };
 const GENRE: Record<string, string> = { general: '話題を絞らない', history: '歴史', nature: '自然', food: '食', shopping: '買い物' };
 
 /**

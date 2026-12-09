@@ -106,6 +106,7 @@ export interface AppEntry extends KnownApp {
 export const DEFAULT_STAGE_VERSIONS: Record<string, Record<number, number>> = {
   sanpoguide: { 0: 1, 1: 1, 2: NO_APP_VERSION, 3: NO_APP_VERSION },
   cycleguide: { 0: 1, 1: NO_APP_VERSION, 2: NO_APP_VERSION, 3: NO_APP_VERSION },
+  tabiguide: { 0: 1, 1: 1, 2: NO_APP_VERSION, 3: NO_APP_VERSION },
 };
 
 /** The known apps with their configured versions; an app without them shows no material yet. */
