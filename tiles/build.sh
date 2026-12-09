@@ -27,14 +27,14 @@ osmium tags-filter japan.osm.pbf \
   nwr/tourism=attraction,museum,viewpoint,artwork,gallery \
   nwr/leisure=park,garden \
   nwr/natural=tree,peak,spring,water,beach \
-  nwr/railway=station \
+  nwr/railway=station   nwr/information=office \
   nwr/man_made=bridge \
   w/name=*坂 \
   w/name=*橋 \
   n/place=suburb,quarter,neighbourhood,village,hamlet \
   wr/waterway=river,canal \
   w/name=*街道 \
-  nwr/amenity=place_of_worship,library,theatre,toilets,drinking_water,vending_machine,shelter,bench,bicycle_parking,bicycle_repair_station,compressed_air,restaurant,cafe,ice_cream,marketplace \
+  nwr/amenity=place_of_worship,library,theatre,toilets,drinking_water,vending_machine,shelter,bench,luggage_locker,bicycle_parking,bicycle_repair_station,compressed_air,restaurant,cafe,ice_cream,marketplace \
   nwr/shop=convenience,bicycle,confectionery,pastry,bakery,chocolate,deli,tea,coffee,alcohol,wine,seafood,butcher,greengrocer,cheese,spices,tofu,rice,craft,gift,antiques,art,books,second_hand,stationery,fabric,clothes,shoes,bag,jewelry,leather,musical_instrument,music,toys,florist,kitchen,interior_decoration \
   n/highway=traffic_signals \
   --overwrite -o filtered.osm.pbf
