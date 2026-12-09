@@ -112,7 +112,8 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     hintsModel: 'kimi-k2-5',
     reviewModel: 'haiku-4-5',
     reviewMaxRounds: 3,
-    packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide'],
+    // TabiGuide (REQ-TABIGUIDE) is let in on development first; production when it goes to Play.
+    packages: ['io.github.duwenji.yorisoi.sanpoguide', 'io.github.duwenji.yorisoi.cycleguide', 'io.github.duwenji.yorisoi.tabiguide'],
     dailyLimit: 30,
     plusLimit: 200,
     plusProducts: ['plus'],
