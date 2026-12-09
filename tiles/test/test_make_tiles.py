@@ -148,6 +148,10 @@ def test_a_travelers_facilities_are_facilities():
     office = {"name": "浅草文化観光センター", "tourism": "information", "information": "office"}
     assert make_tiles.classify(office) == ("facility", "TOURIST_INFO")
     assert make_tiles.classify({"name": "案内板", "tourism": "information", "information": "board"}) is None
+    # Offices for adult entertainment, tagged the same.
+    assert make_tiles.classify({**office, "name": "吉原優良店 無料案内所"}) is None
+    assert make_tiles.classify({**office, "name": "無料情報館YASUポケ"}) is None
+    assert make_tiles.classify({**office, "name": "北口総合案内所", "min_age": "18"}) is None
     assert make_tiles.classify({"amenity": "luggage_locker"}) == ("facility", "LUGGAGE_LOCKER")
     assert make_tiles.classify({"amenity": "luggage_locker", "access": "private"}) is None
 
