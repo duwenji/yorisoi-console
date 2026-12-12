@@ -100,7 +100,7 @@ export interface LocalDeps {
  */
 export interface AppEntry extends KnownApp {
   stageVersions: Record<number, number>;
-  /** The first version that reads a collection over 2MB from a file, and more than 5 collections (REQ-LARGE-COLLECTIONS D-9). */
+  /** The first version that reads a collection over 2MB from a file, and more than 5 collections (platform MATERIALS D-60). */
   largeCollectionsVersion: number;
 }
 
@@ -122,7 +122,7 @@ export function appsWith(
 
 export const DEFAULT_APPS: Record<string, AppEntry> = appsWith(DEFAULT_STAGE_VERSIONS);
 
-/** The version [app] needs for a stage, and for large collections when [large] (REQ-LARGE-COLLECTIONS D-9). */
+/** The version [app] needs for a stage, and for large collections when [large] (platform MATERIALS D-60). */
 function neededVersion(app: AppEntry, stage: number, large: boolean): number {
   return Math.max(stageVersion(app, stage), large ? app.largeCollectionsVersion : 0);
 }

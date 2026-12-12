@@ -17,7 +17,7 @@ type TransactItems = NonNullable<ConstructorParameters<typeof TransactWriteComma
 const UPLOAD_WINDOW_MS = 15 * 60_000;
 /** An upload that never arrived frees its collection after an hour, as for channels. */
 const UPLOAD_EXPIRY_MS = 60 * 60_000;
-/** A collection's package (platform API-CHANNEL-LIST 大きさの上限, REQ-LARGE-COLLECTIONS D-2). */
+/** A collection's package (platform API-CHANNEL-LIST 大きさの上限, MATERIALS D-56). */
 const MAX_PACKAGE = LIMITS.collectionPackageBytes;
 
 /** The caller's own account, if it is active and has the producer role (C-15). */

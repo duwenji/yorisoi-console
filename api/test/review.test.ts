@@ -364,7 +364,7 @@ describe('key transfers', () => {
   });
 });
 
-describe('more than DynamoDB writes at once (REQ-LARGE-COLLECTIONS)', () => {
+describe('more than DynamoDB writes at once (DM-001 分けて書く操作)', () => {
   const MANY = 60;
 
   /** Alice with MANY more listed channels, each with a submission waiting: about 4 writes each. */

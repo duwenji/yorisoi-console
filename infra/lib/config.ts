@@ -35,7 +35,7 @@ export interface EnvConfig {
   appStageVersions: Record<string, Record<number, number>>;
   /**
    * By app id: the first version (versionCode) that reads a collection over 2MB from a file and takes
-   * more than 5 collections a channel (platform REQ-LARGE-COLLECTIONS D-9). An app left out gets such
+   * more than 5 collections a channel (platform MATERIALS D-60). An app left out gets such
    * collections and channels only with a version no app has. Changed here as app versions ship.
    */
   appLargeCollectionVersions: Record<string, number>;
@@ -86,7 +86,7 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
       cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
       tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
     },
-    // The first versions that read large collections (REQ-LARGE-COLLECTIONS X-5, yorisoi 2.100.0).
+    // The first versions that read large collections (platform MATERIALS D-60, yorisoi 2.100.0).
     appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
     localMaterials: true,
     spotTiles: true,
@@ -118,7 +118,7 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
       cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
       tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
     },
-    // The first versions that read large collections (REQ-LARGE-COLLECTIONS X-5, yorisoi 2.100.0).
+    // The first versions that read large collections (platform MATERIALS D-60, yorisoi 2.100.0).
     appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
     localMaterials: true,
     spotTiles: true,

@@ -165,7 +165,7 @@ class MaterialsReviewTest {
     }
 
     @Test
-    fun `a collection may be up to 20MB (platform REQ-LARGE-COLLECTIONS D-2)`() {
+    fun `a collection may be up to 20MB (platform MATERIALS D-56)`() {
         fun codes(o: CollectionOutcome) = (o as CollectionOutcome.Failed).findings.map { it.code }
         // Past 2MB, a collection gets as far as reading the ZIP; past 20MB, it is turned away on its size.
         val past2 = ByteArray(MachineReview.MAX_PACKAGE + 1)
