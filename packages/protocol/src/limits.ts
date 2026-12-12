@@ -3,9 +3,9 @@ export const LIMITS = {
   listBytes: 1024 * 1024,
   /** A channel's package. */
   packageBytes: 2 * 1024 * 1024,
-  /** A collection's package (REQ-LARGE-COLLECTIONS D-2). */
+  /** A collection's package (platform MATERIALS D-56). */
   collectionPackageBytes: 20 * 1024 * 1024,
-  /** Past a channel's package, a collection needs the app version that reads it from a file (REQ-LARGE-COLLECTIONS D-9). */
+  /** Past a channel's package, a collection needs the app version that reads it from a file (platform MATERIALS D-60). */
   smallCollectionBytes: 2 * 1024 * 1024,
   /** More collections than this, and a channel needs that version too (D-4・D-9). */
   smallCollectionCount: 5,

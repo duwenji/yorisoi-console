@@ -359,7 +359,7 @@ export async function approveSubmission(deps: Deps, req: Request): Promise<Respo
   const summaries = otherLanguages(manifest.summary, manifest.lang);
   // What the list copies for the apps to choose by (API-CHANNEL-LIST P-19).
   const { activities, genres, requires } = listing;
-  // REQ-LARGE-COLLECTIONS D-9: more than 5 collections, or one over 2MB, needs the app that reads them from a file.
+  // platform MATERIALS D-60: more than 5 collections, or one over 2MB, needs the app that reads them from a file.
   const large = listing.collections.length > LIMITS.smallCollectionCount ||
     used.some((col) => Number((col.latestApproved as { package?: { size?: number } } | undefined)?.package?.size ?? 0) > LIMITS.smallCollectionBytes);
   const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires, large);

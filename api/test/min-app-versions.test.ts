@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { appsWith, channelMinVersions, collectionMinVersions, DEFAULT_STAGE_VERSIONS } from '../src/console/deps.js';
 import { NO_APP_VERSION } from '@yorisoi-console/protocol';
 
-/** platform REQ-LARGE-COLLECTIONS D-9: large collections, and channels that use them or more than 5, need the app that reads them from a file. */
+/** platform MATERIALS D-60: large collections, and channels that use them or more than 5, need the app that reads them from a file. */
 describe('minAppVersions for large collections', () => {
   it('needs a version no app has until the apps that read them are configured', () => {
     const deps = { apps: appsWith(DEFAULT_STAGE_VERSIONS) };

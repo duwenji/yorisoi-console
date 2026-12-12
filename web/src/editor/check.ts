@@ -27,8 +27,8 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const ACCOUNT = /^sg1[a-z2-7]{32}$/;
 const TAG = /^[a-z][a-z0-9-]{0,29}$/;
 const URL_IN_TEXT = /https?:\/\/|www\./i;
-// What signature.json adds, with room. A collection may be up to 20MB as an uploaded ZIP (REQ-LARGE-COLLECTIONS
-// D-2), but a draft goes through the API in one request, so what the screen makes stays within 2MB.
+// What signature.json adds, with room. A collection may be up to 20MB as an uploaded ZIP (platform MATERIALS
+// D-61), but a draft goes through the API in one request, so what the screen makes stays within 2MB.
 const MAX_PACKAGE = 2 * 1024 * 1024 - 4 * 1024;
 const IMAGE_IN_PACKAGE = 300 * 1024;
 const IMAGE_OUTSIDE = 1024 * 1024;

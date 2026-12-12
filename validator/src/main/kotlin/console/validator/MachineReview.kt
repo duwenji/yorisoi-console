@@ -168,7 +168,7 @@ sealed interface CollectionOutcome {
 object MachineReview {
     const val VALIDATOR = "core-format 2.100.0, sanpoguide prompts 6.0.0, cycleguide prompts 0.22.0, tabiguide prompts 0.1.0"
     const val MAX_PACKAGE = 2 * 1024 * 1024
-    /** A collection's package (platform REQ-LARGE-COLLECTIONS D-2). */
+    /** A collection's package (platform MATERIALS D-56). */
     const val MAX_COLLECTION_PACKAGE = 20 * 1024 * 1024
 
     /** A-9's warning: what the channel's `agent` names that does nothing (scenes A-7 turns off, a plan that never prepares). */
