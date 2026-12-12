@@ -165,6 +165,18 @@ class MaterialsReviewTest {
     }
 
     @Test
+    fun `a collection may be up to 20MB (platform REQ-LARGE-COLLECTIONS D-2)`() {
+        fun codes(o: CollectionOutcome) = (o as CollectionOutcome.Failed).findings.map { it.code }
+        // Past 2MB, a collection gets as far as reading the ZIP; past 20MB, it is turned away on its size.
+        val past2 = ByteArray(MachineReview.MAX_PACKAGE + 1)
+        assertEquals(listOf("bad_archive"), codes(MachineReview.reviewCollection(collectionUpload, past2, fetcher)))
+        val o = MachineReview.reviewCollection(collectionUpload, past2, fetcher) as CollectionOutcome.Failed
+        assertTrue(!o.findings.single().detail.contains("max"))
+        val past20 = MachineReview.reviewCollection(collectionUpload, ByteArray(MachineReview.MAX_COLLECTION_PACKAGE + 1), fetcher) as CollectionOutcome.Failed
+        assertTrue(past20.findings.single().detail.contains("max ${MachineReview.MAX_COLLECTION_PACKAGE}"))
+    }
+
+    @Test
     fun `a collection must be this one, by this producer, newer, with outside resources as declared`() {
         fun codes(o: CollectionOutcome) = (o as CollectionOutcome.Failed).findings.map { it.code }
         assertEquals(listOf("id_mismatch"), codes(MachineReview.reviewCollection(collectionUpload.copy(collectionId = "other-guide"), collectionZip(), fetcher)))

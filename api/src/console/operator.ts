@@ -12,7 +12,7 @@ import { fail, ifMatch, json, limit, object, requireOperator, requiredText, text
 export async function listPublishers(deps: Deps, req: Request): Promise<Response> {
   requireOperator(req);
   const status = req.query.status;
-  if (status && !['pending_key', 'active', 'suspended', 'deleted'].includes(status)) fail('invalid_request', `unknown status ${status}`);
+  if (status && !['pending_key', 'active', 'suspended', 'leaving', 'deleted'].includes(status)) fail('invalid_request', `unknown status ${status}`);
   const { items, nextCursor } = await page(deps, req, {
     IndexName: 'GSI2',
     KeyConditionExpression: 'GSI2PK = :pk',

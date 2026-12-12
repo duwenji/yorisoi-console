@@ -10,7 +10,7 @@ import { jstDate } from './util.js';
 export type Item = Record<string, unknown>;
 
 /** DM-001 M-2・M-19; an operator can change them per account. */
-export const DEFAULT_LIMITS = { channels: 5, collections: 5, uploadsPerDay: 20, ticketsPerDay: 10 };
+export const DEFAULT_LIMITS = { channels: 50, collections: 50, uploadsPerDay: 20, ticketsPerDay: 10 };
 
 /** An account's roles (DM-001 M-16). */
 export function rolesOf(item: Item): ('publisher' | 'producer')[] {

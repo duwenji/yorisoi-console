@@ -50,7 +50,7 @@ resources/
 └── img/*.jpg・*.png・*.webp   小さな画像（300KB まで、長い辺 1,600px まで）
 ```
 
-`signature.json` は画面が足すので、入れなくてかまいません。ZIP 全体は 2MB までです。大きな画像・音声・映像は、あなたの置き場所（HTTPS）に置き、`collection.json` に URL・SHA-256・大きさを書きます。
+`signature.json` は画面が足すので、入れなくてかまいません。ZIP 全体は 20MB まで、ファイルは 2,100 個までです（画面で作る素材集は 2MB まで）。2MB を超える素材集は、新しい版のアプリでだけ使われます。大きな画像・音声・映像は、あなたの置き場所（HTTPS）に置き、`collection.json` に URL・SHA-256・大きさを書きます。
 
 ### 3.2 collection.json
 

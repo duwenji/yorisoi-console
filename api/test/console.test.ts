@@ -179,9 +179,9 @@ describe('publishers', () => {
   it('changes and clears limits', async () => {
     const id = await seedPublisher();
     const raised = await call('PUT', `/api/admin/publishers/${id}/limits`, { body: { channels: 10, reason: '観光協会' }, ifMatch: 1 });
-    expect(raised.body.limits).toEqual({ channels: 10, collections: 5, uploadsPerDay: 20, ticketsPerDay: 10 });
+    expect(raised.body.limits).toEqual({ channels: 10, collections: 50, uploadsPerDay: 20, ticketsPerDay: 10 });
     const cleared = await call('PUT', `/api/admin/publishers/${id}/limits`, { body: { reason: '戻す' }, ifMatch: 2 });
-    expect(cleared.body.limits).toEqual({ channels: 5, collections: 5, uploadsPerDay: 20, ticketsPerDay: 10 });
+    expect(cleared.body.limits).toEqual({ channels: 50, collections: 50, uploadsPerDay: 20, ticketsPerDay: 10 });
     expect((await call('PUT', `/api/admin/publishers/${id}/limits`, { body: { channels: -1, reason: 'x' }, ifMatch: 3 })).body.code).toBe('invalid_request');
   });
 

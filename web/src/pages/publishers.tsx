@@ -5,7 +5,7 @@ import { useSession } from '../main';
 import { PublisherStudioAdmin } from './studio';
 import { Empty, ReasonForm, Status, Time, useLoad } from './common';
 
-const STATUS: Record<string, string> = { pending_key: '鍵の紐づけ待ち', active: '有効', suspended: '停止中', deleted: '退会済み' };
+const STATUS: Record<string, string> = { pending_key: '鍵の紐づけ待ち', active: '有効', suspended: '停止中', leaving: '退会の途中', deleted: '退会済み' };
 
 export function PublishersPage() {
   const { api } = useSession();

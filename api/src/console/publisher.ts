@@ -138,7 +138,7 @@ export async function updateMyPublisher(deps: Deps, req: Request): Promise<Respo
   const contact = text(body, 'contact', { max: 200, optional: true });
   if (displayName === undefined && contact === undefined) fail('invalid_request', 'nothing to change');
   if (pub.rev !== rev) fail('precondition_failed', `the publisher is at rev ${String(pub.rev)}`);
-  if (pub.status === 'deleted') fail('invalid_state', 'the publisher has left');
+  if (pub.status === 'deleted' || pub.status === 'leaving') fail('invalid_state', `the publisher is ${String(pub.status)}`);
   const sets = [...(displayName !== undefined ? ['displayName = :n'] : []), ...(contact !== undefined ? ['contact = :c'] : [])];
   // A new name is checked again before the next collection is approved (DM-001 M-17, D-20).
   const renamed = displayName !== undefined && displayName !== pub.displayName && pub.producerVerification !== undefined;
@@ -168,6 +168,11 @@ export async function updateMyPublisher(deps: Deps, req: Request): Promise<Respo
  * Leaving (API-001 C-4, DM-001 M-15): listed channels are revoked, pending submissions withdrawn,
  * the name and contact removed and the Cognito user deleted. The audit log, the account id and
  * the channel ids stay, so none of them can be reused.
+ *
+ * DynamoDB takes at most 100 writes at once, and 50 channels and 50 collections need more, so it
+ * goes in steps (DM-001 M-15): the publisher is marked `leaving`, each channel and collection is
+ * removed in its own write, and the last write marks it `deleted`. A call that stops part way is
+ * carried on by calling again.
  */
 export async function deleteMyPublisher(deps: Deps, req: Request): Promise<Response> {
   const pub = await myPublisher(deps, req);
@@ -178,138 +183,84 @@ export async function deleteMyPublisher(deps: Deps, req: Request): Promise<Respo
   if (pub.status === 'deleted') fail('invalid_state', 'the publisher has already left');
 
   const now = deps.now().toISOString();
-  const channels = (
-    await deps.db.send(
-      new QueryCommand({ TableName: deps.table, IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :ch)', ExpressionAttributeValues: { ':pk': `PUB#${publisherId}`, ':ch': 'CH#' } }),
-    )
-  ).Items ?? [];
-  const items: NonNullable<ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']> = [];
-  const archives: string[] = [];
-  let revoked = false;
-  for (const ch of channels) {
-    const channelId = String(ch.channelId);
-    const listed = ch.status === 'active' && ch.GSI2PK === 'LISTED';
-    if (listed) {
-      revoked = true;
-      items.push({
-        Put: {
-          TableName: deps.table,
-          Item: { PK: `CH#${channelId}`, SK: `REVOKE#${now}`, type: 'revocation', channelId, reason: 'チャンネル提供者が退会したため', severity: 'low', operatorSub: req.caller.sub, revokedAt: now, GSI2PK: 'REVOKED', GSI2SK: `${now}#${channelId}` },
-        },
-      });
-      const approved = (ch.latestApproved as { submissionId?: string } | undefined)?.submissionId;
-      if (approved) {
-        items.push({
-          Update: {
-            TableName: deps.table, Key: { PK: `CH#${channelId}`, SK: `SUB#${approved}` },
-            UpdateExpression: 'SET #s = :revoked, updatedAt = :now, rev = rev + :one', ExpressionAttributeNames: { '#s': 'state' },
-            ExpressionAttributeValues: { ':revoked': 'revoked', ':now': now, ':one': 1 },
-          },
-        });
-      }
-    }
-    if (ch.pendingSubmissionId) {
-      const sid = String(ch.pendingSubmissionId);
-      const sub = await get(deps, `CH#${channelId}`, `SUB#${sid}`);
-      if (sub) {
-        items.push({
-          Update: {
-            TableName: deps.table, Key: { PK: `CH#${channelId}`, SK: `SUB#${sid}` },
-            UpdateExpression: 'SET #s = :w, decidedAt = :now, updatedAt = :now, rev = rev + :one REMOVE GSI2PK, GSI2SK, #ttl',
-            ExpressionAttributeNames: { '#s': 'state', '#ttl': 'ttl' }, ExpressionAttributeValues: { ':w': 'withdrawn', ':now': now, ':one': 1 },
-          },
-        });
-        archives.push(String(sub.intakeKey), String(sub.iconIntakeKey));
-      }
-    }
-    if (listed || ch.pendingSubmissionId) {
-      items.push({
-        Update: {
-          TableName: deps.table, Key: { PK: `CH#${channelId}`, SK: 'CH' },
-          UpdateExpression: `SET ${listed ? '#s = :revoked, ' : ''}updatedAt = :now, rev = rev + :one REMOVE pendingSubmissionId${listed ? ', GSI2PK, GSI2SK' : ''}`,
-          ...(listed ? { ExpressionAttributeNames: { '#s': 'status' } } : {}),
-          ExpressionAttributeValues: { ':now': now, ':one': 1, ...(listed ? { ':revoked': 'revoked' } : {}) },
-        },
-      });
-    }
+  if (pub.status !== 'leaving') await startLeaving(deps, req, pub, rev, now);
+  const stillLeaving = { ConditionCheck: { TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: 'PUB' }, ConditionExpression: '#s = :leaving', ExpressionAttributeNames: { '#s': 'status' }, ExpressionAttributeValues: { ':leaving': 'leaving' } } };
+  const lost: [ProblemCode, string] = ['precondition_failed', 'changed by someone else; call again to carry on'];
+
+  const channels = await ownedBy(deps, publisherId, 'CH#');
+  for (const { channelId } of channels) {
+    const ch = await get(deps, `CH#${String(channelId)}`, 'CH');
+    if (!ch) continue;
+    const { items, archives } = await removeItems(deps, req, ch, 'channel', now);
+    const draft = await get(deps, `CH#${String(channelId)}`, 'DRAFT');
+    if (draft) items.push({ Delete: { TableName: deps.table, Key: { PK: `CH#${String(channelId)}`, SK: 'DRAFT' } } });
+    if (!items.length) continue;
+    await transact(deps, [...items, stillLeaving], { [items.length]: lost });
+    for (const key of archives) await deps.archiveUpload(key).catch(() => undefined);
+    if (draft) await deps.drafts.remove(String(draft.key)).catch(() => undefined);
   }
-  // The channels it listed no longer use any collection (DES-008 K-9).
-  for (const ch of channels) if (ch.status === 'active' && ch.GSI2PK === 'LISTED') items.push(...deleteUses(deps, await usesOfChannel(deps, String(ch.channelId))));
   // Its collections go too, as its channels do (API-001 C-22, DM-001 M-25).
-  const collections = (
-    await deps.db.send(
-      new QueryCommand({ TableName: deps.table, IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :c)', ExpressionAttributeValues: { ':pk': `PUB#${publisherId}`, ':c': 'COL#' } }),
-    )
-  ).Items ?? [];
-  const revokedCollections: string[] = [];
-  for (const col of collections) {
-    const collectionId = String(col.collectionId);
-    const listed = col.status === 'active' && col.GSI2PK === 'LISTED';
-    if (listed) {
-      revoked = true;
-      revokedCollections.push(collectionId);
-      items.push({
-        Put: {
-          TableName: deps.table,
-          Item: {
-            PK: `COL#${collectionId}`, SK: `REVOKE#${now}`, type: 'revocation', kind: 'collection', collectionId, reason: '素材提供者が退会したため', severity: 'low',
-            operatorSub: req.caller.sub, revokedAt: now, GSI2PK: 'REVOKED', GSI2SK: `${now}#col:${collectionId}`,
-          },
-        },
-      });
-      const approved = (col.latestApproved as { submissionId?: string } | undefined)?.submissionId;
-      if (approved) {
-        items.push({
-          Update: {
-            TableName: deps.table, Key: { PK: `COL#${collectionId}`, SK: `SUB#${approved}` },
-            UpdateExpression: 'SET #s = :revoked, updatedAt = :now, rev = rev + :one', ExpressionAttributeNames: { '#s': 'state' },
-            ExpressionAttributeValues: { ':revoked': 'revoked', ':now': now, ':one': 1 },
-          },
-        });
-      }
-    }
-    if (col.pendingSubmissionId) {
-      const sid = String(col.pendingSubmissionId);
-      const sub = await get(deps, `COL#${collectionId}`, `SUB#${sid}`);
-      if (sub) {
-        items.push({
-          Update: {
-            TableName: deps.table, Key: { PK: `COL#${collectionId}`, SK: `SUB#${sid}` },
-            UpdateExpression: 'SET #s = :w, decidedAt = :now, updatedAt = :now, rev = rev + :one REMOVE GSI2PK, GSI2SK, #ttl',
-            ExpressionAttributeNames: { '#s': 'state', '#ttl': 'ttl' }, ExpressionAttributeValues: { ':w': 'withdrawn', ':now': now, ':one': 1 },
-          },
-        });
-        archives.push(String(sub.intakeKey));
-      }
-    }
-    if (listed || col.pendingSubmissionId) {
-      items.push({
+  const collections = await ownedBy(deps, publisherId, 'COL#');
+  for (const { collectionId } of collections) {
+    const col = await get(deps, `COL#${String(collectionId)}`, 'COL');
+    if (!col) continue;
+    const { items, archives, revoked } = await removeItems(deps, req, col, 'collection', now);
+    const draft = await get(deps, `COL#${String(collectionId)}`, 'DRAFT');
+    if (draft) items.push({ Delete: { TableName: deps.table, Key: { PK: `COL#${String(collectionId)}`, SK: 'DRAFT' } } });
+    if (!items.length) continue;
+    await transact(deps, [...items, stillLeaving], { [items.length]: lost });
+    for (const key of archives) await deps.archiveUpload(key).catch(() => undefined);
+    if (draft) await deps.drafts.remove(String(draft.key)).catch(() => undefined);
+    // The channels that used it hear it is gone (D-18).
+    if (revoked) await notifyUsers(deps, await usesOfCollection(deps, String(collectionId)), 'collection.revoked_used', String(collectionId), { message: '素材提供者が退会したため' });
+  }
+
+  await transact(
+    deps,
+    [
+      {
         Update: {
-          TableName: deps.table, Key: { PK: `COL#${collectionId}`, SK: 'COL' },
-          UpdateExpression: `SET ${listed ? '#s = :revoked, ' : ''}updatedAt = :now, rev = rev + :one REMOVE pendingSubmissionId${listed ? ', GSI2PK, GSI2SK' : ''}`,
-          ...(listed ? { ExpressionAttributeNames: { '#s': 'status' } } : {}),
-          ExpressionAttributeValues: { ':now': now, ':one': 1, ...(listed ? { ':revoked': 'revoked' } : {}) },
+          TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: 'PUB' },
+          UpdateExpression: 'SET #s = :deleted, deletedAt = :now, displayName = :gone, updatedAt = :now, rev = rev + :one REMOVE contact, statusReason, leavingAt',
+          ConditionExpression: '#s = :leaving', ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: { ':deleted': 'deleted', ':leaving': 'leaving', ':gone': '（退会した提供者）', ':now': now, ':one': 1 },
         },
-      });
-    }
-  }
-  // Drafts go with the account (DES-014 R-7); their files after the transaction.
-  const draftKeys: string[] = [];
-  for (const pk of [...channels.map((c) => `CH#${String(c.channelId)}`), ...collections.map((c) => `COL#${String(c.collectionId)}`)]) {
-    const draft = await get(deps, pk, 'DRAFT');
-    if (!draft) continue;
-    draftKeys.push(String(draft.key));
-    items.push({ Delete: { TableName: deps.table, Key: { PK: pk, SK: 'DRAFT' } } });
-  }
+      },
+      { Delete: { TableName: deps.table, Key: { PK: `USER#${req.caller.sub}`, SK: 'USER' } } },
+      auditItem(deps, req.caller, { action: 'publisher.delete', target: `PUB#${publisherId}`, detail: { channels: channels.map((c) => c.channelId), collections: collections.map((c) => c.collectionId) } }),
+    ],
+    { 0: lost },
+  );
+  await deps.deleteUser(req.caller.sub);
+  // Revocations may have been written by an earlier call that stopped part way.
+  if (channels.length || collections.length) await deps.requestPublish('revoke');
+  return noContent();
+}
+
+/** Marks the publisher `leaving`, so nothing new starts, and cancels a requested key transfer. */
+async function startLeaving(deps: Deps, req: Request, pub: Item, rev: number, now: string) {
+  const publisherId = String(pub.publisherId);
+  const items: NonNullable<ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']> = [
+    {
+      Update: {
+        TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: 'PUB' },
+        UpdateExpression: 'SET #s = :leaving, leavingAt = :now, updatedAt = :now, rev = rev + :one REMOVE pendingTransferId',
+        ConditionExpression: 'rev = :rev', ExpressionAttributeNames: { '#s': 'status' },
+        ExpressionAttributeValues: { ':leaving': 'leaving', ':now': now, ':one': 1, ':rev': rev },
+      },
+    },
+  ];
   if (pub.pendingTransferId) {
     const transfer = await get(deps, `PUB#${publisherId}`, `TRANSFER#${String(pub.pendingTransferId)}`);
+    if (transfer?.state === 'approving') fail('invalid_state', 'an operator is approving your key transfer; try again later');
     if (transfer) {
       items.push(
         {
           Update: {
             TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: `TRANSFER#${String(transfer.transferId)}` },
-            UpdateExpression: 'SET #s = :c, decidedAt = :now, updatedAt = :now, rev = rev + :one REMOVE GSI2PK, GSI2SK', ExpressionAttributeNames: { '#s': 'state' },
-            ExpressionAttributeValues: { ':c': 'cancelled', ':now': now, ':one': 1 },
+            UpdateExpression: 'SET #s = :c, decidedAt = :now, updatedAt = :now, rev = rev + :one REMOVE GSI2PK, GSI2SK',
+            ConditionExpression: '#s = :requested', ExpressionAttributeNames: { '#s': 'state' },
+            ExpressionAttributeValues: { ':c': 'cancelled', ':requested': 'requested', ':now': now, ':one': 1 },
           },
         },
         {
@@ -322,30 +273,78 @@ export async function deleteMyPublisher(deps: Deps, req: Request): Promise<Respo
       );
     }
   }
-  items.push(
-    {
-      Update: {
-        TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: 'PUB' },
-        UpdateExpression: 'SET #s = :deleted, deletedAt = :now, displayName = :gone, updatedAt = :now, rev = rev + :one REMOVE contact, statusReason, pendingTransferId',
-        ConditionExpression: 'rev = :rev', ExpressionAttributeNames: { '#s': 'status' },
-        ExpressionAttributeValues: { ':deleted': 'deleted', ':gone': '（退会した提供者）', ':now': now, ':one': 1, ':rev': rev },
-      },
-    },
-    { Delete: { TableName: deps.table, Key: { PK: `USER#${req.caller.sub}`, SK: 'USER' } } },
-    auditItem(deps, req.caller, { action: 'publisher.delete', target: `PUB#${publisherId}`, detail: { channels: channels.map((c) => c.channelId), collections: collections.map((c) => c.collectionId) } }),
+  items.push(auditItem(deps, req.caller, { action: 'publisher.leave', target: `PUB#${publisherId}` }));
+  await transact(deps, items, { 0: ['precondition_failed', 'changed by someone else; read it again'], 1: ['invalid_state', 'the key transfer was decided meanwhile; read it again'] });
+}
+
+/** The publisher's channels (`CH#`) or collections (`COL#`). */
+export async function ownedBy(deps: Deps, publisherId: string, prefix: 'CH#' | 'COL#'): Promise<Item[]> {
+  const out = await deps.db.send(
+    new QueryCommand({ TableName: deps.table, IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :p)', ExpressionAttributeValues: { ':pk': `PUB#${publisherId}`, ':p': prefix } }),
   );
-  // DynamoDB takes at most 100 writes at once: 5 channels and 5 collections need about 50 (DM-001).
-  if (items.length > 100) fail('invalid_state', 'too much to remove at once; ask an operator to revoke some channels or collections first');
-  await transact(deps, items, {});
-  for (const key of archives) await deps.archiveUpload(key).catch(() => undefined);
-  for (const key of draftKeys) await deps.drafts.remove(key).catch(() => undefined);
-  await deps.deleteUser(req.caller.sub);
-  if (revoked) await deps.requestPublish('revoke');
-  // The channels that used its collections hear they are gone (D-18).
-  for (const collectionId of revokedCollections) {
-    await notifyUsers(deps, await usesOfCollection(deps, collectionId), 'collection.revoked_used', collectionId, { message: '素材提供者が退会したため' });
+  return out.Items ?? [];
+}
+
+/** The writes that revoke one listed channel or collection and withdraw its pending submission. */
+async function removeItems(deps: Deps, req: Request, item: Item, kind: 'channel' | 'collection', now: string) {
+  const id = String(kind === 'channel' ? item.channelId : item.collectionId);
+  const pk = kind === 'channel' ? `CH#${id}` : `COL#${id}`;
+  const items: NonNullable<ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']> = [];
+  const archives: string[] = [];
+  const listed = item.status === 'active' && item.GSI2PK === 'LISTED';
+  if (listed) {
+    items.push({
+      Put: {
+        TableName: deps.table,
+        Item:
+          kind === 'channel'
+            ? { PK: pk, SK: `REVOKE#${now}`, type: 'revocation', channelId: id, reason: 'チャンネル提供者が退会したため', severity: 'low', operatorSub: req.caller.sub, revokedAt: now, GSI2PK: 'REVOKED', GSI2SK: `${now}#${id}` }
+            : {
+                PK: pk, SK: `REVOKE#${now}`, type: 'revocation', kind: 'collection', collectionId: id, reason: '素材提供者が退会したため', severity: 'low',
+                operatorSub: req.caller.sub, revokedAt: now, GSI2PK: 'REVOKED', GSI2SK: `${now}#col:${id}`,
+              },
+      },
+    });
+    const approved = (item.latestApproved as { submissionId?: string } | undefined)?.submissionId;
+    if (approved) {
+      items.push({
+        Update: {
+          TableName: deps.table, Key: { PK: pk, SK: `SUB#${approved}` },
+          UpdateExpression: 'SET #s = :revoked, updatedAt = :now, rev = rev + :one', ExpressionAttributeNames: { '#s': 'state' },
+          ExpressionAttributeValues: { ':revoked': 'revoked', ':now': now, ':one': 1 },
+        },
+      });
+    }
+    // A channel it listed no longer uses any collection (DES-008 K-9).
+    if (kind === 'channel') items.push(...deleteUses(deps, await usesOfChannel(deps, id)));
   }
-  return noContent();
+  if (item.pendingSubmissionId) {
+    const sid = String(item.pendingSubmissionId);
+    const sub = await get(deps, pk, `SUB#${sid}`);
+    if (sub) {
+      items.push({
+        Update: {
+          TableName: deps.table, Key: { PK: pk, SK: `SUB#${sid}` },
+          UpdateExpression: 'SET #s = :w, decidedAt = :now, updatedAt = :now, rev = rev + :one REMOVE GSI2PK, GSI2SK, #ttl',
+          ExpressionAttributeNames: { '#s': 'state', '#ttl': 'ttl' }, ExpressionAttributeValues: { ':w': 'withdrawn', ':now': now, ':one': 1 },
+        },
+      });
+      archives.push(String(sub.intakeKey));
+      if (kind === 'channel') archives.push(String(sub.iconIntakeKey));
+    }
+  }
+  if (listed || item.pendingSubmissionId) {
+    items.push({
+      Update: {
+        TableName: deps.table, Key: { PK: pk, SK: kind === 'channel' ? 'CH' : 'COL' },
+        UpdateExpression: `SET ${listed ? '#s = :revoked, ' : ''}updatedAt = :now, rev = rev + :one REMOVE pendingSubmissionId${listed ? ', GSI2PK, GSI2SK' : ''}`,
+        ConditionExpression: 'rev = :rev',
+        ...(listed ? { ExpressionAttributeNames: { '#s': 'status' } } : {}),
+        ExpressionAttributeValues: { ':now': now, ':one': 1, ':rev': item.rev, ...(listed ? { ':revoked': 'revoked' } : {}) },
+      },
+    });
+  }
+  return { items, archives, revoked: listed };
 }
 
 // ---- keys ----

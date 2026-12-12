@@ -17,7 +17,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.duwenji.yorisoi:core-format:2.97.0")
+    implementation("io.github.duwenji.yorisoi:core-format:2.100.0")
     implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.0.0")
     implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.22.0")
     implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.1.0")

@@ -3,7 +3,7 @@ import type { Schemas } from '@yorisoi-console/api-types';
 import { b64url } from '@yorisoi-console/protocol';
 import { auditItem, notifyAfter, type Deps } from './deps.js';
 import { fail, ifMatch, json, object, requireOperator, requiredText, text, withEtag, type Request, type Response } from './http.js';
-import { myPublisher, provenKey, transact } from './publisher.js';
+import { myPublisher, ownedBy, provenKey, transact } from './publisher.js';
 import { get, loadPublisher, page, type Item } from './shared.js';
 import { ulid } from './util.js';
 
@@ -45,7 +45,7 @@ async function loadTransfer(deps: Deps, publisherId: string, transferId: string)
 }
 
 /** Ends a requested transfer: the transfer, its new key and the publisher's lock, in one go. */
-function closeItems(deps: Deps, transfer: Item, rev: number, state: 'approved' | 'rejected' | 'cancelled', at: string, extra: Record<string, unknown>): TransactItems {
+function closeItems(deps: Deps, transfer: Item, rev: number, state: 'approved' | 'rejected' | 'cancelled', at: string, extra: Record<string, unknown>, from = 'requested'): TransactItems {
   const publisherId = String(transfer.publisherId);
   const sets = Object.keys(extra).map((k) => `${k} = :${k}`);
   return [
@@ -54,7 +54,7 @@ function closeItems(deps: Deps, transfer: Item, rev: number, state: 'approved' |
         TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: `TRANSFER#${String(transfer.transferId)}` },
         UpdateExpression: `SET #s = :to, decidedAt = :now, updatedAt = :now, rev = rev + :one${sets.map((x) => `, ${x}`).join('')} REMOVE GSI2PK, GSI2SK`,
         ConditionExpression: 'rev = :rev AND #s = :requested', ExpressionAttributeNames: { '#s': 'state' },
-        ExpressionAttributeValues: { ':to': state, ':requested': 'requested', ':now': at, ':one': 1, ':rev': rev, ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [`:${k}`, v])) },
+        ExpressionAttributeValues: { ':to': state, ':requested': from, ':now': at, ':one': 1, ':rev': rev, ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [`:${k}`, v])) },
       },
     },
     ...(state === 'approved'
@@ -158,7 +158,7 @@ export async function cancelKeyTransfer(deps: Deps, req: Request): Promise<Respo
 export async function listKeyTransfers(deps: Deps, req: Request): Promise<Response> {
   requireOperator(req);
   const state = req.query.state ?? 'requested';
-  if (!['requested', 'approved', 'rejected', 'cancelled'].includes(state)) fail('invalid_request', 'unknown state', [{ path: 'state', message: 'requested, approved, rejected or cancelled' }]);
+  if (!['requested', 'approving', 'approved', 'rejected', 'cancelled'].includes(state)) fail('invalid_request', 'unknown state', [{ path: 'state', message: 'requested, approving, approved, rejected or cancelled' }]);
   const { items, nextCursor } =
     state === 'requested'
       ? await page(deps, req, { IndexName: 'GSI2', KeyConditionExpression: 'GSI2PK = :q', ExpressionAttributeValues: { ':q': 'QUEUE#TRANSFER' } })
@@ -169,12 +169,12 @@ export async function listKeyTransfers(deps: Deps, req: Request): Promise<Respon
   return json(200, { items: items.map(transferView), nextCursor });
 }
 
-async function loadForDecision(deps: Deps, req: Request) {
+async function loadForDecision(deps: Deps, req: Request, states = ['requested']) {
   requireOperator(req);
   const rev = ifMatch(req);
   const transfer = await loadTransfer(deps, req.params.publisherId!, req.params.transferId!);
   if (transfer.rev !== rev) fail('precondition_failed', `the transfer is at rev ${String(transfer.rev)}`);
-  if (transfer.state !== 'requested') fail('invalid_state', `the transfer is ${String(transfer.state)}`);
+  if (!states.includes(String(transfer.state))) fail('invalid_state', `the transfer is ${String(transfer.state)}`);
   return { transfer, rev };
 }
 
@@ -183,136 +183,144 @@ async function loadForDecision(deps: Deps, req: Request) {
  * unbound, pending submissions (signed with the old key) are returned, and every channel with an
  * approved version records the change for the list (`publisherChange`, from the account the
  * listed version names). The list carries it once a version with the new key is approved.
+ *
+ * DynamoDB takes at most 100 writes at once, so it goes in steps (DM-001): the transfer is marked
+ * `approving`, each collection and channel moves in its own write (marked `movedBy`), and the last
+ * write approves it. Approving again carries on a call that stopped part way.
  */
 export async function approveKeyTransfer(deps: Deps, req: Request): Promise<Response> {
-  const { transfer, rev } = await loadForDecision(deps, req);
-  const verification = object(object(req.body).verification);
-  const method = requiredText(verification, 'method', { max: 100 });
-  const detail = requiredText(verification, 'detail', { max: 2000 });
+  const { transfer, rev } = await loadForDecision(deps, req, ['requested', 'approving']);
   const publisherId = String(transfer.publisherId);
   const transferId = String(transfer.transferId);
   const pub = await loadPublisher(deps, publisherId);
   if (pub.pendingTransferId !== transferId) fail('invalid_state', 'the publisher is not waiting for this transfer');
 
-  const at = deps.now().toISOString();
-  const channels = (
-    await deps.db.send(
-      new QueryCommand({ TableName: deps.table, IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :ch)', ExpressionAttributeValues: { ':pk': `PUB#${publisherId}`, ':ch': 'CH#' } }),
-    )
-  ).Items ?? [];
-  const collections = (
-    await deps.db.send(
-      new QueryCommand({ TableName: deps.table, IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :c)', ExpressionAttributeValues: { ':pk': `PUB#${publisherId}`, ':c': 'COL#' } }),
-    )
-  ).Items ?? [];
-  const items: TransactItems = [];
-  const returned: string[] = [];
-  const archives: string[] = [];
+  let at = String(transfer.approvingAt ?? '');
+  let verification = transfer.verification as Record<string, unknown> | undefined;
+  let approvingRev = rev;
+  if (transfer.state === 'requested') {
+    const input = object(object(req.body).verification);
+    const method = requiredText(input, 'method', { max: 100 });
+    const detail = requiredText(input, 'detail', { max: 2000 });
+    at = deps.now().toISOString();
+    verification = { method, detail, verifiedAt: at, operatorSub: req.caller.sub };
+    await transact(
+      deps,
+      [
+        {
+          Update: {
+            TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: `TRANSFER#${transferId}` },
+            UpdateExpression: 'SET #s = :approving, approvingAt = :at, verification = :v, returnedSubmissions = :none, updatedAt = :at, rev = rev + :one',
+            ConditionExpression: 'rev = :rev AND #s = :requested', ExpressionAttributeNames: { '#s': 'state' },
+            ExpressionAttributeValues: { ':approving': 'approving', ':requested': 'requested', ':at': at, ':v': verification, ':none': [], ':one': 1, ':rev': rev },
+          },
+        },
+        auditItem(deps, req.caller, { action: 'transfer.approving', target: `PUB#${publisherId}`, reason: method, detail: { transferId } }),
+      ],
+      { 0: ['precondition_failed', 'changed by someone else; read it again'] },
+    );
+    approvingRev = rev + 1;
+  }
+
+  const stillApproving: TransactItems[number] = {
+    ConditionCheck: {
+      TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: `TRANSFER#${transferId}` },
+      ConditionExpression: '#s = :approving', ExpressionAttributeNames: { '#s': 'state' }, ExpressionAttributeValues: { ':approving': 'approving' },
+    },
+  };
   const message = 'チャンネル提供者の鍵が移し替えられたため差し戻しました。新しい鍵で署名し直して申請してください。';
+  const channels = await ownedBy(deps, publisherId, 'CH#');
+  const collections = await ownedBy(deps, publisherId, 'COL#');
   // Its collections move with it, as its channels do (DM-001, API-CHANNEL-LIST P-13).
-  for (const col of collections) {
-    const collectionId = String(col.collectionId);
-    const sets: string[] = [];
-    const values: Record<string, unknown> = {};
-    const listedBy = (col.latestApproved as { producer?: string } | undefined)?.producer;
-    if (listedBy) {
-      sets.push('producerChange = :pc');
-      values[':pc'] = { from: listedBy, at, reason: String(transfer.publicReason) };
-    }
-    if (col.pendingSubmissionId) {
-      const sid = String(col.pendingSubmissionId);
-      const sub = await get(deps, `COL#${collectionId}`, `SUB#${sid}`);
-      if (sub && PENDING.includes(String(sub.state))) {
-        items.push({
-          Update: {
-            TableName: deps.table, Key: { PK: `COL#${collectionId}`, SK: `SUB#${sid}` },
-            UpdateExpression: 'SET #s = :returned, decision = :d, decidedAt = :now, updatedAt = :now, rev = rev + :one REMOVE GSI2PK, GSI2SK, #ttl',
-            ConditionExpression: '#s = :was', ExpressionAttributeNames: { '#s': 'state', '#ttl': 'ttl' },
-            ExpressionAttributeValues: { ':returned': 'returned', ':was': sub.state, ':d': { action: 'return', findings: [], message, at }, ':now': at, ':one': 1 },
-          },
-        });
-        returned.push(sid);
-        archives.push(String(sub.intakeKey));
-      }
-    }
-    if (sets.length || col.pendingSubmissionId) {
-      items.push({
-        Update: {
-          TableName: deps.table, Key: { PK: `COL#${collectionId}`, SK: 'COL' },
-          UpdateExpression: `SET ${[...sets, 'updatedAt = :now', 'rev = rev + :one'].join(', ')}${col.pendingSubmissionId ? ' REMOVE pendingSubmissionId' : ''}`,
-          ExpressionAttributeValues: { ...values, ':now': at, ':one': 1 },
-        },
-      });
-    }
-  }
-  for (const ch of channels) {
-    const channelId = String(ch.channelId);
-    const sets: string[] = [];
-    const values: Record<string, unknown> = {};
-    const removes: string[] = [];
-    const listedBy = (ch.latestApproved as { publisher?: string } | undefined)?.publisher;
-    if (listedBy) {
+  for (const [kind, owned] of [['collection', collections], ['channel', channels]] as const) {
+    for (const found of owned) {
+      const id = String(kind === 'channel' ? found.channelId : found.collectionId);
+      const pk = kind === 'channel' ? `CH#${id}` : `COL#${id}`;
+      const item = await get(deps, pk, kind === 'channel' ? 'CH' : 'COL');
+      if (!item || item.movedBy === transferId) continue;
+      const items: TransactItems = [];
+      const sets = ['movedBy = :tid', 'updatedAt = :now', 'rev = rev + :one'];
+      const values: Record<string, unknown> = { ':tid': transferId, ':now': at, ':one': 1, ':rev': item.rev };
       // From the account the listed version names: the one the app holds.
-      sets.push('publisherChange = :pc');
-      values[':pc'] = { from: listedBy, at, reason: String(transfer.publicReason) };
-    }
-    if (ch.pendingSubmissionId) {
-      const sid = String(ch.pendingSubmissionId);
-      const sub = await get(deps, `CH#${channelId}`, `SUB#${sid}`);
-      if (sub && PENDING.includes(String(sub.state))) {
-        items.push({
-          Update: {
-            TableName: deps.table, Key: { PK: `CH#${channelId}`, SK: `SUB#${sid}` },
-            UpdateExpression: 'SET #s = :returned, decision = :d, decidedAt = :now, updatedAt = :now, rev = rev + :one REMOVE GSI2PK, GSI2SK, #ttl',
-            ConditionExpression: '#s = :was', ExpressionAttributeNames: { '#s': 'state', '#ttl': 'ttl' },
-            ExpressionAttributeValues: { ':returned': 'returned', ':was': sub.state, ':d': { action: 'return', findings: [], message, at }, ':now': at, ':one': 1 },
-          },
-        });
-        returned.push(sid);
-        archives.push(String(sub.intakeKey), String(sub.iconIntakeKey));
+      const listedBy = kind === 'channel'
+        ? (item.latestApproved as { publisher?: string } | undefined)?.publisher
+        : (item.latestApproved as { producer?: string } | undefined)?.producer;
+      if (listedBy) {
+        sets.push(kind === 'channel' ? 'publisherChange = :pc' : 'producerChange = :pc');
+        values[':pc'] = { from: listedBy, at, reason: String(transfer.publicReason) };
       }
-      removes.push('pendingSubmissionId');
-    }
-    if (sets.length || removes.length) {
+      const archives: string[] = [];
+      if (item.pendingSubmissionId) {
+        const sid = String(item.pendingSubmissionId);
+        const sub = await get(deps, pk, `SUB#${sid}`);
+        if (sub && PENDING.includes(String(sub.state))) {
+          items.push(
+            {
+              Update: {
+                TableName: deps.table, Key: { PK: pk, SK: `SUB#${sid}` },
+                UpdateExpression: 'SET #s = :returned, decision = :d, decidedAt = :now, updatedAt = :now, rev = rev + :one REMOVE GSI2PK, GSI2SK, #ttl',
+                ConditionExpression: '#s = :was', ExpressionAttributeNames: { '#s': 'state', '#ttl': 'ttl' },
+                ExpressionAttributeValues: { ':returned': 'returned', ':was': sub.state, ':d': { action: 'return', findings: [], message, at }, ':now': at, ':one': 1 },
+              },
+            },
+            {
+              Update: {
+                TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: `TRANSFER#${transferId}` },
+                UpdateExpression: 'SET returnedSubmissions = list_append(returnedSubmissions, :sid)',
+                ConditionExpression: '#s = :approving', ExpressionAttributeNames: { '#s': 'state' }, ExpressionAttributeValues: { ':sid': [sid], ':approving': 'approving' },
+              },
+            },
+          );
+          archives.push(String(sub.intakeKey));
+          if (kind === 'channel') archives.push(String(sub.iconIntakeKey));
+        }
+      }
       items.push({
         Update: {
-          TableName: deps.table, Key: { PK: `CH#${channelId}`, SK: 'CH' },
-          UpdateExpression: `SET ${[...sets, 'updatedAt = :now', 'rev = rev + :one'].join(', ')}${removes.length ? ` REMOVE ${removes.join(', ')}` : ''}`,
-          ExpressionAttributeValues: { ...values, ':now': at, ':one': 1 },
+          TableName: deps.table, Key: { PK: pk, SK: kind === 'channel' ? 'CH' : 'COL' },
+          UpdateExpression: `SET ${sets.join(', ')}${item.pendingSubmissionId ? ' REMOVE pendingSubmissionId' : ''}`,
+          ConditionExpression: 'rev = :rev', ExpressionAttributeValues: values,
         },
       });
+      // A write can name the transfer only once: it is updated when a submission is returned, otherwise checked.
+      await transact(deps, archives.length ? items : [...items, stillApproving], {});
+      for (const key of archives) await deps.archiveUpload(key).catch(() => undefined);
     }
   }
-  items.push(
-    ...closeItems(deps, transfer, rev, 'approved', at, { verification: { method, detail, verifiedAt: at, operatorSub: req.caller.sub }, returnedSubmissions: returned }),
-    {
-      Update: {
-        TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: `KEY#${String(transfer.toAccountId)}` },
-        UpdateExpression: 'SET #s = :active', ExpressionAttributeNames: { '#s': 'status' }, ExpressionAttributeValues: { ':active': 'active' },
+
+  const returned = ((await loadTransfer(deps, publisherId, transferId)).returnedSubmissions as string[] | undefined) ?? [];
+  await transact(
+    deps,
+    [
+      ...closeItems(deps, transfer, approvingRev, 'approved', at, {}, 'approving'),
+      {
+        Update: {
+          TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: `KEY#${String(transfer.toAccountId)}` },
+          UpdateExpression: 'SET #s = :active', ExpressionAttributeNames: { '#s': 'status' }, ExpressionAttributeValues: { ':active': 'active' },
+        },
       },
-    },
-    {
-      Update: {
-        TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: `KEY#${String(transfer.fromAccountId)}` },
-        UpdateExpression: 'SET #s = :unbound, unboundAt = :now, unboundReason = :why', ExpressionAttributeNames: { '#s': 'status' },
-        ExpressionAttributeValues: { ':unbound': 'unbound', ':now': at, ':why': 'transferred' },
+      {
+        Update: {
+          TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: `KEY#${String(transfer.fromAccountId)}` },
+          UpdateExpression: 'SET #s = :unbound, unboundAt = :now, unboundReason = :why', ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: { ':unbound': 'unbound', ':now': at, ':why': 'transferred' },
+        },
       },
-    },
-    {
-      Update: {
-        TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: 'PUB' },
-        UpdateExpression: 'SET activeAccountId = :to, updatedAt = :now, rev = rev + :one REMOVE pendingTransferId',
-        ConditionExpression: 'pendingTransferId = :tid AND activeAccountId = :from',
-        ExpressionAttributeValues: { ':to': transfer.toAccountId, ':from': transfer.fromAccountId, ':tid': transferId, ':now': at, ':one': 1 },
+      {
+        Update: {
+          TableName: deps.table, Key: { PK: `PUB#${publisherId}`, SK: 'PUB' },
+          UpdateExpression: 'SET activeAccountId = :to, updatedAt = :now, rev = rev + :one REMOVE pendingTransferId',
+          ConditionExpression: 'pendingTransferId = :tid AND activeAccountId = :from',
+          ExpressionAttributeValues: { ':to': transfer.toAccountId, ':from': transfer.fromAccountId, ':tid': transferId, ':now': at, ':one': 1 },
+        },
       },
-    },
-    auditItem(deps, req.caller, {
-      action: 'transfer.approve', target: `PUB#${publisherId}`, reason: method,
-      detail: { transferId, from: transfer.fromAccountId, to: transfer.toAccountId, returned, channels: channels.map((c) => c.channelId), collections: collections.map((c) => c.collectionId) },
-    }),
+      auditItem(deps, req.caller, {
+        action: 'transfer.approve', target: `PUB#${publisherId}`, reason: String(verification?.method ?? ''),
+        detail: { transferId, from: transfer.fromAccountId, to: transfer.toAccountId, returned, channels: channels.map((c) => c.channelId), collections: collections.map((c) => c.collectionId) },
+      }),
+    ],
+    { 0: ['precondition_failed', 'changed by someone else; read it again'] },
   );
-  await transact(deps, items, {});
-  for (const key of archives) await deps.archiveUpload(key).catch(() => undefined);
   await deps.requestPublish('transfer');
   await notifyAfter(deps, { event: 'transfer.approved', publisherId, transferId, returned: returned.length });
   return withEtag(200, transferView(await loadTransfer(deps, publisherId, transferId)));

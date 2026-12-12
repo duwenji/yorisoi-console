@@ -27,7 +27,9 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const ACCOUNT = /^sg1[a-z2-7]{32}$/;
 const TAG = /^[a-z][a-z0-9-]{0,29}$/;
 const URL_IN_TEXT = /https?:\/\/|www\./i;
-const MAX_PACKAGE = 2 * 1024 * 1024 - 4 * 1024; // what signature.json adds, with room
+// What signature.json adds, with room. A collection may be up to 20MB as an uploaded ZIP (REQ-LARGE-COLLECTIONS
+// D-2), but a draft goes through the API in one request, so what the screen makes stays within 2MB.
+const MAX_PACKAGE = 2 * 1024 * 1024 - 4 * 1024;
 const IMAGE_IN_PACKAGE = 300 * 1024;
 const IMAGE_OUTSIDE = 1024 * 1024;
 const LIMITS: Record<string, { bytes: number; seconds?: number }> = {
@@ -440,7 +442,14 @@ export function check(d: Draft, ctx: Context): Problem[] {
   if (d.kind === 'channel') channel(out, d);
   else collection(out, d);
   const size = packageZip(d).length;
-  if (size > MAX_PACKAGE) out.push({ where: 'パッケージ', message: `署名すると 2MB を超えます（今 ${Math.ceil(size / 1024)}KB。大きな画像は外部の URL に）` });
+  if (size > MAX_PACKAGE) {
+    out.push({
+      where: 'パッケージ',
+      message: d.kind === 'channel'
+        ? `署名すると 2MB を超えます（今 ${Math.ceil(size / 1024)}KB。大きな画像は外部の URL に）`
+        : `署名すると 2MB を超え、この画面では作れません（今 ${Math.ceil(size / 1024)}KB）。20MB までの素材集は、ZIP を作って申請の画面から上げてください`,
+    });
+  }
   if (d.kind === 'channel' && d.icon && (d.icon.length > 100 * 1024 || imageFormat(d.icon) !== 'png')) out.push({ where: '申請: アイコン', message: 'PNG で 100KB 以下にしてください' });
   return out;
 }

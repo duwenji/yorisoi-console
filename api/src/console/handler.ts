@@ -252,11 +252,13 @@ function local(): LocalDeps {
 /** The known apps with the versions each app stage needs, from the CDK configuration (DES-011 N-4). */
 function apps(): Record<string, AppEntry> {
   const raw = process.env.APP_STAGE_VERSIONS;
-  if (!raw) return appsWith(DEFAULT_STAGE_VERSIONS);
+  const large = process.env.APP_LARGE_COLLECTION_VERSIONS;
+  const largeVersions = large ? Object.fromEntries(Object.entries(JSON.parse(large) as Record<string, number>).map(([id, v]) => [id, Number(v)])) : {};
+  if (!raw) return appsWith(DEFAULT_STAGE_VERSIONS, largeVersions);
   const parsed = JSON.parse(raw) as Record<string, Record<string, number>>;
   return appsWith(Object.fromEntries(Object.entries(parsed).map(([id, byStage]) => [
     id, Object.fromEntries(Object.entries(byStage).map(([k, v]) => [Number(k), Number(v)])),
-  ])));
+  ])), largeVersions);
 }
 
 const MAX_BODY = 1024 * 1024;

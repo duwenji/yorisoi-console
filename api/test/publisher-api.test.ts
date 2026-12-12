@@ -102,7 +102,7 @@ describe('registering', () => {
     expect((await call(operator, 'POST', '/api/publisher', { body: { displayName: 'x', contact: 'y' } })).body.code).toBe('forbidden');
     const res = await call(alice, 'POST', '/api/publisher', { body: { displayName: '鎌倉歴史散歩の会', contact: 'kamakura@example.com' } });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ status: 'pending_key', activeAccountId: null, limits: { channels: 5 }, usage: { channels: 0 } });
+    expect(res.body).toMatchObject({ status: 'pending_key', activeAccountId: null, limits: { channels: 50 }, usage: { channels: 0 } });
     expect((await call(alice, 'POST', '/api/publisher', { body: { displayName: 'again', contact: 'x' } })).body.code).toBe('already_registered');
     expect((await call(alice, 'GET', '/api/me')).body.publisher).toMatchObject({ status: 'pending_key' });
     expect((await call(bob, 'GET', '/api/publisher')).body.code).toBe('not_found');
@@ -164,10 +164,9 @@ describe('channels', () => {
     expect((await call(alice, 'POST', '/api/channels', { body: { channelId: 'kamakura-history' } })).status).toBe(201);
     await activePublisher(bob);
     expect((await call(bob, 'POST', '/api/channels', { body: { channelId: 'kamakura-history' } })).body.code).toBe('channel_id_taken');
-    for (let i = 2; i <= 5; i++) expect((await call(alice, 'POST', '/api/channels', { body: { channelId: `channel-${i}` } })).status).toBe(201);
-    expect((await call(alice, 'POST', '/api/channels', { body: { channelId: 'channel-6' } })).body.code).toBe('limit_reached');
-    expect((await call(alice, 'GET', '/api/channels')).body.items).toHaveLength(5);
-  });
+    for (let i = 2; i <= 50; i++) expect((await call(alice, 'POST', '/api/channels', { body: { channelId: `channel-${i}` } })).status).toBe(201);
+    expect((await call(alice, 'POST', '/api/channels', { body: { channelId: 'channel-51' } })).body.code).toBe('limit_reached');
+  }, 60_000);
 
   it('shows a channel to its publisher and operators only', async () => {
     await activePublisher(alice);

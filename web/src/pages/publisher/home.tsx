@@ -5,7 +5,7 @@ import { useSession } from '../../main';
 import { MIN_PASSPHRASE, b64url, createKey, ed25519Supported, openKeyFile, sign, type KeyFile, type PublisherKey } from '../../publisher-crypto';
 import { Status, useLoad } from '../common';
 
-const STATUS: Record<string, string> = { pending_key: '鍵の紐づけ待ち', active: '有効', suspended: '停止中', deleted: '退会済み' };
+const STATUS: Record<string, string> = { pending_key: '鍵の紐づけ待ち', active: '有効', suspended: '停止中', leaving: '退会の途中', deleted: '退会済み' };
 
 /** The publisher's start page: register, then bind a key, then see where things stand. */
 export function PublisherHome() {

@@ -49,7 +49,7 @@ DynamoDB では、取り出し方（アクセスパターン）からキーを�
 | No. | 論点 | 決定 |
 |---|---|---|
 | M-1 | チャンネル提供者のアカウントの単位 | 1 ユーザー = 1 チャンネル提供者。ただし、ユーザーとチャンネル提供者は別の項目にしておき、あとで 1 つのチャンネル提供者に複数のメンバーを足せるようにする |
-| M-2 | A-18 の上限 | チャンネルはチャンネル提供者ごとに 5 つ。審査待ちの申請は 1 チャンネルにつき 1 つ。申請（アップロード）は 1 日 20 回。試用チケットは 1 日 10 枚。運営はチャンネル提供者ごとに上限を変えられる |
+| M-2 | A-18 の上限 | チャンネルはチャンネル提供者ごとに 50 つ（取り下げたものも数える。platform REQ-LARGE-COLLECTIONS D-1）。審査待ちの申請は 1 チャンネルにつき 1 つ。申請（アップロード）は 1 日 20 回。試用チケットは 1 日 10 枚。運営はチャンネル提供者ごとに上限を変えられる |
 | M-3 | 操作の記録 | 同じテーブルに期限なしで残す |
 | M-4 | 承認されなかったパッケージ | 受付用の S3 に、その結果が出てから 90 日残して消す。承認したものは公開用のバケットに残る |
 
@@ -67,7 +67,7 @@ DynamoDB では、取り出し方（アクセスパターン）からキーを�
 | M-12 | 時刻と ID | 時刻は UTC の ISO 8601（ミリ秒まで）。1 日の上限は日本時間の日付で数える。新しく作る ID は ULID（作った順に並ぶ） |
 | M-13 | 公開の記録の本体 | リストの本体（署名済み）は、公開用のバケットのほかに、記録用のバケットに `seq` ごとに期限なしで残す。DynamoDB には `seq`・SHA-256・保存場所だけを持つ |
 | M-14 | 鍵の移し替えの単位 | チャンネル提供者ごと。チャンネル提供者が使う鍵は 1 つなので、承認するとすべてのチャンネルが一緒に移る（API-001 C-11） |
-| M-15 | 退会 | チャンネル提供者を `deleted` にして表示名・連絡先を消す。操作の記録・アカウントIDの予約・チャンネル ID は残し、再利用させない（API-001 C-4） |
+| M-15 | 退会 | チャンネル提供者を `deleted` にして表示名・連絡先を消す。操作の記録・アカウントIDの予約・チャンネル ID は残し、再利用させない（API-001 C-4）。チャンネル・素材集が多いと 1 つのトランザクションに入らないため、`leaving` にしてから 1 つずつ取り下げ、最後に `deleted` にする（[分けて書く操作](#分けて書く操作)） |
 
 ### 素材の素材提供者の決定
 
@@ -76,7 +76,7 @@ DynamoDB では、取り出し方（アクセスパターン）からキーを�
 | M-16 | アカウントの形 | チャンネル提供者の項目（`PUB#`）を「アカウント」として扱い、`roles`（`publisher`・`producer`）を持たせる。鍵・停止・退会・鍵の移し替えは役割に共通（platform MATERIALS D-14）。文書と画面では、役割を言うときに「チャンネル提供者」「素材提供者」、両方を言うときに「アカウント」と呼ぶ |
 | M-17 | 素材提供者の役割を有効にする方法 | アカウントの持ち主が自分で有効にできる（D-7 と同じく開かれている）。身元は、最初の素材集を承認するときに運営が確かめて `producerVerification` に記録する。記録がないアカウントの素材集は承認できない。表示名を変えると記録を消し、次の承認で確かめ直す（D-20） |
 | M-18 | 素材集のデータ | チャンネル・申請と同じ形の項目を、`COL#{collectionId}` の下に別に作る（素材集・申請・審査の記録・取り下げ）。素材集の ID はチャンネルの ID と別の名前空間で、最初に登録したアカウントが持ち、再利用しない（D-17）。審査待ちの列は 1 本（`QUEUE#REVIEW`）で、項目の `kind`（`channel` / `collection`）で見分ける |
-| M-19 | 上限 | 素材集は 1 アカウント 5 つ（取り下げたものも数える）。審査待ちの申請は 1 素材集につき 1 つ。申請の回数（1 日 20 回）はチャンネルと素材集で合わせて数える。素材集の試用チケットは作らない（platform API-MATERIALS の未決事項） |
+| M-19 | 上限 | 素材集は 1 アカウント 50 つ（取り下げたものも数える。運営がアカウントごとに変えられる。platform REQ-LARGE-COLLECTIONS D-1）。審査待ちの申請は 1 素材集につき 1 つ。申請の回数（1 日 20 回）はチャンネルと素材集で合わせて数える。素材集の試用チケットは作らない（platform API-MATERIALS の未決事項） |
 | M-20 | 外部の素材の確認（申請時） | 機械審査で外部の素材を流し読みし、大きさと SHA-256 を確かめる。中身は保存しない。審査する人は元の URL で見る・聴く |
 | M-21 | 外部の素材の確認（毎日、D-22） | 毎日の公開の処理で、公開中の素材集とチャンネルの外部の素材の URL に HEAD を送り、取得できるかと大きさだけを確かめる。結果は項目の `externalCheck` に残し、新しく見つかった不具合は持ち主にメールで知らせる。ハッシュを確かめ直すのは申請時だけ |
 | M-22 | 依存の記録（D-8・D-18） | チャンネルの承認時に、使う素材集ごとに「利用の記録」（`COL#{collectionId}` / `USEDBY#{channelId}`）を書く。中身は参照している素材の ID とその種類。チャンネルの新しい版の承認で書き直し、取り下げ・退会で消す。素材集の申請では、機械審査と承認の 2 回、利用の記録にある素材の ID が残り、種類が変わっていないことを確かめる（D-8）。基準（`selectors`）で選ぶ使い方は記録しない（ID を指さないため） |
@@ -198,9 +198,9 @@ stateDiagram-v2
 
 **素材集（COLLECTION）**: チャンネルと同じ（`active` ⇄ `revoked`）。取り下げると利用の記録は残し（取り下げを知らせる先のため）、使っているチャンネルはアプリ側で次の候補に進む（platform MATERIALS D-12）
 
-**チャンネル提供者（PUBLISHER）**: `pending_key`（登録直後。鍵の紐づけ待ち）→ `active` → `suspended`（運営が停止）→ `active`（運営が戻す）。どの状態からも、チャンネル提供者の退会で `deleted`（戻らない。M-15）。`active` 以外のあいだは申請できない
+**チャンネル提供者（PUBLISHER）**: `pending_key`（登録直後。鍵の紐づけ待ち）→ `active` → `suspended`（運営が停止）→ `active`（運営が戻す）。どの状態からも、チャンネル提供者の退会で `leaving`（チャンネル・素材集を 1 つずつ取り下げているあいだ）→ `deleted`（戻らない。M-15）。`active` 以外のあいだは申請できない
 
-**鍵の移し替え（KEY_TRANSFER）**: `requested`（チャンネル提供者が新しい鍵を紐づけて申し出た）→ `approved`（運営が本人確認して承認）／ `rejected`（認めない）／ `cancelled`（チャンネル提供者が取り消した）。チャンネル提供者ごとに `requested` は 1 つだけ
+**鍵の移し替え（KEY_TRANSFER）**: `requested`（チャンネル提供者が新しい鍵を紐づけて申し出た）→ `approving`（運営が本人確認して承認を始めた。チャンネル・素材集を 1 つずつ移しているあいだ）→ `approved`（すべて移した）／ `rejected`（認めない）／ `cancelled`（チャンネル提供者が取り消した）。チャンネル提供者ごとに `requested` か `approving` は 1 つだけ。`approving` のあいだは取り消し・却下・退会を受け付けない
 
 **チャンネル提供者の鍵（KEY）**: 最初の紐づけは `active`。移し替えを申し出た新しい鍵は `pending_transfer` で、承認で `active`（古い鍵は `unbound`）、認めない・取り消しで `unbound`
 
@@ -276,12 +276,13 @@ stateDiagram-v2
 | `ownerSub` | S | ○ | 持ち主の Cognito の `sub`（M-1） |
 | `displayName` | S | ○ | リストの `publisherName` に使う。1〜40 文字 |
 | `contact` | S | ○ | 審査・移し替えの連絡先（Cognito のメールとは別に持つ。本人確認の「別の経路」の候補。ARCH-001 未決事項 No.5） |
-| `status` | S | ○ | `pending_key` / `active` / `suspended` / `deleted` |
-| `pendingTransferId` | S | — | `requested` の移し替え（1 つだけ。あいだは申請を受け付けない） |
+| `status` | S | ○ | `pending_key` / `active` / `suspended` / `leaving` / `deleted` |
+| `pendingTransferId` | S | — | `requested` か `approving` の移し替え（1 つだけ。あいだは申請を受け付けない） |
 | `activeAccountId` | S | — | 使っている鍵のアカウントID（`sg1…`） |
 | `channelCount` | N | ○ | 持っているチャンネルの数（取り下げたものも数える。上限の回避を防ぐため） |
 | `limits` | M | — | 運営が変えた上限（`channels`・`collections`・`uploadsPerDay`・`ticketsPerDay`）。ないものは既定値（M-2・M-19） |
 | `suspendedReason` | S | — | 停止の理由 |
+| `leavingAt` | S | — | 退会を始めた日時（`leaving` のあいだだけ） |
 | `deletedAt` | S | — | 退会した日時。退会すると `displayName`・`contact` を消す（M-15） |
 | `roles` | SS | ○ | `publisher`・`producer` のどれか（M-16）。登録のときは `publisher` |
 | `collectionCount` | N | — | 持っている素材集の数（取り下げたものも数える。M-19） |
@@ -310,6 +311,7 @@ stateDiagram-v2
 | `pendingSubmissionId` | S | — | 審査待ちの申請（M-2 の 1 つ） |
 | `latestApproved` | M | — | 最新の承認済みの版（下表）。M-8 |
 | `publisherChange` | M | — | `from`・`at`・`reason`・`until`（platform API-CHANNEL-LIST P-9）。移し替えの承認で `from`（リストに載っている版のチャンネル提供者）・`at`・`reason` を書き、新しい鍵の最初の版の承認で `until`（その 90 日後）を書く。公開の Lambda は、`until` があり、過ぎておらず、`from` が載せる版のチャンネル提供者と違うときだけ載せる（V-16） |
+| `movedBy` | S | — | 最後に移した鍵の移し替え（`transferId`）。承認が途中で止まったとき、移し終えたものを飛ばすのに使う。素材集も同じ |
 
 `latestApproved` の中身（リストの `channels[]` の 1 件になる）:
 
@@ -413,9 +415,10 @@ stateDiagram-v2
 | `fromAccountId`・`toAccountId` | S | ○ | 前と後のアカウントID。`to` は申し出の前に紐づけ済み（A-5） |
 | `reason` | S | ○ | `lost` / `leaked` / `other` |
 | `publicReason` | S | ○ | リストの `publisherChange.reason` に載せる文 |
-| `state` | S | ○ | `requested` / `approved` / `rejected` / `cancelled` |
+| `state` | S | ○ | `requested` / `approving` / `approved` / `rejected` / `cancelled` |
+| `approvingAt` | S | — | 承認を始めた日時。`publisherChange`・`producerChange` の `at` と差し戻しの日時に使う |
 | `verification` | M | — | 運営が記録する本人確認（`method`・`detail`・`verifiedAt`） |
-| `returnedSubmissions` | L | — | 承認のときに差し戻した申請（古い鍵の署名。チャンネル提供者のすべてのチャンネルから） |
+| `returnedSubmissions` | L | — | 承認のときに差し戻した申請（古い鍵の署名。チャンネル提供者のすべてのチャンネル・素材集から。`approving` のあいだ 1 つずつ足す） |
 | `decisionReason` | S | — | 認めなかった理由 |
 
 ### 公開の記録（PUBLICATION）
@@ -484,7 +487,7 @@ DES-015 W-1・W-8。都道府県の行は 1 回の Query で読める（約 1,80
 | `eventId` | S | ○ | ULID |
 | `at` | S | ○ | 日時 |
 | `actorSub`・`actorRole` | S | ○ | だれが（`publisher` / `operator` / `system`） |
-| `action` | S | ○ | 例: `publisher.register`・`key.bind`・`submission.create`・`submission.approve`・`channel.revoke`・`transfer.approve`・`keyset.register`・`publication.publish`・`publisher.suspend`・`publisher.delete`・`limits.update`・`notification.sent`・`notification.failed`・`notification.bounced`・`notification.complained`（`detail` に出来事と SES のメッセージ ID。メールアドレスは入れない。DES-006 J-13） |
+| `action` | S | ○ | 例: `publisher.register`・`key.bind`・`submission.create`・`submission.approve`・`channel.revoke`・`transfer.approving`・`transfer.approve`・`keyset.register`・`publication.publish`・`publisher.suspend`・`publisher.leave`・`publisher.delete`・`limits.update`・`notification.sent`・`notification.failed`・`notification.bounced`・`notification.complained`（`detail` に出来事と SES のメッセージ ID。メールアドレスは入れない。DES-006 J-13） |
 | `target` | S | ○ | 例: `CH#kamakura-history`・`PUB#01J…` |
 | `reason` | S | — | 理由（運営の操作では必須） |
 | `detail` | M | — | 前後の値など。秘密（API キー、トークン）は入れない |
@@ -505,18 +508,31 @@ DynamoDB なので DDL はなく、テーブルとインデックスは CDK（`i
 | 申請の開始 | 1 日の数（`uploads < 上限`）、チャンネル（`pendingSubmissionId` がないこと）、申請（`uploading`） |
 | 承認 | 申請（`in_review` → `approved`）、前の承認済みの申請（→ `superseded`）、チャンネル（`latestApproved`・`LISTED`、`pendingSubmissionId` を消す、`status` を `active` に）、審査の記録 |
 | 取り下げ | 取り下げ、チャンネル（`revoked`、`LISTED` を外す）、承認済みの申請（→ `revoked`） |
-| 移し替えの承認 | 移し替え（`requested` → `approved`）、チャンネル提供者（`activeAccountId`、`pendingTransferId` を消す）、新しい鍵（→ `active`）、古い鍵（→ `unbound`）、チャンネル提供者のすべてのチャンネル（`publisherChange`、審査待ちの申請を外す）、審査待ちの申請（→ `returned`）。チャンネル 5 つと申請 5 つでも 20 件ほど |
-| 退会 | 下書きの項目の削除（DES-014 R-7。S3 のキーはトランザクションの後に消す）、チャンネル提供者（→ `deleted`、表示名・連絡先を消す）、公開中のチャンネル（→ `revoked`）と取り下げ、承認済みの申請（→ `revoked`）、審査待ちの申請（→ `withdrawn`）、移し替えの申し出（→ `cancelled`）。1.3: 公開中の素材集（→ `revoked`）と取り下げ、その承認済み・審査待ちの申請、チャンネルの利用の記録の削除も同じトランザクションに入れる。チャンネル 5 つ・素材集 5 つで 50 件ほど。Cognito のユーザーの削除はトランザクションの後 |
+| 移し替えの承認 | 分けて書く（[分けて書く操作](#分けて書く操作)） |
+| 退会 | 分けて書く（[分けて書く操作](#分けて書く操作)） |
 | 素材提供者の役割を有効にする | アカウント（`roles` に `producer` を足す。`status = active`） |
 | 素材集の登録 | 素材集（まだないこと）、アカウント（`collectionCount < 上限`、`producer` の役割、`status = active`） |
 | 素材集の申請の開始 | 1 日の数（`uploads < 上限`。チャンネルと共通）、素材集（`pendingSubmissionId` がないこと）、申請（`uploading`） |
 | 素材集の承認 | 申請（`in_review` → `approved`）、前の承認済みの申請（→ `superseded`）、素材集（`latestApproved`・`LISTED`）、審査の記録、アカウント（`producerVerification` があること。初めての承認なら同じトランザクションで書く）。D-8 の確認（M-22）はトランザクションの前に利用の記録を読んで行い、利用の記録の `rev` を条件に入れる |
 | チャンネルの承認（素材集の分） | 使う素材集ごとの利用の記録（書く・書き直す）と、使わなくなった素材集の利用の記録の削除。素材集 5 つで 10 件ほど増える |
 | 素材集の取り下げ | 取り下げ、素材集（`revoked`、`LISTED` を外す）、承認済みの申請（→ `revoked`）。利用の記録は残す。使っているチャンネル提供者への知らせは、トランザクションの後に送る（D-18） |
-| 移し替えの承認（素材集の分） | アカウントのすべての素材集（`producerChange`、審査待ちの申請を外す）、素材集の審査待ちの申請（→ `returned`）。素材集 5 つと申請 5 つで 10 件ほど増える |
 
 - 承認・取り下げ・移し替えの承認・鍵セットの登録のあと、公開の Lambda を非同期で呼ぶ（ARCH-001 A-10）
-- 1 つのトランザクションは 100 件まで。上の操作は多くても 10 件ほど
+- 1 つのトランザクションは 100 件まで。上の操作は多くても 30 件ほど（チャンネルの承認で素材集 10 個のとき）
+
+### 分けて書く操作
+
+退会と移し替えの承認は、チャンネル 50・素材集 50（M-2・M-19）では 100 件に入らない。そこで、始め・1 つずつ・終わりの 3 段に分けて書く。途中で止まっても（Lambda の時間切れなど）、同じ操作をもう一度呼ぶと続きから進む。操作の記録は始めと終わりのトランザクションに残す（DV-10）。
+
+| 操作 | 段 | 1 つのトランザクションで書くもの |
+|---|---|---|
+| 退会 | 始め | チャンネル提供者（`rev` を条件に → `leaving`、`pendingTransferId` を消す）、`requested` の移し替えの申し出（→ `cancelled`）とその新しい鍵（→ `unbound`）。`approving` の移し替えがあれば退会を受け付けない |
+| 退会 | チャンネル 1 つずつ | 公開中なら取り下げ・チャンネル（→ `revoked`、`LISTED` を外す）・承認済みの申請（→ `revoked`）・利用の記録の削除、審査待ちの申請（→ `withdrawn`）、下書きの項目の削除。チャンネルの `rev` と、チャンネル提供者が `leaving` であることを条件にする。S3 のキーはトランザクションの後に消す |
+| 退会 | 素材集 1 つずつ | チャンネルと同じ（利用の記録は残す）。使っているチャンネル提供者への知らせは、トランザクションの後に送る（D-18） |
+| 退会 | 終わり | チャンネル提供者（`leaving` → `deleted`、表示名・連絡先を消す）、ユーザーの削除。Cognito のユーザーの削除はトランザクションの後 |
+| 移し替えの承認 | 始め | 移し替え（`rev` を条件に `requested` → `approving`、`verification`・`approvingAt`） |
+| 移し替えの承認 | 素材集・チャンネル 1 つずつ | 素材集（`producerChange`）かチャンネル（`publisherChange`）と `movedBy`、審査待ちの申請（→ `returned`）とそれを足した移し替えの `returnedSubmissions`。`movedBy` がこの移し替えのものは飛ばす。項目の `rev` と、移し替えが `approving` であることを条件にする |
+| 移し替えの承認 | 終わり | 移し替え（`approving` → `approved`）、チャンネル提供者（`activeAccountId`、`pendingTransferId` を消す）、新しい鍵（→ `active`）、古い鍵（→ `unbound`） |
 
 ### S3 に置くもの
 

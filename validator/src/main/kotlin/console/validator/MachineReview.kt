@@ -166,8 +166,10 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.97.0, sanpoguide prompts 6.0.0, cycleguide prompts 0.22.0, tabiguide prompts 0.1.0"
+    const val VALIDATOR = "core-format 2.100.0, sanpoguide prompts 6.0.0, cycleguide prompts 0.22.0, tabiguide prompts 0.1.0"
     const val MAX_PACKAGE = 2 * 1024 * 1024
+    /** A collection's package (platform REQ-LARGE-COLLECTIONS D-2). */
+    const val MAX_COLLECTION_PACKAGE = 20 * 1024 * 1024
 
     /** A-9's warning: what the channel's `agent` names that does nothing (scenes A-7 turns off, a plan that never prepares). */
     const val AGENT_UNUSED = "agent_unused"
@@ -306,7 +308,7 @@ object MachineReview {
         verifier: Ed25519Verifier = JcaEd25519,
         clockMs: () -> Long = System::currentTimeMillis,
     ): CollectionOutcome {
-        if (zip.size > MAX_PACKAGE) return CollectionOutcome.Failed(listOf(Finding("bad_archive", "${zip.size} bytes (max $MAX_PACKAGE)")), null)
+        if (zip.size > MAX_COLLECTION_PACKAGE) return CollectionOutcome.Failed(listOf(Finding("bad_archive", "${zip.size} bytes (max $MAX_COLLECTION_PACKAGE)")), null)
         val pkg = when (val result = CollectionValidator.checkArchive(zip, listedAs = null, verifier = verifier)) {
             is CollectionCheck.Rejected -> return CollectionOutcome.Failed(listOf(Finding(result.code.json, result.detail)), null)
             is CollectionCheck.Ok -> result.collection
