@@ -1,5 +1,5 @@
 import type { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { b64url, generateEd25519, sha256Hex, signDocument, signEd25519, utf8, verifyChannelList, verifyDiscovery } from '@yorisoi-console/protocol';
 import { makeTestProvider, type TestProvider } from '@yorisoi-console/protocol/testing';
 import { zipSync } from 'fflate';
@@ -362,6 +362,98 @@ describe('key transfers', () => {
     expect((await call(operator, 'GET', '/api/admin/key-transfers', { query: { state: 'rejected' } })).body.items).toHaveLength(1);
     expect((await call(alice, 'GET', '/api/publisher')).body.activeAccountId).toBe(first.body.fromAccountId);
   });
+});
+
+describe('more than DynamoDB writes at once (REQ-LARGE-COLLECTIONS)', () => {
+  const MANY = 60;
+
+  /** Alice with MANY more listed channels, each with a submission waiting: about 4 writes each. */
+  async function manyChannels() {
+    const v1 = await awaitingReview(1);
+    await call(operator, 'POST', `${base(v1)}/start`, { ifMatch: 2 });
+    await call(operator, 'POST', `${base(v1)}/approve`, { body: {}, ifMatch: 3 });
+    const me = (await call(alice, 'GET', '/api/publisher')).body;
+    for (let i = 0; i < MANY; i++) {
+      const id = `many-${String(i).padStart(2, '0')}`;
+      const at = start.toISOString();
+      await deps.db.send(new PutCommand({
+        TableName: deps.table,
+        Item: {
+          PK: `CH#${id}`, SK: 'CH', type: 'channel', channelId: id, publisherId: me.publisherId, status: 'active', rev: 3, pendingSubmissionId: `P${i}`,
+          latestApproved: { submissionId: `A${i}`, publisher: me.activeAccountId, version: 1 }, createdAt: at, updatedAt: at,
+          GSI1PK: `PUB#${me.publisherId}`, GSI1SK: `CH#${id}`, GSI2PK: 'LISTED', GSI2SK: `CH#${id}`,
+        },
+      }));
+      await deps.db.send(new PutCommand({ TableName: deps.table, Item: { PK: `CH#${id}`, SK: `SUB#A${i}`, type: 'submission', submissionId: `A${i}`, channelId: id, state: 'approved', rev: 3 } }));
+      await deps.db.send(new PutCommand({
+        TableName: deps.table,
+        Item: { PK: `CH#${id}`, SK: `SUB#P${i}`, type: 'submission', submissionId: `P${i}`, channelId: id, state: 'awaiting_review', rev: 2, intakeKey: `intake/${id}/P${i}.zip`, iconIntakeKey: `intake/${id}/P${i}.png` },
+      }));
+    }
+    return me;
+  }
+
+  /** Makes the nth transaction from now fail, as a Lambda that times out part way would. */
+  function failTransaction(n: number) {
+    const original = deps.db;
+    const send = original.send.bind(original);
+    let seen = 0;
+    deps.db = { send: (async (command: unknown) => {
+      if (command instanceof TransactWriteCommand && ++seen === n) throw new Error('stopped');
+      return send(command as never);
+    }) as never } as unknown as typeof deps.db;
+    return () => void (deps.db = original);
+  }
+
+  async function channelsOf(publisherId: string) {
+    const out = await deps.db.send(new QueryCommand({ TableName: deps.table, IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :ch)', ExpressionAttributeValues: { ':pk': `PUB#${publisherId}`, ':ch': 'CH#' } }));
+    return Promise.all((out.Items ?? []).map(async (c) => (await deps.db.send(new GetCommand({ TableName: deps.table, Key: { PK: c.PK, SK: 'CH' } }))).Item!));
+  }
+
+  it('leaves in steps, and a leave that stopped part way carries on', async () => {
+    const me = await manyChannels();
+    const restore = failTransaction(20);
+    expect((await call(alice, 'DELETE', '/api/publisher', { body: { confirm: me.publisherId }, ifMatch: me.rev })).status).toBe(500);
+    restore();
+    const half = (await call(alice, 'GET', '/api/publisher')).body;
+    expect(half.status).toBe('leaving');
+    expect((await call(alice, 'PATCH', '/api/publisher', { body: { contact: 'x@example.com' }, ifMatch: half.rev })).body.code).toBe('invalid_state');
+    expect((await call(alice, 'DELETE', '/api/publisher', { body: { confirm: me.publisherId }, ifMatch: half.rev })).status).toBe(204);
+    const channels = await channelsOf(me.publisherId);
+    expect(channels).toHaveLength(MANY + 1);
+    expect(channels.every((c) => c.status === 'revoked' && c.pendingSubmissionId === undefined && c.GSI2PK === undefined)).toBe(true);
+    const sub = await deps.db.send(new GetCommand({ TableName: deps.table, Key: { PK: 'CH#many-42', SK: 'SUB#P42' } }));
+    expect(sub.Item?.state).toBe('withdrawn');
+    const pub = await deps.db.send(new GetCommand({ TableName: deps.table, Key: { PK: `PUB#${me.publisherId}`, SK: 'PUB' } }));
+    expect(pub.Item).toMatchObject({ status: 'deleted', displayName: '（退会した提供者）' });
+    expect(pub.Item?.contact).toBeUndefined();
+    expect(published).toContain('revoke');
+  }, 60_000);
+
+  it('approves a key transfer in steps, and an approval that stopped part way carries on', async () => {
+    const me = await manyChannels();
+    const key = generateEd25519();
+    const challenge = await call(alice, 'POST', '/api/publisher/keys/challenge');
+    const asked = (await call(alice, 'POST', '/api/publisher/key-transfers', {
+      body: { nonce: challenge.body.nonce, publicKey: b64url.encode(key.publicKey), signature: b64url.encode(signEd25519(key.privateKey, utf8.encode(challenge.body.message))), reason: 'lost', publicReason: '鍵の紛失' },
+    })).body;
+    const path = `/api/admin/publishers/${asked.publisherId}/key-transfers/${asked.transferId}`;
+    const verification = { method: '登録済みの連絡先への返信', detail: '返信を確認' };
+    const restore = failTransaction(20);
+    expect((await call(operator, 'POST', `${path}/approve`, { body: { verification }, ifMatch: asked.rev })).status).toBe(500);
+    restore();
+    const half = (await call(operator, 'GET', '/api/admin/key-transfers', { query: { state: 'approving' } })).body.items[0];
+    expect(half).toMatchObject({ state: 'approving', verification });
+    expect((await call(alice, 'DELETE', '/api/publisher', { body: { confirm: me.publisherId }, ifMatch: (await call(alice, 'GET', '/api/publisher')).body.rev })).body.code).toBe('invalid_state');
+    expect((await call(operator, 'POST', `${path}/reject`, { body: { reason: 'x' }, ifMatch: half.rev })).body.code).toBe('invalid_state');
+    const done = await call(operator, 'POST', `${path}/approve`, { body: { verification }, ifMatch: half.rev });
+    expect(done.body).toMatchObject({ state: 'approved', verification });
+    expect(new Set(done.body.returnedSubmissions)).toEqual(new Set(Array.from({ length: MANY }, (_, i) => `P${i}`)));
+    const channels = await channelsOf(me.publisherId);
+    expect(channels.every((c) => c.movedBy === asked.transferId && c.pendingSubmissionId === undefined)).toBe(true);
+    expect(new Set(channels.map((c) => (c.publisherChange as { at: string }).at)).size).toBe(1);
+    expect((await call(alice, 'GET', '/api/publisher')).body.activeAccountId).toBe(asked.toAccountId);
+  }, 60_000);
 });
 
 describe("the preparer's samples (DES-016)", () => {

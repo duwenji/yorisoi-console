@@ -40,6 +40,8 @@ export function PublisherSettings() {
       await auth.signOut();
     } catch (err) {
       setError(describe(err));
+      // A leave that stopped part way is carried on from the new rev (DM-001 M-15).
+      pub.reload();
     }
   };
 
@@ -65,6 +67,7 @@ export function PublisherSettings() {
 
           <form className="action" onSubmit={(e) => void leave(e)}>
             <h3>退会する</h3>
+            {p.status === 'leaving' && <p role="status">退会が途中で止まりました。もう一度［退会する］を押すと続きから進みます。</p>}
             <p className="muted">
               公開中のチャンネルはすべて取り下げられ、表示名と連絡先は消えます。チャンネル ID とアカウントIDは、ほかの人も含めて二度と使えません。
             </p>

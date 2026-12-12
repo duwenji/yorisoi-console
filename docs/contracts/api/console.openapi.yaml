@@ -2348,7 +2348,8 @@ components:
 
     PublisherStatus:
       type: string
-      enum: [pending_key, active, suspended, deleted]
+      enum: [pending_key, active, suspended, leaving, deleted]
+      description: leaving は退会の途中（チャンネル・素材集を 1 つずつ取り下げている）。退会をもう一度呼ぶと続きから進む
     PublisherInput:
       type: object
       required: [displayName, contact]
@@ -2438,7 +2439,8 @@ components:
 
     KeyTransferState:
       type: string
-      enum: [requested, approved, rejected, cancelled]
+      enum: [requested, approving, approved, rejected, cancelled]
+      description: approving は承認の途中（チャンネル・素材集を 1 つずつ移している）。承認をもう一度呼ぶと続きから進む
     KeyTransferInput:
       allOf:
         - { $ref: '#/components/schemas/KeyProof' }

@@ -2074,8 +2074,11 @@ export interface components {
             roles: ("publisher" | "operator")[];
             publisher?: components["schemas"]["Publisher"] | null;
         };
-        /** @enum {string} */
-        PublisherStatus: "pending_key" | "active" | "suspended" | "deleted";
+        /**
+         * @description leaving は退会の途中（チャンネル・素材集を 1 つずつ取り下げている）。退会をもう一度呼ぶと続きから進む
+         * @enum {string}
+         */
+        PublisherStatus: "pending_key" | "active" | "suspended" | "leaving" | "deleted";
         PublisherInput: {
             displayName: string;
             /** @description 審査・移し替えの連絡先 */
@@ -2157,8 +2160,11 @@ export interface components {
             unboundAt?: string;
             unboundReason?: string;
         };
-        /** @enum {string} */
-        KeyTransferState: "requested" | "approved" | "rejected" | "cancelled";
+        /**
+         * @description approving は承認の途中（チャンネル・素材集を 1 つずつ移している）。承認をもう一度呼ぶと続きから進む
+         * @enum {string}
+         */
+        KeyTransferState: "requested" | "approving" | "approved" | "rejected" | "cancelled";
         KeyTransferInput: components["schemas"]["KeyProof"] & {
             /** @enum {string} */
             reason: "lost" | "leaked" | "other";

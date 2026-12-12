@@ -1,6 +1,6 @@
 import { QueryCommand, type TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import type { Schemas } from '@yorisoi-console/api-types';
-import { sha256Hex, utf8 } from '@yorisoi-console/protocol';
+import { LIMITS, sha256Hex, utf8 } from '@yorisoi-console/protocol';
 import { unzipSync } from 'fflate';
 import { auditItem, channelMinVersions, collectionMinVersions, notifyAfter, type Deps, type Notice } from './deps.js';
 import { fail, ifMatch, json, object, requireOperator, requiredText, text, withEtag, type Request, type Response } from './http.js';
@@ -359,7 +359,10 @@ export async function approveSubmission(deps: Deps, req: Request): Promise<Respo
   const summaries = otherLanguages(manifest.summary, manifest.lang);
   // What the list copies for the apps to choose by (API-CHANNEL-LIST P-19).
   const { activities, genres, requires } = listing;
-  const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires);
+  // REQ-LARGE-COLLECTIONS D-9: more than 5 collections, or one over 2MB, needs the app that reads them from a file.
+  const large = listing.collections.length > LIMITS.smallCollectionCount ||
+    used.some((col) => Number((col.latestApproved as { package?: { size?: number } } | undefined)?.package?.size ?? 0) > LIMITS.smallCollectionBytes);
+  const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires, large);
   const { packageUrl, iconUrl } = await deps.publishApproved({
     packageKey: String(sub.intakeKey), packageSha256: String(sub.sha256), iconKey: String(sub.iconIntakeKey), iconSha256: String(sub.iconSha256),
   });
@@ -528,7 +531,7 @@ export async function approveCollectionSubmission(deps: Deps, req: Request): Pro
 
   const at = deps.now().toISOString();
   const packageUrl = await deps.publishCollection(String(sub.intakeKey), String(sub.sha256));
-  const minAppVersions = collectionMinVersions(deps, listing.appStage, listing.grants.apps);
+  const minAppVersions = collectionMinVersions(deps, listing.appStage, listing.grants.apps, Number(sub.size) > LIMITS.smallCollectionBytes);
   const latestApproved = {
     submissionId: String(sub.submissionId), version: Number(sub.version), producer: String(sub.accountId),
     name: listing.name, summary: listing.summary, media: listing.media, resourcesSize: listing.resourcesSize,

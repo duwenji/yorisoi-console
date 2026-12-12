@@ -100,6 +100,8 @@ export interface LocalDeps {
  */
 export interface AppEntry extends KnownApp {
   stageVersions: Record<number, number>;
+  /** The first version that reads a collection over 2MB from a file, and more than 5 collections (REQ-LARGE-COLLECTIONS D-9). */
+  largeCollectionsVersion: number;
 }
 
 /** The versions until configured: SanpoGuide shows stage 0 and 1 (text and images) from versionCode 1. */
@@ -110,11 +112,20 @@ export const DEFAULT_STAGE_VERSIONS: Record<string, Record<number, number>> = {
 };
 
 /** The known apps with their configured versions; an app without them shows no material yet. */
-export function appsWith(stageVersions: Record<string, Record<number, number>>): Record<string, AppEntry> {
-  return Object.fromEntries(Object.entries(KNOWN_APPS).map(([id, app]) => [id, { ...app, stageVersions: stageVersions[id] ?? { 0: 1 } }]));
+export function appsWith(
+  stageVersions: Record<string, Record<number, number>>, largeCollectionsVersions: Record<string, number> = {},
+): Record<string, AppEntry> {
+  return Object.fromEntries(Object.entries(KNOWN_APPS).map(([id, app]) => [id, {
+    ...app, stageVersions: stageVersions[id] ?? { 0: 1 }, largeCollectionsVersion: largeCollectionsVersions[id] ?? NO_APP_VERSION,
+  }]));
 }
 
 export const DEFAULT_APPS: Record<string, AppEntry> = appsWith(DEFAULT_STAGE_VERSIONS);
+
+/** The version [app] needs for a stage, and for large collections when [large] (REQ-LARGE-COLLECTIONS D-9). */
+function neededVersion(app: AppEntry, stage: number, large: boolean): number {
+  return Math.max(stageVersion(app, stage), large ? app.largeCollectionsVersion : 0);
+}
 
 /** The version [app] needs for an app stage; a stage it doesn't show yet needs a version no app has. */
 function stageVersion(app: AppEntry, stage: number): number {
@@ -125,15 +136,17 @@ function stageVersion(app: AppEntry, stage: number): number {
  * `minAppVersions` of a channel (DES-011 N-5): the apps it is for (its activities) that implement
  * what it requires, each with the version its stage needs.
  */
-export function channelMinVersions(deps: Pick<Deps, 'apps'>, stage: number, activities: string[], requires: string[]): Record<string, number> {
-  return Object.fromEntries(appsFor(activities, requires, deps.apps).map((id) => [id, stageVersion(deps.apps[id]!, stage)]));
+export function channelMinVersions(
+  deps: Pick<Deps, 'apps'>, stage: number, activities: string[], requires: string[], large = false,
+): Record<string, number> {
+  return Object.fromEntries(appsFor(activities, requires, deps.apps).map((id) => [id, neededVersion(deps.apps[id]!, stage, large)]));
 }
 
 /** `minAppVersions` of a collection (DES-011 N-5): the apps its `grants.apps` names, or every app. */
-export function collectionMinVersions(deps: Pick<Deps, 'apps'>, stage: number, apps: string[] | undefined): Record<string, number> {
+export function collectionMinVersions(deps: Pick<Deps, 'apps'>, stage: number, apps: string[] | undefined, large = false): Record<string, number> {
   return Object.fromEntries(Object.entries(deps.apps)
     .filter(([id]) => apps === undefined || apps.includes(id))
-    .map(([id, app]) => [id, stageVersion(app, stage)]));
+    .map(([id, app]) => [id, neededVersion(app, stage, large)]));
 }
 
 /** What happened, for the publisher's email (API-001 C-14). No samples, operator ids or tokens. */

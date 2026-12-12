@@ -34,6 +34,12 @@ export interface EnvConfig {
    */
   appStageVersions: Record<string, Record<number, number>>;
   /**
+   * By app id: the first version (versionCode) that reads a collection over 2MB from a file and takes
+   * more than 5 collections a channel (platform REQ-LARGE-COLLECTIONS D-9). An app left out gets such
+   * collections and channels only with a version no app has. Changed here as app versions ship.
+   */
+  appLargeCollectionVersions: Record<string, number>;
+  /**
    * Whether the studio stack (`YorisoiLocalMaterials-<env>`, DES-013) is deployed in this account: the console
    * then reads its table, intake bucket and check function from Parameter Store (K-2), and must be
    * deployed after it.
@@ -80,6 +86,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
       cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
       tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
     },
+    // Until the apps that read large collections ship (REQ-LARGE-COLLECTIONS X-5).
+    appLargeCollectionVersions: {},
     localMaterials: true,
     spotTiles: true,
     // Development keeps cost to the minimum.
@@ -110,6 +118,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
       cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
       tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
     },
+    // Until the apps that read large collections ship (REQ-LARGE-COLLECTIONS X-5).
+    appLargeCollectionVersions: {},
     localMaterials: true,
     spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },

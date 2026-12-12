@@ -144,7 +144,7 @@ describe('the producer role', () => {
     expect((await call(alice, 'POST', '/api/collections', { body: { collectionId: 'kamakura-audio-guide' } })).body.code).toBe('role_required');
     expect((await call(alice, 'POST', '/api/publisher/roles/producer')).status).toBe(428);
     const on = await call(alice, 'POST', '/api/publisher/roles/producer', { ifMatch: plain.rev });
-    expect(on.body).toMatchObject({ roles: ['publisher', 'producer'], producerVerified: false, usage: { collections: 0 }, limits: { collections: 5 } });
+    expect(on.body).toMatchObject({ roles: ['publisher', 'producer'], producerVerified: false, usage: { collections: 0 }, limits: { collections: 50 } });
     expect((await call(alice, 'POST', '/api/collections', { body: { collectionId: 'kamakura-audio-guide' } })).status).toBe(201);
   });
 });

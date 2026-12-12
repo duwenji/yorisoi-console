@@ -64,7 +64,7 @@
 | C-7 | 認証 | `Authorization: Bearer {Cognito のアクセストークン}`。API Gateway の JWT オーソライザーで確かめ、Lambda でグループ（`cognito:groups`）を確かめる。`/api/admin/*` は `operator` だけ |
 | C-8 | 同時の書き込み | 状態が変わるもの（チャンネル提供者・チャンネル・申請・鍵の移し替え）は、応答に `ETag`（DM-001 の `rev`）を付ける。それを変える操作は `If-Match` が必須で、ないと 428、違うと 412 |
 | C-9 | 一覧の続き | `?cursor=…&limit=…`。応答の `nextCursor` は中身の読めない文字列（DynamoDB の続きの位置を暗号化したもの）。`limit` は 1〜100、既定は 20 |
-| C-10 | アップロード | 申請を作ると、パッケージ（2MB まで）とアイコン（100KB まで）の S3 の署名付き POST を返す。大きさの上限は S3 が強制する。有効期限は 15 分。1 時間届かなければ申請は `expired` |
+| C-10 | アップロード | 申請を作ると、パッケージ（チャンネルは 2MB まで、素材集は 20MB まで。platform API-CHANNEL-LIST）とアイコン（100KB まで）の S3 の署名付き POST を返す。大きさの上限は S3 が強制する。有効期限は 15 分。1 時間届かなければ申請は `expired` |
 | C-11 | 鍵の移し替えの単位 | チャンネル提供者ごとにする（DM-001 ではチャンネルごと）。チャンネル提供者が使う鍵は 1 つなので、すべてのチャンネルが一緒に移る。DM-001 を 1.1 に改める |
 | C-12 | 運営が見られる範囲 | 運営は `/api/admin/*` のほか、チャンネル提供者向けの読み取りの操作（`GET /api/channels/{channelId}` など）も、どのチャンネル提供者のものでも呼べる |
 | C-13 | 秘密を送らない | AI の API キー、チャンネル提供者の秘密鍵は、どの操作にも含めない。見本は AI の出力だけを保存する |
@@ -208,7 +208,7 @@ sequenceDiagram
 | POST | `/api/admin/publishers/{publisherId}/resume` | 停止を解く（If-Match） | — |
 | PUT | `/api/admin/publishers/{publisherId}/limits` | 上限を変える（If-Match） | — |
 | GET | `/api/admin/key-transfers` | 移し替えの申し出（`?state=requested`） | AP-12 |
-| POST | `/api/admin/publishers/{publisherId}/key-transfers/{transferId}/approve` | 移し替えを承認（If-Match） | — |
+| POST | `/api/admin/publishers/{publisherId}/key-transfers/{transferId}/approve` | 移し替えを承認（If-Match）。途中で止まると `approving` のまま残り、今の `rev` でもう一度呼ぶと続きから進む（本人確認は始めに記録したものを使う） | — |
 | POST | `/api/admin/publishers/{publisherId}/key-transfers/{transferId}/reject` | 移し替えを認めない（If-Match） | — |
 | GET | `/api/admin/signing-keys` | 署名鍵の一覧 | AP-15 |
 | POST | `/api/admin/signing-keys` | KMS の鍵を署名鍵として登録 | — |
@@ -381,6 +381,8 @@ AI の出力だけを保存する（C-13）。応答の `samplesId` を判定の
 
 要求の本文に `{ "confirm": "{publisherId}" }` を必須にする（打ち間違い防止）。処理: 公開中のチャンネルをすべて取り下げ（理由は「チャンネル提供者が退会したため」）、公開中の素材集をすべて取り下げ（理由は「素材提供者が退会したため」。C-22）、審査待ちの申請を取り消し、移し替えの申し出を取り消し、チャンネル提供者を `deleted` にして表示名・連絡先を消し、Cognito のユーザーを消す。応答 204。
 
+チャンネル・素材集を 1 つずつ取り下げるため、途中で止まると、チャンネル提供者は `leaving` のまま残る。そのときは、今の `rev` でもう一度呼ぶと続きから進む（DM-001 の分けて書く操作）。`leaving` のあいだは、ほかの操作を受け付けない。
+
 ### POST /api/admin/keysets
 
 ```json
@@ -449,7 +451,7 @@ AI の出力だけを保存する（C-13）。応答の `samplesId` を判定の
 | CV-03 | `If-Match` がないと 428、古いと 412。2 人が同時に判定しても片方だけが成功する |
 | CV-04 | 鍵の紐づけ: 切れた・使用済みの一度きりの文字列、違う鍵の署名、使われたアカウントIDを、それぞれのエラーで拒む |
 | CV-05 | 申請: 上限（チャンネル数、審査待ち、1 日の数）を同時の要求でも超えない |
-| CV-06 | アップロード: 2MB・100KB を超えるファイルを S3 が拒み、1 時間届かない申請が `expired` になる |
+| CV-06 | アップロード: チャンネルは 2MB・素材集は 20MB・アイコンは 100KB を超えるファイルを S3 が拒み、1 時間届かない申請が `expired` になる |
 | CV-07 | 機械審査: `id`・`publisher`・`version`・アイコンの不一致が `validation_failed` になり、platform API-CHANNEL-PACKAGE のエラーコードが返る |
 | CV-08 | 状態の移り方: DM-001 の図にない移り方はすべて `invalid_state` |
 | CV-09 | 承認・取り下げ・移し替えの承認・鍵セットの登録のあと、リストが作り直される |

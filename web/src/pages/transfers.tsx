@@ -5,7 +5,7 @@ import { describe, ifMatch } from '../api';
 import { useSession } from '../main';
 import { Empty, ReasonForm, Status, Time, useLoad } from './common';
 
-const STATE: Record<Schemas['KeyTransferState'], string> = { requested: '確認待ち', approved: '承認', rejected: '認めない', cancelled: '取り消し' };
+const STATE: Record<Schemas['KeyTransferState'], string> = { requested: '確認待ち', approving: '承認の途中', approved: '承認', rejected: '認めない', cancelled: '取り消し' };
 const REASONS: Record<string, string> = { lost: 'なくした', leaked: '漏れたおそれ', other: 'その他' };
 
 /** Key transfers waiting for the operator, and past ones (ARCH-001 A-15, DES-006). */
@@ -47,7 +47,9 @@ function Transfer({ transfer: t, onDone }: { transfer: Schemas['KeyTransfer']; o
     setBusy(true);
     setError(undefined);
     try {
-      await api.POST('/api/admin/publishers/{publisherId}/key-transfers/{transferId}/approve', { params: { path, header: ifMatch(t.rev) }, body: { verification: { method, detail } } });
+      // A transfer left part way is carried on with the check already recorded.
+      const verification = t.verification ?? { method, detail };
+      await api.POST('/api/admin/publishers/{publisherId}/key-transfers/{transferId}/approve', { params: { path, header: ifMatch(t.rev) }, body: { verification } });
       onDone();
     } catch (err) {
       setError(describe(err));
@@ -83,6 +85,13 @@ function Transfer({ transfer: t, onDone }: { transfer: Schemas['KeyTransfer']; o
           </>
         )}
       </dl>
+      {t.state === 'approving' && (
+        <form className="action" onSubmit={(e) => void approve(e)}>
+          <p className="muted">承認が途中で止まりました。続きから進めます。</p>
+          <button disabled={busy}>{busy ? '処理中…' : '続きから承認する'}</button>
+          {error && <p className="error" role="alert">{error}</p>}
+        </form>
+      )}
       {t.state === 'requested' && (
         <>
           <form className="action" onSubmit={(e) => void approve(e)}>
