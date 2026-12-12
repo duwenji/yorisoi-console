@@ -86,8 +86,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
       cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
       tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
     },
-    // Until the apps that read large collections ship (REQ-LARGE-COLLECTIONS X-5).
-    appLargeCollectionVersions: {},
+    // The first versions that read large collections (REQ-LARGE-COLLECTIONS X-5, yorisoi 2.100.0).
+    appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
     localMaterials: true,
     spotTiles: true,
     // Development keeps cost to the minimum.
@@ -118,8 +118,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
       cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
       tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
     },
-    // Until the apps that read large collections ship (REQ-LARGE-COLLECTIONS X-5).
-    appLargeCollectionVersions: {},
+    // The first versions that read large collections (REQ-LARGE-COLLECTIONS X-5, yorisoi 2.100.0).
+    appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
     localMaterials: true,
     spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },
