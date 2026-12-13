@@ -40,6 +40,12 @@ export interface EnvConfig {
    */
   appLargeCollectionVersions: Record<string, number>;
   /**
+   * By app id: the first version (versionCode) that reads a channel's `spots.skip` ids, cue `activities` and a
+   * point cue's AI guide (platform REQ-CHANNEL-CONTROLS D-13, yorisoi 2.103.0). An app left out gets channels that
+   * use them only with a version no app has. Changed here as app versions ship.
+   */
+  appControlsVersions: Record<string, number>;
+  /**
    * Whether the studio stack (`YorisoiLocalMaterials-<env>`, DES-013) is deployed in this account: the console
    * then reads its table, intake bucket and check function from Parameter Store (K-2), and must be
    * deployed after it.
@@ -88,6 +94,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     },
     // The first versions that read large collections (platform MATERIALS D-60, yorisoi 2.100.0).
     appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
+    // None ships them yet (platform REQ-CHANNEL-CONTROLS, yorisoi 2.103.0).
+    appControlsVersions: {},
     localMaterials: true,
     spotTiles: true,
     // Development keeps cost to the minimum.
@@ -120,6 +128,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     },
     // The first versions that read large collections (platform MATERIALS D-60, yorisoi 2.100.0).
     appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
+    // None ships them yet (platform REQ-CHANNEL-CONTROLS, yorisoi 2.103.0).
+    appControlsVersions: {},
     localMaterials: true,
     spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },

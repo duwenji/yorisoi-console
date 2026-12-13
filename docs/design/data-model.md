@@ -381,7 +381,7 @@ stateDiagram-v2
 | `sha256`・`size` | S・N | — | 届いたパッケージ（機械審査で計算） |
 | `validation` | M | — | `{ ok, errors: [{ code, detail }], appStage, checkedAt, validatorVersion }`。`code` は platform API-CHANNEL-PACKAGE のエラーコード |
 | `note` | S | — | チャンネル提供者から運営への説明 |
-| `listing` | M | — | 機械審査が記録したリストに載せる値（DES-007〜DES-009）。`activities`・`genres`・`requires`（M-26）、素材集では `grants.apps`（M-28） |
+| `listing` | M | — | 機械審査が記録したリストに載せる値（DES-007〜DES-009）。`activities`・`genres`・`requires`（M-26）、古いアプリが読めない項目の `controls`（DES-011 N-5、platform REQ-CHANNEL-CONTROLS D-13）、素材集では `grants.apps`（M-28） |
 | `submittedAt` | S | — | 機械審査に合格した日時（審査待ちの順番） |
 | `decidedAt` | S | — | 承認・差し戻し・却下・取り消しの日時 |
 | `ttl` | N | — | `uploading` のあいだだけ（1 時間）。届けば消す |

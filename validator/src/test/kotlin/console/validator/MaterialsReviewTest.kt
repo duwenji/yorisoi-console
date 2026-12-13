@@ -80,7 +80,11 @@ class MaterialsReviewTest {
 
     // ---- a channel using it ----
 
-    private fun channelZip(cues: JSONArray, collections: JSONArray = JSONArray().put(JSONObject().put("as", "kamakura").put("id", "kamakura-audio-guide").put("minVersion", 2))): ByteArray {
+    private fun channelZip(
+        cues: JSONArray,
+        collections: JSONArray = JSONArray().put(JSONObject().put("as", "kamakura").put("id", "kamakura-audio-guide").put("minVersion", 2)),
+        skip: JSONArray = JSONArray(),
+    ): ByteArray {
         val manifest = JSONObject(
             """
             {
@@ -91,6 +95,7 @@ class MaterialsReviewTest {
             }
             """.trimIndent(),
         ).put("collections", collections).put("cues", cues)
+        manifest.getJSONObject("spots").put("skip", skip)
         return signedZip(mapOf("channel.json" to manifest.toString().toByteArray()), publisher, "channel-package", "channel", "publisher", "kamakura-history", 3)
     }
 
@@ -125,6 +130,24 @@ class MaterialsReviewTest {
         assertEquals(2, outcome.listing.appStage)
         assertEquals(listOf(Triple("kamakura", "kamakura-audio-guide", 2)), outcome.listing.collections)
         assertEquals(mapOf("kamakura-audio-guide" to mapOf("narration" to "audio")), outcome.listing.uses)
+    }
+
+    /** platform REQ-CHANNEL-CONTROLS D-6・D-13: a collection's material about a spot skipped by id is turned away; the controls go in the listing. */
+    @Test
+    fun `a channel skipping a spot by id can't use material about it, and its listing says it skips by id`() {
+        val elsewhere = JSONObject().put("id", "elsewhere")
+            .put("trigger", JSONObject().put("type", "spot").put("osm", "way/999"))
+            .put("present", JSONArray().put(JSONObject().put("as", "play").put("source", "kamakura#narration")))
+        val other = MachineReview.review(upload, channelZip(JSONArray().put(elsewhere), skip = JSONArray().put(JSONObject().put("osm", "node/1"))), png(), catalog())
+        assertTrue("$other", other is Outcome.Passed)
+        assertEquals(listOf("spots.skip osm"), (other as Outcome.Passed).listing.controls)
+
+        val hachimangu = MachineReview.review(upload, channelZip(JSONArray().put(elsewhere), skip = JSONArray().put(JSONObject().put("osm", "node/2").put("name", "鶴岡八幡宮"))), png(), catalog())
+        assertTrue("$hachimangu", hachimangu is Outcome.Failed)
+        assertEquals(listOf("bad_value"), (hachimangu as Outcome.Failed).findings.map { it.code })
+        assertTrue(hachimangu.findings.single().detail.contains("kamakura:intro"))
+        // Without the controls, the listing has none.
+        assertEquals(emptyList<String>(), (MachineReview.review(upload, channelZip(JSONArray().put(elsewhere)), png(), catalog()) as Outcome.Passed).listing.controls)
     }
 
     @Test

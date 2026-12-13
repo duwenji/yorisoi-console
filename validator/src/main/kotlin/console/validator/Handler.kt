@@ -184,6 +184,7 @@ class Handler(
             "activities" to l.activities,
             "genres" to l.genres,
             "requires" to l.requires,
+            "controls" to l.controls,
         )
         transact(
             update(

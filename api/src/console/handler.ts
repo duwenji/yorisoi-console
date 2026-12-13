@@ -254,11 +254,13 @@ function apps(): Record<string, AppEntry> {
   const raw = process.env.APP_STAGE_VERSIONS;
   const large = process.env.APP_LARGE_COLLECTION_VERSIONS;
   const largeVersions = large ? Object.fromEntries(Object.entries(JSON.parse(large) as Record<string, number>).map(([id, v]) => [id, Number(v)])) : {};
-  if (!raw) return appsWith(DEFAULT_STAGE_VERSIONS, largeVersions);
+  const controls = process.env.APP_CONTROLS_VERSIONS;
+  const controlsVersions = controls ? Object.fromEntries(Object.entries(JSON.parse(controls) as Record<string, number>).map(([id, v]) => [id, Number(v)])) : {};
+  if (!raw) return appsWith(DEFAULT_STAGE_VERSIONS, largeVersions, controlsVersions);
   const parsed = JSON.parse(raw) as Record<string, Record<string, number>>;
   return appsWith(Object.fromEntries(Object.entries(parsed).map(([id, byStage]) => [
     id, Object.fromEntries(Object.entries(byStage).map(([k, v]) => [Number(k), Number(v)])),
-  ])), largeVersions);
+  ])), largeVersions, controlsVersions);
 }
 
 const MAX_BODY = 1024 * 1024;
