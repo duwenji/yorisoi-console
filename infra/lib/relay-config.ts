@@ -107,7 +107,8 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     scheduled: false,
     region: 'ap-northeast-1',
     models: MODELS,
-    model: 'deepseek-v3-2',
+    // The speaker (guide, chat): Qwen3, answering in a few seconds; DeepSeek V3.2 took up to a minute on Bedrock and ran past the 28 s timeout.
+    model: 'qwen3-235b',
     agentModel: 'qwen3-235b',
     hintsModel: 'kimi-k2-5',
     reviewModel: 'haiku-4-5',
@@ -130,7 +131,8 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     region: 'ap-northeast-1',
     domainName: 'relay.yorisoi-guide.com',
     models: MODELS,
-    model: 'deepseek-v3-2',
+    // The speaker (guide, chat): Qwen3, answering in a few seconds; DeepSeek V3.2 took up to a minute on Bedrock and ran past the 28 s timeout.
+    model: 'qwen3-235b',
     agentModel: 'qwen3-235b',
     hintsModel: 'kimi-k2-5',
     reviewModel: 'haiku-4-5',
