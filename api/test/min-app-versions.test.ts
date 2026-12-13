@@ -21,3 +21,18 @@ describe('minAppVersions for large collections', () => {
     expect(channelMinVersions(deps, 1, ['walk', 'travel'], [])).toEqual({ sanpoguide: 1, tabiguide: 1 });
   });
 });
+
+/** platform REQ-CHANNEL-CONTROLS D-13: a channel using spots.skip by id, cue activities or a point's AI guide needs the app that reads them. */
+describe('minAppVersions for the channel controls', () => {
+  it('needs a version no app has until the apps that read them are configured', () => {
+    const deps = { apps: appsWith(DEFAULT_STAGE_VERSIONS) };
+    expect(channelMinVersions(deps, 1, ['walk', 'cycle'], [], false, true)).toEqual({ sanpoguide: NO_APP_VERSION, cycleguide: NO_APP_VERSION });
+    expect(channelMinVersions(deps, 0, ['walk', 'cycle'], [])).toEqual({ sanpoguide: 1, cycleguide: 1 });
+  });
+
+  it('takes the latest of the stage, large collections and the controls', () => {
+    const deps = { apps: appsWith(DEFAULT_STAGE_VERSIONS, { sanpoguide: 34 }, { sanpoguide: 35, tabiguide: 3 }) };
+    expect(channelMinVersions(deps, 1, ['walk', 'travel'], [], false, true)).toEqual({ sanpoguide: 35, tabiguide: 3 });
+    expect(channelMinVersions(deps, 1, ['walk', 'travel'], [], true, false)).toEqual({ sanpoguide: 34, tabiguide: NO_APP_VERSION });
+  });
+});

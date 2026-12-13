@@ -306,6 +306,7 @@ export class ConsoleApp extends Construct {
     consoleFn.addEnvironment('RECORDS_BUCKET', props.recordsBucket.bucketName);
     consoleFn.addEnvironment('APP_STAGE_VERSIONS', JSON.stringify(config.appStageVersions));
     consoleFn.addEnvironment('APP_LARGE_COLLECTION_VERSIONS', JSON.stringify(config.appLargeCollectionVersions));
+    consoleFn.addEnvironment('APP_CONTROLS_VERSIONS', JSON.stringify(config.appControlsVersions));
     // Review (stage 3c): read the samples' prompts, keep the samples, publish approved files.
     props.recordsBucket.grantRead(consoleFn, 'samples/*');
     props.recordsBucket.grantReadWrite(consoleFn, 'reviews/*');

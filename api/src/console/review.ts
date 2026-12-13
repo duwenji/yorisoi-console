@@ -272,6 +272,8 @@ interface ChannelListing {
   activities: string[];
   genres: string[];
   requires: string[];
+  /** What it uses that older apps don't read (platform REQ-CHANNEL-CONTROLS D-13); none in a listing from before. */
+  controls?: string[];
 }
 
 /**
@@ -362,7 +364,8 @@ export async function approveSubmission(deps: Deps, req: Request): Promise<Respo
   // platform MATERIALS D-60: more than 5 collections, or one over 2MB, needs the app that reads them from a file.
   const large = listing.collections.length > LIMITS.smallCollectionCount ||
     used.some((col) => Number((col.latestApproved as { package?: { size?: number } } | undefined)?.package?.size ?? 0) > LIMITS.smallCollectionBytes);
-  const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires, large);
+  // platform REQ-CHANNEL-CONTROLS D-13: a channel using spots.skip by id, cue activities or a point's AI guide needs the app that reads them.
+  const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires, large, (listing.controls ?? []).length > 0);
   const { packageUrl, iconUrl } = await deps.publishApproved({
     packageKey: String(sub.intakeKey), packageSha256: String(sub.sha256), iconKey: String(sub.iconIntakeKey), iconSha256: String(sub.iconSha256),
   });

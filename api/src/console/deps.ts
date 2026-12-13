@@ -102,6 +102,8 @@ export interface AppEntry extends KnownApp {
   stageVersions: Record<number, number>;
   /** The first version that reads a collection over 2MB from a file, and more than 5 collections (platform MATERIALS D-60). */
   largeCollectionsVersion: number;
+  /** The first version that reads a channel's `spots.skip` ids, cue `activities` and a point's AI guide (platform REQ-CHANNEL-CONTROLS D-13). */
+  controlsVersion: number;
 }
 
 /** The versions until configured: SanpoGuide shows stage 0 and 1 (text and images) from versionCode 1. */
@@ -114,17 +116,22 @@ export const DEFAULT_STAGE_VERSIONS: Record<string, Record<number, number>> = {
 /** The known apps with their configured versions; an app without them shows no material yet. */
 export function appsWith(
   stageVersions: Record<string, Record<number, number>>, largeCollectionsVersions: Record<string, number> = {},
+  controlsVersions: Record<string, number> = {},
 ): Record<string, AppEntry> {
   return Object.fromEntries(Object.entries(KNOWN_APPS).map(([id, app]) => [id, {
     ...app, stageVersions: stageVersions[id] ?? { 0: 1 }, largeCollectionsVersion: largeCollectionsVersions[id] ?? NO_APP_VERSION,
+    controlsVersion: controlsVersions[id] ?? NO_APP_VERSION,
   }]));
 }
 
 export const DEFAULT_APPS: Record<string, AppEntry> = appsWith(DEFAULT_STAGE_VERSIONS);
 
-/** The version [app] needs for a stage, and for large collections when [large] (platform MATERIALS D-60). */
-function neededVersion(app: AppEntry, stage: number, large: boolean): number {
-  return Math.max(stageVersion(app, stage), large ? app.largeCollectionsVersion : 0);
+/**
+ * The version [app] needs for a stage, for large collections when [large] (platform MATERIALS D-60), and for what
+ * older apps don't read when [controls] (platform REQ-CHANNEL-CONTROLS D-13).
+ */
+function neededVersion(app: AppEntry, stage: number, large: boolean, controls = false): number {
+  return Math.max(stageVersion(app, stage), large ? app.largeCollectionsVersion : 0, controls ? app.controlsVersion : 0);
 }
 
 /** The version [app] needs for an app stage; a stage it doesn't show yet needs a version no app has. */
@@ -137,9 +144,9 @@ function stageVersion(app: AppEntry, stage: number): number {
  * what it requires, each with the version its stage needs.
  */
 export function channelMinVersions(
-  deps: Pick<Deps, 'apps'>, stage: number, activities: string[], requires: string[], large = false,
+  deps: Pick<Deps, 'apps'>, stage: number, activities: string[], requires: string[], large = false, controls = false,
 ): Record<string, number> {
-  return Object.fromEntries(appsFor(activities, requires, deps.apps).map((id) => [id, neededVersion(deps.apps[id]!, stage, large)]));
+  return Object.fromEntries(appsFor(activities, requires, deps.apps).map((id) => [id, neededVersion(deps.apps[id]!, stage, large, controls)]));
 }
 
 /** `minAppVersions` of a collection (DES-011 N-5): the apps its `grants.apps` names, or every app. */

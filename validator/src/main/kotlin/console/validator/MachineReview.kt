@@ -1,6 +1,7 @@
 package console.validator
 
 import io.github.duwenji.yorisoi.core.format.Activity
+import io.github.duwenji.yorisoi.core.format.ChannelControls
 import io.github.duwenji.yorisoi.core.format.material.CollectionCheck
 import io.github.duwenji.yorisoi.core.format.material.CollectionListedAs
 import io.github.duwenji.yorisoi.core.format.material.CollectionPackage
@@ -80,6 +81,8 @@ data class ChannelListing(
     val activities: List<String> = listOf(Activity.WALK.json),
     val genres: List<String> = emptyList(),
     val requires: List<String> = emptyList(),
+    /** What it uses that older apps don't read (core-format `ChannelControls.used`, platform REQ-CHANNEL-CONTROLS D-13). */
+    val controls: List<String> = emptyList(),
 )
 
 sealed interface Outcome {
@@ -166,7 +169,7 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.100.0, sanpoguide prompts 6.0.0, cycleguide prompts 0.22.0, tabiguide prompts 0.1.0"
+    const val VALIDATOR = "core-format 2.103.0, sanpoguide prompts 6.0.0, cycleguide prompts 0.22.0, tabiguide prompts 0.1.0"
     const val MAX_PACKAGE = 2 * 1024 * 1024
     /** A collection's package (platform MATERIALS D-56). */
     const val MAX_COLLECTION_PACKAGE = 20 * 1024 * 1024
@@ -258,8 +261,14 @@ object MachineReview {
                 is CollectionStatus.Unusable -> CollectionResult(use.alias, use.id, false, s.code.json, s.detail)
             }
         }
+        // A resource about a spot the channel's `spots.skip` names (platform REQ-CHANNEL-CONTROLS D-6).
+        val skipped = media.collections.flatMap { use ->
+            val pkg = (resolution.statuses[use.alias] as? CollectionStatus.Usable)?.pkg ?: return@flatMap emptyList()
+            ChannelControls.aboutSkipped(ok.station.manifest, pkg.resources).map { "${use.alias}:$it" }
+        }
         val rejection = results.firstOrNull { !it.usable }?.let { it.code!! to "${it.alias}: ${it.detail}" }
             ?: resolution.problems.firstOrNull()?.let { it.code.json to "${it.cue}: ${it.detail}" }
+            ?: skipped.firstOrNull()?.let { "bad_value" to "$it is about a spot spots.skip leaves out" }
         val named = CollectionReferences.usedResources(media)
         val uses = media.collections.associate { use ->
             val pkg = (resolution.statuses[use.alias] as? CollectionStatus.Usable)?.pkg
@@ -276,6 +285,7 @@ object MachineReview {
             activities = manifest.activities.map { it.json },
             genres = manifest.genres.map { it.json },
             requires = manifest.requires.map { it.json },
+            controls = ChannelControls.used(ok.station),
         )
         return Resolved(results, rejection, listing)
     }
