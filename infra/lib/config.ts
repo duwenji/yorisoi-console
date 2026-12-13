@@ -94,8 +94,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     },
     // The first versions that read large collections (platform MATERIALS D-60, yorisoi 2.100.0).
     appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
-    // None ships them yet (platform REQ-CHANNEL-CONTROLS, yorisoi 2.103.0).
-    appControlsVersions: {},
+    // The next versions, with yorisoi 2.103.0 (platform REQ-CHANNEL-CONTROLS): tried in development before they ship.
+    appControlsVersions: { sanpoguide: 35, cycleguide: 35, tabiguide: 3 },
     localMaterials: true,
     spotTiles: true,
     // Development keeps cost to the minimum.
