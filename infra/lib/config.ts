@@ -128,8 +128,9 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     },
     // The first versions that read large collections (platform MATERIALS D-60, yorisoi 2.100.0).
     appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
-    // None ships them yet (platform REQ-CHANNEL-CONTROLS, yorisoi 2.103.0).
-    appControlsVersions: {},
+    // The versions handed out with them (platform REQ-CHANNEL-CONTROLS). SanpoGuide and TabiGuide from the ones that also
+    // say a cue passed during a talk (F-9a, yorisoi 2.103.2), which channels without the workarounds rely on.
+    appControlsVersions: { sanpoguide: 36, cycleguide: 35, tabiguide: 4 },
     localMaterials: true,
     spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },
