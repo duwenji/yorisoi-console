@@ -19,7 +19,6 @@ import software.amazon.awssdk.services.dynamodb.model.Put
 import software.amazon.awssdk.services.dynamodb.model.QueryRequest
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItem
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItemsRequest
-import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException
 import software.amazon.awssdk.services.dynamodb.model.Update
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest
@@ -44,7 +43,9 @@ import java.time.format.DateTimeFormatter
  * `archive/`). A collection has only its package; its outside resources are read to check their
  * hashes (J-5), and the channels that use it are checked against it (D-8, J-7).
  *
- * The write is conditional on `uploading`, so only one run records an outcome.
+ * The write is conditional on `uploading`, so only one run records an outcome. Two runs writing at
+ * once can both be cancelled (a transaction conflict), so a cancelled run reads the submission again
+ * and, while it is still `uploading`, writes again ([recordOnce]).
  */
 class Handler(
     private val s3: S3Client = S3Client.builder().httpClient(UrlConnectionHttpClient.create()).build(),
@@ -159,14 +160,11 @@ class Handler(
         val former = channel?.str("publisherId")?.let(::accountIdsOf)?.minus(accountId).orEmpty()
         val upload = Upload(channelId, submissionId, accountId, latest, former)
         val outcome = MachineReview.review(upload, zip, icon, DynamoCatalog(), exclusion = exclusion)
-        val now = iso(clock())
-        return try {
+        return recordOnce(submissionId, stillUploading = { getItem("CH#$channelId", "SUB#$submissionId")?.str("state") == "uploading" }) {
             when (outcome) {
-                is Outcome.Passed -> channelPassed(upload, outcome, now)
-                is Outcome.Failed -> channelFailed(upload, outcome, now, zipKey, iconKey)
+                is Outcome.Passed -> channelPassed(upload, outcome, iso(clock()))
+                is Outcome.Failed -> channelFailed(upload, outcome, iso(clock()), zipKey, iconKey)
             }
-        } catch (e: TransactionCanceledException) {
-            "someone else recorded $submissionId"
         }
     }
 
@@ -259,14 +257,11 @@ class Handler(
         }
         val upload = CollectionUpload(collectionId, submissionId, sub.str("accountId").orEmpty(), latest, usedBy)
         val outcome = MachineReview.reviewCollection(upload, zip, fetcher)
-        val now = iso(clock())
-        return try {
+        return recordOnce(submissionId, stillUploading = { getItem("COL#$collectionId", "SUB#$submissionId")?.str("state") == "uploading" }) {
             when (outcome) {
-                is CollectionOutcome.Passed -> collectionPassed(upload, outcome, now)
-                is CollectionOutcome.Failed -> collectionFailed(upload, outcome, now, zipKey)
+                is CollectionOutcome.Passed -> collectionPassed(upload, outcome, iso(clock()))
+                is CollectionOutcome.Failed -> collectionFailed(upload, outcome, iso(clock()), zipKey)
             }
-        } catch (e: TransactionCanceledException) {
-            "someone else recorded $submissionId"
         }
     }
 
