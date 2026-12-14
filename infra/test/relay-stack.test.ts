@@ -34,7 +34,7 @@ describe('RelayStack', () => {
     }
   });
 
-  it('calls only the listed models in Japan, starting with DeepSeek V3.2 in Tokyo (API-AI-RELAY R-5)', () => {
+  it('calls only the listed models in Japan, the speaker starting with Qwen3 in Tokyo (API-AI-RELAY R-5)', () => {
     const policies = JSON.stringify(prod.findResources('AWS::IAM::Policy'));
     for (const name of [':bedrock:ap-northeast-1::foundation-model/deepseek.v3.2', 'inference-profile/jp.anthropic.claude-haiku-4-5-20251001-v1:0', 'ap-northeast-3::foundation-model/anthropic.claude-haiku-4-5']) {
       expect(policies).toContain(name);
@@ -42,9 +42,9 @@ describe('RelayStack', () => {
     expect(policies).not.toContain('ap-northeast-3::foundation-model/deepseek');
     expect(policies).not.toMatch(/bedrock:\*|"bedrock:InvokeModel","Resource":"\*"/);
     prod.hasResourceProperties('AWS::Lambda::Function', {
-      Environment: { Variables: Match.objectLike({ DEFAULT_MODEL: 'deepseek-v3-2', INTEGRITY_SECRET_ID: 'yorisoi-ai-relay/prod/play-integrity' }) },
+      Environment: { Variables: Match.objectLike({ DEFAULT_MODEL: 'qwen3-235b', INTEGRITY_SECRET_ID: 'yorisoi-ai-relay/prod/play-integrity' }) },
     });
-    prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/model', Value: 'deepseek-v3-2' });
+    prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/model', Value: 'qwen3-235b' });
   });
 
   it('keeps the daily limit and the budget in Parameter Store (R-14)', () => {

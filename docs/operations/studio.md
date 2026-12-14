@@ -87,7 +87,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-local-materials/dev/pau
 
 | 項目 | 目安 |
 |---|---|
-| 運営の AI（スタジオと一言の確認） | 1 回あたり DeepSeek V3.2 で約 0.0005 USD。中継の月の予算に含まれ、中継と一緒に止まる |
+| 運営の AI（スタジオと一言の確認） | 1 回あたり Qwen3 235B A22B 2507（中継の話し手のモデル）で約 0.0002 USD。中継の月の予算に含まれ、中継と一緒に止まる |
 | Amazon Transcribe | スタジオの音声の長さ（1 本 30 秒まで）に応じてかかる。単価は[料金のページ](https://aws.amazon.com/jp/transcribe/pricing/)を東京リージョンにして確かめる。月に文字に起こした秒数は CloudWatch のメトリクス `YorisoiLocalMaterials` / `TranscribeSeconds` で見る |
 | 警報 4 つ | 約 0.4 USD/月 |
 | API Gateway・Lambda・DynamoDB・S3・CloudFront | 使った分だけ。開発用はほぼ 0 |
