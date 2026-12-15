@@ -253,7 +253,7 @@ export class RelayStack extends Stack {
       }).addAlarmAction(new cwActions.SnsAction(alarms));
     alarm('BudgetNear', 'SpendRatio', 'Maximum', 0.8, 'The month’s spend on the operator’s AI passed 80% of the budget (API-AI-RELAY R-10)');
     alarm('Paused', 'RelayPaused', 'Sum', 1, 'The operator’s AI is paused: the month’s budget is used up (API-AI-RELAY R-10)');
-    alarm('BadSetting', 'InvalidSetting', 'Maximum', 1, 'A relay parameter is not valid; the relay uses 100 calls, the default budget or the default model (API-AI-RELAY R-5, R-14)');
+    alarm('BadSetting', 'InvalidSetting', 'Maximum', 1, 'A relay parameter is not valid; the relay uses the default: 30 calls (200 on the plus plan), budget, model or review rounds (API-AI-RELAY R-5, R-14)');
     alarm('UpstreamErrors', 'UpstreamError', 'Sum', 10, 'Bedrock failed 10 times in 5 minutes');
 
     // The studio reads tokens here and adds its AI's cost to the month (console DES-013 K-2, K-3).
