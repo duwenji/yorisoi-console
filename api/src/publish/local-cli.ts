@@ -1,5 +1,6 @@
 import { sha256Hex, utf8 } from '@yorisoi-console/protocol';
 import { makeTestProvider, sampleChannel } from '@yorisoi-console/protocol/testing';
+import { zipSync } from 'fflate';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FolderStorage, MemoryStore, noCdn } from './local.js';
@@ -15,7 +16,12 @@ const out = process.argv[2] ?? '../.local/site';
 const base = process.argv[3] ?? 'http://127.0.0.1:8787';
 
 const p = await makeTestProvider({ name: 'Local sample provider' });
-const pkg = utf8.encode('PK sample channel package');
+// Not a channel the apps could use: only the channel.json fields the list copies (V-27), so the checks pass.
+const pkg = zipSync(
+  { 'channel.json': utf8.encode(JSON.stringify({ format: 1, activities: ['walk'], genres: [], requires: { features: [] } })) },
+  // A fixed time, so the package and its name are the same each run.
+  { mtime: new Date('2026-01-01T00:00:00Z') },
+);
 const icon = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 const pkgPath = `pkg/${sha256Hex(pkg)}.zip`;
 const iconPath = `icons/${sha256Hex(icon)}.png`;
