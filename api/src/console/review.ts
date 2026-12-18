@@ -365,7 +365,10 @@ export async function approveSubmission(deps: Deps, req: Request): Promise<Respo
   const large = listing.collections.length > LIMITS.smallCollectionCount ||
     used.some((col) => Number((col.latestApproved as { package?: { size?: number } } | undefined)?.package?.size ?? 0) > LIMITS.smallCollectionBytes);
   // platform REQ-CHANNEL-CONTROLS D-13: a channel using spots.skip by id, cue activities or a point's AI guide needs the app that reads them.
-  const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires, large, (listing.controls ?? []).length > 0);
+  // platform REQ-AREA-MATERIALS D-14: more than 10 collections, or one about a town, river or road, needs the app that reads them.
+  const area = listing.collections.length > LIMITS.oldCollectionCount ||
+    used.some((col) => (col.latestApproved as { area?: boolean } | undefined)?.area === true);
+  const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires, large, (listing.controls ?? []).length > 0, area);
   const { packageUrl, iconUrl } = await deps.publishApproved({
     packageKey: String(sub.intakeKey), packageSha256: String(sub.sha256), iconKey: String(sub.iconIntakeKey), iconSha256: String(sub.iconSha256),
   });
@@ -495,6 +498,8 @@ export async function getCollectionSubmissionPackage(deps: Deps, req: Request): 
 interface CollectionListing {
   appStage: number; name: string; summary: string; media: string[]; resourcesSize: number; tags: string[]; regions: string[];
   grants: { publishers: '*' | string[]; apps?: string[]; grounding?: boolean }; resourceTypes: Record<string, string>; externalResources: { resourceId: string; url: string; size: number }[];
+  /** Material about a town, river or road (platform REQ-AREA-MATERIALS D-14); none in a record from before. */
+  area?: boolean;
 }
 
 function verificationOf(body: Record<string, unknown>): Schemas['Verification'] | undefined {
@@ -534,14 +539,14 @@ export async function approveCollectionSubmission(deps: Deps, req: Request): Pro
 
   const at = deps.now().toISOString();
   const packageUrl = await deps.publishCollection(String(sub.intakeKey), String(sub.sha256));
-  const minAppVersions = collectionMinVersions(deps, listing.appStage, listing.grants.apps, Number(sub.size) > LIMITS.smallCollectionBytes);
+  const minAppVersions = collectionMinVersions(deps, listing.appStage, listing.grants.apps, Number(sub.size) > LIMITS.smallCollectionBytes, listing.area === true);
   const latestApproved = {
     submissionId: String(sub.submissionId), version: Number(sub.version), producer: String(sub.accountId),
     name: listing.name, summary: listing.summary, media: listing.media, resourcesSize: listing.resourcesSize,
     tags: listing.tags, regions: listing.regions, grants: listing.grants,
     package: { url: packageUrl, sha256: String(sub.sha256), size: Number(sub.size), format: 1 },
     resourceTypes: listing.resourceTypes, externalResources: listing.externalResources,
-    appStage: listing.appStage, minAppVersions, approvedAt: at,
+    appStage: listing.appStage, minAppVersions, approvedAt: at, ...(listing.area ? { area: true } : {}),
   };
   const decision = { action: 'approve', at, ...(message ? { message } : {}) };
   // The first version with a transferred key starts the 90 days the list shows the change (API-CHANNEL-LIST P-13, as P-9).

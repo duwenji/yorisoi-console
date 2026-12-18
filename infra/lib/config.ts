@@ -46,6 +46,12 @@ export interface EnvConfig {
    */
   appControlsVersions: Record<string, number>;
   /**
+   * By app id: the first version (versionCode) that reads material about a town, river or road and takes more than 10
+   * collections a channel (platform REQ-AREA-MATERIALS D-14). An app left out gets such collections and channels only
+   * with a version no app has. Changed here as app versions ship.
+   */
+  appAreaMaterialVersions: Record<string, number>;
+  /**
    * Whether the studio stack (`YorisoiLocalMaterials-<env>`, DES-013) is deployed in this account: the console
    * then reads its table, intake bucket and check function from Parameter Store (K-2), and must be
    * deployed after it.
@@ -96,6 +102,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
     // The next versions, with yorisoi 2.103.0 (platform REQ-CHANNEL-CONTROLS): tried in development before they ship.
     appControlsVersions: { sanpoguide: 35, cycleguide: 35, tabiguide: 3 },
+    // The next versions (platform REQ-AREA-MATERIALS): older apps see channels using it as needing an update.
+    appAreaMaterialVersions: { sanpoguide: 39, cycleguide: 38, tabiguide: 7 },
     localMaterials: true,
     spotTiles: true,
     // Development keeps cost to the minimum.
@@ -131,6 +139,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     // The versions handed out with them (platform REQ-CHANNEL-CONTROLS). SanpoGuide and TabiGuide from the ones that also
     // say a cue passed during a talk (F-9a, yorisoi 2.103.2), which channels without the workarounds rely on.
     appControlsVersions: { sanpoguide: 36, cycleguide: 35, tabiguide: 4 },
+    // The next versions (platform REQ-AREA-MATERIALS): older apps see channels using it as needing an update.
+    appAreaMaterialVersions: { sanpoguide: 39, cycleguide: 38, tabiguide: 7 },
     localMaterials: true,
     spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },

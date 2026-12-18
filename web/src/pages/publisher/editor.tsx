@@ -319,7 +319,7 @@ function Submit({ kind, id, draft, edit, problems, onSubmitted }: { kind: Kind; 
             </label>
             <TextField label="説明（アプリの一覧に出ます）" rows={3} max={1000} value={listing.description ?? ''} onChange={(v) => setListing({ description: v })} />
             <TextField label="タグ（英小文字・数字・ハイフン、8 個まで、空白か読点で区切る）" value={(listing.tags ?? []).join(' ')} onChange={(v) => setListing({ tags: split(v) })} />
-            <TextField label="地域（geohash の接頭辞、8 個まで。空欄はどこでも）" value={(listing.regions ?? []).join(' ')} onChange={(v) => setListing({ regions: split(v) })} />
+            <TextField label="地域（geohash の接頭辞、64 個まで。空欄はどこでも）" value={(listing.regions ?? []).join(' ')} onChange={(v) => setListing({ regions: split(v) })} />
           </>
         )}
         <TextField label={kind === 'channel' ? '運営への説明（審査のときに読まれます）' : '運営への説明（素材の権利・出どころなど）'} rows={2} max={2000} value={listing.note ?? ''} onChange={(v) => setListing({ note: v })} />

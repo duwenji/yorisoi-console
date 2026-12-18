@@ -357,6 +357,14 @@ describe('channels using collections', () => {
   }
   const usedBy = async () => (await deps.db.send(new GetCommand({ TableName: deps.table, Key: { PK: 'COL#kamakura-audio-guide', SK: 'USEDBY#kamakura-history' } }))).Item;
 
+  it('need the app version that reads material about an area, as does a collection holding it (platform REQ-AREA-MATERIALS D-14)', async () => {
+    await approvedCollection({ ...LISTING, appStage: 0, area: true });
+    const col = (await call(alice, 'GET', '/api/collections/kamakura-audio-guide')).body.latestApproved;
+    expect(col).toMatchObject({ area: true, minAppVersions: { sanpoguide: 9999 } });
+    expect((await approveChannel(await channelAwaiting(1, { ...CHANNEL_LISTING, appStage: 0 }))).status).toBe(200);
+    expect((await call(bob, 'GET', '/api/channels/kamakura-history')).body.latestApproved.minAppVersions).toEqual({ sanpoguide: 9999 });
+  });
+
   it('record what they use at approval, and need the app stage their material needs', async () => {
     await approvedCollection();
     expect((await approveChannel(await channelAwaiting(1))).status).toBe(200);
