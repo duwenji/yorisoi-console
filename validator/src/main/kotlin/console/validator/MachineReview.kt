@@ -172,7 +172,7 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.108.0, sanpoguide prompts 6.2.0, cycleguide prompts 0.24.0, tabiguide prompts 0.4.0"
+    const val VALIDATOR = "core-format 2.109.0, sanpoguide prompts 6.2.1, cycleguide prompts 0.24.1, tabiguide prompts 0.4.1"
     const val MAX_PACKAGE = 2 * 1024 * 1024
     /** A collection's package (platform MATERIALS D-56). */
     const val MAX_COLLECTION_PACKAGE = 20 * 1024 * 1024
@@ -256,7 +256,8 @@ object MachineReview {
             val listedAs = CollectionListedAs(l.id, l.version, l.producer, setOfNotNull(l.producerChange?.from))
             (CollectionValidator.checkArchive(bytes, listedAs, JcaEd25519) as? CollectionCheck.Ok)?.let { l.id to it.collection }
         }.toMap()
-        val resolution = CollectionReferences.resolve(media, upload.accountId, listFor(upload, listed), packages)
+        // requireUse: a declared collection no cue uses must hold material about a town, river or road (platform REQ-AREA-MATERIALS D-18).
+        val resolution = CollectionReferences.resolve(media, upload.accountId, listFor(upload, listed), packages, requireUse = true)
         val results = media.collections.map { use ->
             when (val s = resolution.statuses.getValue(use.alias)) {
                 is CollectionStatus.Usable -> CollectionResult(use.alias, use.id, true, null, null)
