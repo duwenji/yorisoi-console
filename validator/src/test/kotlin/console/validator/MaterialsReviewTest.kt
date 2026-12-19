@@ -172,6 +172,21 @@ class MaterialsReviewTest {
     }
 
     @Test
+    fun `a declared collection no cue uses passes only when it holds material about a town, river or road`() {
+        val unused = channelZip(JSONArray())
+        val plain = MachineReview.review(upload, unused, png(), catalog())
+        assertTrue("$plain", plain is Outcome.Failed)
+        assertEquals(listOf("bad_cue"), (plain as Outcome.Failed).findings.map { it.code })
+
+        // platform REQ-AREA-MATERIALS D-18: the app uses material about an area without a cue.
+        val river = collectionZip(collectionJson {
+            getJSONArray("resources").getJSONObject(0).put("about", JSONObject("""{"type":"area","kind":"river","name":"滑川","osm":["way/9"],"lat":35.31,"lon":139.55}"""))
+        })
+        val area = MachineReview.review(upload, unused, png(), catalog(zip = river))
+        assertTrue("$area", area is Outcome.Passed)
+    }
+
+    @Test
     fun `a collection passes with its outside resources checked and what approval copies`() {
         val outcome = MachineReview.reviewCollection(collectionUpload, collectionZip(), fetcher)
         assertTrue("$outcome", outcome is CollectionOutcome.Passed)
