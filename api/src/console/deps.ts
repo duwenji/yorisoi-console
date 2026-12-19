@@ -104,6 +104,8 @@ export interface AppEntry extends KnownApp {
   largeCollectionsVersion: number;
   /** The first version that reads a channel's `spots.skip` ids, cue `activities` and a point's AI guide (platform REQ-CHANNEL-CONTROLS D-13). */
   controlsVersion: number;
+  /** The first version that reads material about an area and more than 10 collections (platform REQ-AREA-MATERIALS D-14). */
+  areaVersion: number;
 }
 
 /** The versions until configured: SanpoGuide shows stage 0 and 1 (text and images) from versionCode 1. */
@@ -116,22 +118,23 @@ export const DEFAULT_STAGE_VERSIONS: Record<string, Record<number, number>> = {
 /** The known apps with their configured versions; an app without them shows no material yet. */
 export function appsWith(
   stageVersions: Record<string, Record<number, number>>, largeCollectionsVersions: Record<string, number> = {},
-  controlsVersions: Record<string, number> = {},
+  controlsVersions: Record<string, number> = {}, areaVersions: Record<string, number> = {},
 ): Record<string, AppEntry> {
   return Object.fromEntries(Object.entries(KNOWN_APPS).map(([id, app]) => [id, {
     ...app, stageVersions: stageVersions[id] ?? { 0: 1 }, largeCollectionsVersion: largeCollectionsVersions[id] ?? NO_APP_VERSION,
-    controlsVersion: controlsVersions[id] ?? NO_APP_VERSION,
+    controlsVersion: controlsVersions[id] ?? NO_APP_VERSION, areaVersion: areaVersions[id] ?? NO_APP_VERSION,
   }]));
 }
 
 export const DEFAULT_APPS: Record<string, AppEntry> = appsWith(DEFAULT_STAGE_VERSIONS);
 
 /**
- * The version [app] needs for a stage, for large collections when [large] (platform MATERIALS D-60), and for what
- * older apps don't read when [controls] (platform REQ-CHANNEL-CONTROLS D-13).
+ * The version [app] needs for a stage, for large collections when [large] (platform MATERIALS D-60), for what
+ * older apps don't read when [controls] (platform REQ-CHANNEL-CONTROLS D-13), and for material about an area or more
+ * than 10 collections when [area] (platform REQ-AREA-MATERIALS D-14).
  */
-function neededVersion(app: AppEntry, stage: number, large: boolean, controls = false): number {
-  return Math.max(stageVersion(app, stage), large ? app.largeCollectionsVersion : 0, controls ? app.controlsVersion : 0);
+function neededVersion(app: AppEntry, stage: number, large: boolean, controls = false, area = false): number {
+  return Math.max(stageVersion(app, stage), large ? app.largeCollectionsVersion : 0, controls ? app.controlsVersion : 0, area ? app.areaVersion : 0);
 }
 
 /** The version [app] needs for an app stage; a stage it doesn't show yet needs a version no app has. */
@@ -144,16 +147,18 @@ function stageVersion(app: AppEntry, stage: number): number {
  * what it requires, each with the version its stage needs.
  */
 export function channelMinVersions(
-  deps: Pick<Deps, 'apps'>, stage: number, activities: string[], requires: string[], large = false, controls = false,
+  deps: Pick<Deps, 'apps'>, stage: number, activities: string[], requires: string[], large = false, controls = false, area = false,
 ): Record<string, number> {
-  return Object.fromEntries(appsFor(activities, requires, deps.apps).map((id) => [id, neededVersion(deps.apps[id]!, stage, large, controls)]));
+  return Object.fromEntries(appsFor(activities, requires, deps.apps).map((id) => [id, neededVersion(deps.apps[id]!, stage, large, controls, area)]));
 }
 
 /** `minAppVersions` of a collection (DES-011 N-5): the apps its `grants.apps` names, or every app. */
-export function collectionMinVersions(deps: Pick<Deps, 'apps'>, stage: number, apps: string[] | undefined, large = false): Record<string, number> {
+export function collectionMinVersions(
+  deps: Pick<Deps, 'apps'>, stage: number, apps: string[] | undefined, large = false, area = false,
+): Record<string, number> {
   return Object.fromEntries(Object.entries(deps.apps)
     .filter(([id]) => apps === undefined || apps.includes(id))
-    .map(([id, app]) => [id, neededVersion(app, stage, large)]));
+    .map(([id, app]) => [id, neededVersion(app, stage, large, false, area)]));
 }
 
 /** What happened, for the publisher's email (API-001 C-14). No samples, operator ids or tokens. */

@@ -1,7 +1,7 @@
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import type { ProblemCode, Schemas } from '@yorisoi-console/api-types';
-import { CHANNEL_ID, accountId, b64url, providerId, utf8, verifyEd25519 } from '@yorisoi-console/protocol';
+import { CHANNEL_ID, LIMITS, accountId, b64url, providerId, utf8, verifyEd25519 } from '@yorisoi-console/protocol';
 import { auditItem, type Deps } from './deps.js';
 import { fail, ifMatch, json, noContent, object, requiredText, text, withEtag, type Request, type Response } from './http.js';
 import { DEFAULT_LIMITS, channelView, get, loadChannel, loadPublisher, offeredIn, page, publisherView, type Item } from './shared.js';
@@ -493,7 +493,7 @@ export async function createSubmission(deps: Deps, req: Request): Promise<Respon
   const body = object(req.body);
   const description = text(body, 'description', { max: 1000, optional: true, min: 0 });
   const tags = textList(body, 'tags', 8, /^[a-z0-9-]{1,20}$/);
-  const regions = textList(body, 'regions', 8, /^[0-9b-hjkmnp-z]{1,8}$/);
+  const regions = textList(body, 'regions', LIMITS.maxRegions, /^[0-9b-hjkmnp-z]{1,8}$/);
   const note = text(body, 'note', { max: 2000, optional: true, min: 0 });
 
   const now = deps.now();

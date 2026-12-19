@@ -4,13 +4,16 @@ roads' Wikipedia text, by tile.
 The towns, rivers and roads (`areas`, platform REQ-RICH-TALK F-5〜F-8) are read from the same extract as the
 spots: a `place` node of a town or smaller, a river or canal, a historic road or a road named 〜街道, with a
 Japanese Wikipedia article (its `wikipedia` tag, or the article of its `wikidata` item). A town goes in the tiles
-within 1 km of it, a river or road in every tile its lines pass through.
+within 1 km of it, a river or road in every tile its lines pass through. A river's line without an article takes the
+article of its water of the same name within 1 km (platform REQ-AREA-MATERIALS D-8): OSM often tags the article on the
+water's surface only.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +45,9 @@ STEP_M = 500.0
 # those within POINT_MARGIN_M of it, so the app can tell whether one is near (F-15's 300 m).
 POINT_STEP_M = 200.0
 POINT_MARGIN_M = 300.0
+# How far a river's water may be from its line for the line to take the water's article (REQ-AREA-MATERIALS D-8).
+DONOR_M = 1_000.0
+ARTICLE_TAGS = ("wikipedia", "wikidata")
 
 
 def jawiki_tag(tags: dict) -> str | None:
@@ -84,20 +90,72 @@ def wanted(tags: dict, osm_type: str) -> str | None:
     return kind if kind and (jawiki_tag(tags) or wd.wikidata_id(tags)) else None
 
 
+def is_donor(tags: dict, osm_type: str) -> bool:
+    """A river's water with an article, which a line of the same name may take (REQ-AREA-MATERIALS D-8)."""
+    if osm_type == "node" or not (tags.get("name:ja") or tags.get("name")) or not (jawiki_tag(tags) or wd.wikidata_id(tags)):
+        return False
+    return (tags.get("natural") == "water" and tags.get("water") in ("river", "canal")) or (osm_type == "relation" and tags.get("type") == "waterway")
+
+
+def is_bare_line(tags: dict, osm_type: str) -> bool:
+    """A river's line that has no article of its own."""
+    return osm_type == "way" and area_kind(tags, osm_type) == "river" and not (jawiki_tag(tags) or wd.wikidata_id(tags))
+
+
+def donor_names(pbf: Path) -> set[str]:
+    """The names of the waters a line may take an article from, read without positions."""
+    names: set[str] = set()
+    for o in osmium.FileProcessor(str(pbf), osmium.osm.WAY | osmium.osm.RELATION):
+        if len(o.tags) == 0:
+            continue
+        t = {x.k: x.v for x in o.tags}
+        if is_donor(t, "way" if o.is_way() else "relation"):
+            names.add(t.get("name:ja") or t["name"])
+    return names
+
+
+def _near(a: list[list[tuple[float, float]]], b: list[list[tuple[float, float]]], within_m: float) -> bool:
+    """Whether a point of [a] is within [within_m] of a point of [b], on a plane (good to a few metres at this range)."""
+    pa = [p for line in a for p in line]
+    pb = [p for line in b for p in line]
+    if not pa or not pb:
+        return False
+    margin = within_m / 111_000.0 * 1.5
+    if min(p[0] for p in pa) > max(p[0] for p in pb) + margin or max(p[0] for p in pa) < min(p[0] for p in pb) - margin:
+        return False
+    if min(p[1] for p in pa) > max(p[1] for p in pb) + margin or max(p[1] for p in pa) < min(p[1] for p in pb) - margin:
+        return False
+    step_a = max(1, len(pa) // 200)
+    step_b = max(1, len(pb) // 200)
+    for la, lo in pa[::step_a]:
+        k = math.cos(math.radians(la)) * 111_320.0
+        for lb, lob in pb[::step_b]:
+            if math.hypot((lob - lo) * k, (lb - la) * 110_540.0) <= within_m:
+                return True
+    return False
+
+
 def read_areas(pbf: Path) -> list[Area]:
     """The towns, rivers and roads with an article, with their points and lines."""
+    names = donor_names(pbf)
     relations: list[Area] = []
+    donors: list[Area] = []
     members: dict[int, list[tuple[float, float]]] = {}
     for r in osmium.FileProcessor(str(pbf), osmium.osm.RELATION):
         t = {x.k: x.v for x in r.tags}
         kind = wanted(t, "relation")
-        if kind is None:
+        donor = is_donor(t, "relation")
+        if kind is None and not donor:
             continue
-        a = Area("relation", r.id, kind, t.get("name:ja") or t["name"], t, member_ways=[m.ref for m in r.members if m.type == "w"])
+        a = Area("relation", r.id, kind or "river", t.get("name:ja") or t["name"], t, member_ways=[m.ref for m in r.members if m.type == "w"])
         for ref in a.member_ways:
             members[ref] = []
-        relations.append(a)
+        if kind is not None:
+            relations.append(a)
+        if donor:
+            donors.append(a)
     found: list[Area] = []
+    bare: list[Area] = []
     for o in osmium.FileProcessor(str(pbf), osmium.osm.NODE | osmium.osm.WAY).with_locations():
         if o.is_node():
             if len(o.tags) == 0 or not o.location.valid():
@@ -117,10 +175,21 @@ def read_areas(pbf: Path) -> list[Area]:
         t = {x.k: x.v for x in o.tags}
         if coords and (kind := wanted(t, "way")) is not None:
             found.append(Area("way", o.id, kind, t.get("name:ja") or t["name"], t, [coords]))
-    for a in relations:
+        elif coords and is_bare_line(t, "way") and (t.get("name:ja") or t["name"]) in names:
+            bare.append(Area("way", o.id, "river", t.get("name:ja") or t["name"], t, [coords]))
+        if coords and is_donor(t, "way"):
+            donors.append(Area("way", o.id, "river", t.get("name:ja") or t["name"], t, [coords]))
+    for a in relations + [d for d in donors if d.type == "relation"]:
         a.lines = [members[ref] for ref in a.member_ways if members.get(ref)]
-        if a.lines:
-            found.append(a)
+    found += [a for a in relations if a.lines]
+    by_name: dict[str, list[Area]] = defaultdict(list)
+    for d in donors:
+        by_name[d.name].append(d)
+    for line in bare:
+        donor = next((d for d in by_name.get(line.name, []) if _near(line.lines, d.lines, DONOR_M)), None)
+        if donor is not None:
+            line.tags = {**line.tags, **{k: donor.tags[k] for k in ARTICLE_TAGS if k in donor.tags}}
+            found.append(line)
     return found
 
 
@@ -132,7 +201,7 @@ def area_wikidata_ids(pbf: Path) -> set[str]:
             continue
         t = {x.k: x.v for x in o.tags}
         osm_type = "node" if o.is_node() else "way" if o.is_way() else "relation"
-        if wanted(t, osm_type) and (i := wd.wikidata_id(t)):
+        if (wanted(t, osm_type) or is_donor(t, osm_type)) and (i := wd.wikidata_id(t)):
             ids.add(i)
     return ids
 

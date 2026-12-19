@@ -266,7 +266,7 @@ export function PublisherChannel() {
           <input value={tags} placeholder="history, temple" onChange={(e) => setTags(e.target.value)} />
         </label>
         <label>
-          地域（geohash の接頭辞、8 個まで。空欄はどこでも）
+          地域（geohash の接頭辞、64 個まで。空欄はどこでも）
           <input value={regions} placeholder="xn7" onChange={(e) => setRegions(e.target.value)} />
         </label>
         <label>

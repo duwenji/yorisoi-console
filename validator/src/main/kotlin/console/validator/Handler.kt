@@ -272,6 +272,7 @@ class Handler(
             "appStage" to l.appStage, "name" to l.name, "summary" to l.summary, "media" to l.media, "resourcesSize" to l.resourcesSize,
             "tags" to l.tags, "regions" to l.regions, "grants" to StoredGrants.write(l.grants), "resourceTypes" to l.resourceTypes,
             "externalResources" to l.externalResources.map { (id, url, size) -> mapOf("resourceId" to id, "url" to url, "size" to size) },
+            "area" to l.area,
         )
         transact(
             update(

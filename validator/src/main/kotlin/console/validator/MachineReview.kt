@@ -1,6 +1,7 @@
 package console.validator
 
 import io.github.duwenji.yorisoi.core.format.Activity
+import io.github.duwenji.yorisoi.core.format.AreaMaterials
 import io.github.duwenji.yorisoi.core.format.ChannelControls
 import io.github.duwenji.yorisoi.core.format.material.CollectionCheck
 import io.github.duwenji.yorisoi.core.format.material.CollectionListedAs
@@ -138,6 +139,8 @@ data class CollectionListing(
     val resourceTypes: Map<String, String>,
     /** resource id, URL, size. */
     val externalResources: List<Triple<String, String, Long>>,
+    /** Whether it holds material about a town, river or road, which older apps turn away (platform REQ-AREA-MATERIALS D-14). */
+    val area: Boolean = false,
 )
 
 sealed interface CollectionOutcome {
@@ -169,7 +172,7 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.107.0, sanpoguide prompts 6.1.0, cycleguide prompts 0.23.1, tabiguide prompts 0.3.0"
+    const val VALIDATOR = "core-format 2.108.0, sanpoguide prompts 6.1.0, cycleguide prompts 0.23.1, tabiguide prompts 0.3.0"
     const val MAX_PACKAGE = 2 * 1024 * 1024
     /** A collection's package (platform MATERIALS D-56). */
     const val MAX_COLLECTION_PACKAGE = 20 * 1024 * 1024
@@ -387,6 +390,7 @@ object MachineReview {
             grants = pkg.manifest.grants,
             resourceTypes = items.associate { it.id to it.type.json },
             externalResources = items.mapNotNull { r -> (r.location as? ResourceLocation.External)?.let { Triple(r.id, it.url, it.size) } },
+            area = AreaMaterials.inCollection(pkg.resources),
         )
     }
 

@@ -167,3 +167,38 @@ def test_every_license_of_the_schema_has_its_notice():
     if not path.is_file():
         pytest.skip(f"no schema at {path}")
     assert set(rf.NOTICES) == set(json.loads(path.read_text(encoding="utf-8"))["$defs"]["license"]["enum"])
+
+
+DONOR_OSM = """<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6">
+  <node id="1" version="1" lat="35.6850" lon="139.8150"/>
+  <node id="2" version="1" lat="35.6850" lon="139.8250"/>
+  <node id="3" version="1" lat="35.6853" lon="139.8150"/>
+  <node id="4" version="1" lat="35.6853" lon="139.8250"/>
+  <node id="5" version="1" lat="35.6846" lon="139.8150"/>
+  <node id="6" version="1" lat="35.6846" lon="139.8250"/>
+  <node id="7" version="1" lat="35.6500" lon="139.8150"/>
+  <node id="8" version="1" lat="35.6500" lon="139.8250"/>
+  <way id="10" version="1"><nd ref="1"/><nd ref="2"/><tag k="name" v="小名木川"/><tag k="waterway" v="river"/></way>
+  <way id="11" version="1"><nd ref="3"/><nd ref="4"/><nd ref="6"/><nd ref="5"/><nd ref="3"/></way>
+  <relation id="20" version="1">
+    <member type="way" ref="11" role="outer"/>
+    <tag k="type" v="multipolygon"/><tag k="name" v="小名木川"/><tag k="natural" v="water"/><tag k="water" v="river"/>
+    <tag k="wikipedia" v="ja:小名木川"/><tag k="wikidata" v="Q11459325"/>
+  </relation>
+  <way id="12" version="1"><nd ref="7"/><nd ref="8"/><tag k="name" v="小名木川"/><tag k="waterway" v="river"/></way>
+  <way id="13" version="1"><nd ref="1"/><nd ref="2"/><tag k="name" v="名のない堀"/><tag k="waterway" v="canal"/></way>
+</osm>
+"""
+
+
+def test_a_river_s_line_takes_the_article_of_its_water_of_the_same_name_nearby(tmp_path):
+    # REQ-AREA-MATERIALS D-8: the line has no article; its water 30 m away has one. The same name 4 km off, or another name, doesn't.
+    pbf = tmp_path / "donor.osm"
+    pbf.write_text(DONOR_OSM, encoding="utf-8")
+    areas = {a.key: a for a in rf.read_areas(pbf)}
+    assert set(areas) == {"way/10"}
+    line = areas["way/10"]
+    assert line.kind == "river" and line.name == "小名木川"
+    assert line.tags["wikipedia"] == "ja:小名木川" and line.tags["wikidata"] == "Q11459325"
+    assert rf.area_wikidata_ids(pbf) == {"Q11459325"}

@@ -9,6 +9,10 @@ export const LIMITS = {
   smallCollectionBytes: 2 * 1024 * 1024,
   /** More collections than this, and a channel needs that version too (D-4・D-9). */
   smallCollectionCount: 5,
+  /** More collections than this, and a channel needs the app version of platform REQ-AREA-MATERIALS (D-11・D-14). */
+  oldCollectionCount: 10,
+  /** A channel's `regions` (API-CHANNEL-LIST, platform REQ-AREA-MATERIALS D-12). */
+  maxRegions: 64,
   iconBytes: 100 * 1024,
   /** AWS KMS signs at most 4,096 bytes; the digest must stay below (V-15). */
   digestPayloadBytes: 4096,
