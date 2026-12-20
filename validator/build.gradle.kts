@@ -59,7 +59,11 @@ dependencies {
 val lambdaZip by tasks.registering(Zip::class) {
     archiveFileName.set("validator.zip")
     destinationDirectory.set(layout.buildDirectory.dir("lambda"))
-    from(tasks.compileKotlin)
+    // Only the class files: the task's own outputs also hold the compiler's caches (caches-jvm).
+    from(tasks.compileKotlin.flatMap { it.destinationDirectory })
+    // The same code gives the same zip, so cdk diff shows a change only when the code changed.
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
     from(tasks.processResources)
     into("lib") { from(configurations.runtimeClasspath) }
 }
