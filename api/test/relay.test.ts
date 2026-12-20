@@ -432,6 +432,17 @@ describe('hints and the preparer (platform AGENT A-45)', () => {
     expect((await call('POST', '/v1/generate', { kind: 'hints', system: 's', user: 'あ'.repeat(12001) }, t)).body.code).toBe('input_too_long');
   });
 
+  it('a request goes to the hint maker’s model, short, counted and never reviewed (platform REQ-REQUESTS F-13)', async () => {
+    const t = await token();
+    const res = await call('POST', '/v1/generate', { kind: 'request', system: 's', user: 'あ'.repeat(500) }, t);
+    expect(res.status).toBe(200);
+    expect(calls[0]).toMatchObject({ model: KIMI.profile, maxTokens: 300 });
+    expect(res.body.quota.remaining).toBe(2);
+    expect(res.body.reviewId).toBeUndefined();
+    expect((await call('POST', '/v1/generate', { kind: 'request', system: 's', user: 'あ'.repeat(501) }, t)).body.code).toBe('input_too_long');
+    expect((await call('POST', '/v1/generate', { kind: 'request', system: 's', user: 'x', reviewOf: 'r' }, t)).body.code).toBe('invalid_request');
+  });
+
   it('a turn goes to the preparer’s model with the relay’s own definitions, and only tools come back', async () => {
     const t = await token();
     agentReply = { toolUses: [{ id: 'u1', name: 'read_page', input: { ids: ['P1'] } }, { id: 'u2', name: 'web_search', input: {} }], stop: 'end', inputTokens: 1500, outputTokens: 80 };
