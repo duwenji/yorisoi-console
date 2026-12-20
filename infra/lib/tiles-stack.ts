@@ -95,6 +95,7 @@ export class TilesStack extends Stack {
         BUCKET: bucket.bucketName,
         DISTRIBUTION_ID: distribution.distributionId,
         EXTRACT: config.extract,
+        ...(config.bbox ? { BBOX: config.bbox.join(',') } : {}),
         ...(config.prefectures ? { PREFECTURES: config.prefectures.join(' ') } : {}),
       },
     });
