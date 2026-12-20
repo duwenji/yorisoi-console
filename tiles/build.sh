@@ -1,8 +1,9 @@
 #!/bin/sh
 # The weekly batch of the spot tiles (platform API-SPOT-TILES S-6), run as the Fargate task's command.
 # BUCKET and DISTRIBUTION_ID come from the task's environment; PUBLISH_ARGS may be --force. EXTRACT is the
-# Geofabrik extract's path (asia/japan, or asia/japan/kanto for development); PREFECTURES (development's: the
-# extract's, as `8 9 10`) narrows the event lists, the municipalities' lists and the 位置参照情報 to them.
+# Geofabrik extract's path (asia/japan, or asia/japan/kanto for development); BBOX (development's, as
+# `west,south,east,north`) cuts the extract and the tiles' area to that box; PREFECTURES (development's: the box's,
+# as `13 14`) narrows the event lists, the municipalities' lists and the 位置参照情報 to them.
 set -eu
 
 work=${WORK_DIR:-/data}
@@ -15,6 +16,12 @@ extract=${EXTRACT:-asia/japan}
 curl -fsSL --retry 3 -A "$ua" -o japan.osm.pbf "https://download.geofabrik.de/$extract-latest.osm.pbf"
 curl -fsSL --retry 3 -A "$ua" -o japan.poly "https://download.geofabrik.de/$extract.poly"
 timestamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp japan.osm.pbf)
+if [ -n "${BBOX:-}" ]; then
+  # The tiles are made for every geohash the area reaches, so the area becomes the box too.
+  osmium extract -b "$BBOX" --overwrite -o cut.osm.pbf japan.osm.pbf
+  mv cut.osm.pbf japan.osm.pbf
+  echo "$BBOX" | awk -F, '{ printf "box\n1\n   %s %s\n   %s %s\n   %s %s\n   %s %s\n   %s %s\nEND\nEND\n", $1,$2, $3,$2, $3,$4, $1,$4, $1,$2 }' > japan.poly
+fi
 
 # What the apps search (API-SPOT-TILES「抜き出しの条件」); make_tiles.py applies the rest (names,
 # access, chains). The members of relations are kept for their outlines. osmium can't match a

@@ -12,10 +12,15 @@ export interface TilesConfig {
    */
   scheduled: boolean;
   /**
-   * The Geofabrik extract the tiles are made from (its path, as `asia/japan`). Development makes Kanto's only, a fifth of
-   * Japan's, which is enough to try the apps in Tokyo and Kamakura; production makes Japan's.
+   * The Geofabrik extract the tiles are made from (its path, as `asia/japan`). Development takes Kanto's, the smallest
+   * that has Tokyo and Kanagawa in it, and cuts it to [bbox]; production makes Japan's.
    */
   extract: string;
+  /**
+   * Optional: the box the extract is cut to and the tiles are made for, as `[west, south, east, north]` in degrees.
+   * Development's holds Tokyo (not its islands) and Kanagawa, which is enough to try the apps in Tokyo and Kamakura.
+   */
+  bbox?: [number, number, number, number];
   /** The prefectures of [extract] (JIS codes), whose event lists, municipalities' lists and 位置参照情報 are read; all when left out. */
   prefectures?: number[];
   /** The Fargate task of the batch: Japan's extract is about 2GB, and the batch keeps the tiles in memory. */
@@ -37,11 +42,12 @@ export const tilesConfigs: Record<TilesConfig['name'], TilesConfig> = {
     schedule: { weekDay: 'WED', hour: '3' },
     scheduled: false,
     extract: 'asia/japan/kanto',
-    // 茨城・栃木・群馬・埼玉・千葉・東京・神奈川.
-    prefectures: [8, 9, 10, 11, 12, 13, 14],
-    // Kanto's extract is a fifth of Japan's.
-    cpu: 2048,
-    memoryMiB: 8192,
+    bbox: [138.9, 35.1, 139.95, 35.9],
+    // 東京・神奈川.
+    prefectures: [13, 14],
+    // The box is about a tenth of Kanto's extract.
+    cpu: 1024,
+    memoryMiB: 4096,
     diskGiB: 40,
     retainTiles: false,
     alarmEmail: 'tofumiyoshi@gmail.com',
