@@ -20,22 +20,23 @@ timestamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp japan
 # access, chains). The members of relations are kept for their outlines. osmium can't match a
 # name's ending, so the ways whose names have 坂 or 橋 in them are kept, and make_tiles.py keeps
 # the roads whose names end so. The towns, rivers and roads named 〜街道 are for the refs layer's
-# areas (platform REQ-RICH-TALK F-5); refs.py keeps those with a Wikipedia article.
+# areas (platform REQ-RICH-TALK F-5); refs.py keeps those with a Wikipedia article. The places to eat and shop
+# that chains are among, pharmacies and bus terminals are for the errands layer only (platform REQ-REQUESTS F-4).
 echo '{"event":"filter"}'
 osmium tags-filter japan.osm.pbf \
   nwr/historic \
   nwr/tourism=attraction,museum,viewpoint,artwork,gallery \
   nwr/leisure=park,garden \
   nwr/natural=tree,peak,spring,water,beach \
-  nwr/railway=station   nwr/information=office \
+  nwr/railway=station   nwr/information=office   nwr/public_transport=station \
   nwr/man_made=bridge \
   w/name=*坂 \
   w/name=*橋 \
   n/place=suburb,quarter,neighbourhood,village,hamlet \
   wr/waterway=river,canal \
   w/name=*街道 \
-  nwr/amenity=place_of_worship,library,theatre,toilets,drinking_water,vending_machine,shelter,bench,luggage_locker,bicycle_parking,bicycle_repair_station,compressed_air,restaurant,cafe,ice_cream,marketplace \
-  nwr/shop=convenience,bicycle,confectionery,pastry,bakery,chocolate,deli,tea,coffee,alcohol,wine,seafood,butcher,greengrocer,cheese,spices,tofu,rice,craft,gift,antiques,art,books,second_hand,stationery,fabric,clothes,shoes,bag,jewelry,leather,musical_instrument,music,toys,florist,kitchen,interior_decoration \
+  nwr/amenity=place_of_worship,library,theatre,toilets,drinking_water,vending_machine,shelter,bench,luggage_locker,bicycle_parking,bicycle_repair_station,compressed_air,restaurant,cafe,ice_cream,marketplace,fast_food,food_court,pharmacy \
+  nwr/shop=convenience,bicycle,confectionery,pastry,bakery,chocolate,deli,tea,coffee,alcohol,wine,seafood,butcher,greengrocer,cheese,spices,tofu,rice,craft,gift,antiques,art,books,second_hand,stationery,fabric,clothes,shoes,bag,jewelry,leather,musical_instrument,music,toys,florist,kitchen,interior_decoration,supermarket,drugstore,chemist,department_store,mall \
   n/highway=traffic_signals \
   --overwrite -o filtered.osm.pbf
 rm japan.osm.pbf

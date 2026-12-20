@@ -3,8 +3,8 @@
     python make_tiles.py <filtered.osm.pbf> <area.poly> <out dir> [--timestamp <ISO 8601>]
 
 The extract is the one `build.sh` cuts out with `osmium tags-filter` (the members of relations
-kept). Writes `v1/base/<geohash>.json` and `v1/shops/<geohash>.json` for every geohash of 5
-characters that the area's polygon reaches, even empty ones (API-SPOT-TILES ST-3), and
+kept). Writes `v1/base/<geohash>.json`, `v1/shops/<geohash>.json` and `v1/errands/<geohash>.json` for every
+geohash of 5 characters that the area's polygon reaches, even empty ones (API-SPOT-TILES ST-3), and
 `manifest.json`: each tile's content hash (without its times) and the counts, for `publish.py`.
 
 With `--wikidata-state` (a file, or `s3://<bucket>/<key>`), the spots also get their Wikidata
@@ -80,6 +80,33 @@ SHOP_VALUES = {
         "musical_instrument", "music", "toys", "florist", "kitchen", "interior_decoration",
     },
 }
+
+
+# The places a request can be for (platform REQ-REQUESTS F-4, API-SPOT-TILES「用事の層」; kit-requests RequestKind):
+# places to eat, cafes, groceries, shops and stations, chains too (D-5), named. Told apart from `classify`, so the base
+# and shops layers don't change for them.
+ERRAND_AMENITY = {"restaurant", "fast_food", "food_court", "cafe", "ice_cream", "pharmacy"}
+ERRAND_SHOP = (
+    {"confectionery", "pastry", "bakery", "supermarket", "drugstore", "chemist", "department_store", "mall"}
+    | SHOP_VALUES["food_shop"] | SHOP_VALUES["crafts"] | SHOP_VALUES["shop"]
+)
+# The tags an errand keeps: what it is, its name, and what a request's conditions and the fixed line read (F-4).
+ERRAND_TAGS = {
+    "name", "name:ja", "name:en", "amenity", "shop", "railway", "public_transport", "brand",
+    "cuisine", "opening_hours", "wheelchair", "outdoor_seating", "takeaway", "smoking",
+}
+
+
+def is_errand(t: dict) -> bool:
+    """Whether the element goes in the errands layer: a named place a request can be for, not a private one."""
+    if "name" not in t or t.get("access") in ("private", "no"):
+        return False
+    return (
+        t.get("amenity") in ERRAND_AMENITY
+        or t.get("shop") in ERRAND_SHOP
+        or t.get("railway") == "station"
+        or t.get("public_transport") == "station"
+    )
 
 
 def _open(t: dict) -> bool:
@@ -244,6 +271,8 @@ class Wanted:
     type: str
     id: int
     tags: dict
+    # ('facility', kind), ('spot', None) or ('shop', kind) as `classify` tells; ('errand', None) for an element that
+    # goes in the errands layer only.
     what: tuple[str, str | None]
     lat: float = 0.0
     lon: float = 0.0
@@ -251,6 +280,10 @@ class Wanted:
     closed: bool = False
     member_ways: list[int] = field(default_factory=list)
     member_nodes: list[int] = field(default_factory=list)
+    errand: bool = False
+
+
+ERRAND_ONLY = ("errand", None)
 
 
 def tags_of(o) -> dict:
@@ -264,10 +297,10 @@ def read(pbf: Path) -> tuple[list[Wanted], list[tuple[float, float]]]:
     member_nodes: dict[int, tuple[float, float]] = {}
     for r in osmium.FileProcessor(str(pbf), osmium.osm.RELATION):
         t = tags_of(r)
-        what = classify(t, "relation")
-        if what is None:
+        what, errand = classify(t, "relation"), is_errand(t)
+        if what is None and not errand:
             continue
-        w = Wanted("relation", r.id, t, what)
+        w = Wanted("relation", r.id, t, what or ERRAND_ONLY, errand=errand)
         w.member_ways = [m.ref for m in r.members if m.type == "w"]
         w.member_nodes = [m.ref for m in r.members if m.type == "n"]
         for ref in w.member_ways:
@@ -291,9 +324,9 @@ def read(pbf: Path) -> tuple[list[Wanted], list[tuple[float, float]]]:
             if t.get("highway") == "traffic_signals":
                 signals.append(here)
                 continue
-            what = classify(t)
-            if what is not None:
-                found.append(Wanted("node", o.id, t, what, *here))
+            what, errand = classify(t), is_errand(t)
+            if what is not None or errand:
+                found.append(Wanted("node", o.id, t, what or ERRAND_ONLY, *here, errand=errand))
         else:
             try:
                 coords = [(n.location.lat, n.location.lon) for n in o.nodes]
@@ -304,9 +337,9 @@ def read(pbf: Path) -> tuple[list[Wanted], list[tuple[float, float]]]:
             if o.id in member_ways:
                 member_ways[o.id] = coords
             t = tags_of(o)
-            what = classify(t, "way")
-            if what is not None:
-                w = Wanted("way", o.id, t, what, *center(coords))
+            what, errand = classify(t, "way"), is_errand(t)
+            if what is not None or errand:
+                w = Wanted("way", o.id, t, what or ERRAND_ONLY, *center(coords), errand=errand)
                 w.lines = [coords]
                 w.closed = len(o.nodes) > 2 and o.nodes[0].ref == o.nodes[-1].ref
                 found.append(w)
@@ -370,6 +403,12 @@ def element(w: Wanted, state: wd.State | None = None) -> dict:
     return out
 
 
+def errand_element(w: Wanted) -> dict:
+    """An element of the errands layer: where it is and the tags a request reads (F-4)."""
+    tags = {k: v for k, v in sorted(w.tags.items()) if k in ERRAND_TAGS}
+    return {"id": f"{w.type}/{w.id}", "lat": round(w.lat, 5), "lon": round(w.lon, 5), "tags": tags}
+
+
 def order(e: dict) -> tuple[int, int]:
     kind, _, number = e["id"].partition("/")
     return ({"node": 0, "way": 1, "relation": 2}[kind], int(number))
@@ -427,11 +466,15 @@ def make(
                 collected = collecting.result()
             except Exception as e:  # noqa: BLE001 - the spot tiles go on without the events (F-6b)
                 failure = f"{type(e).__name__}: {e}"
-    tiles: dict[str, dict[str, list]] = defaultdict(lambda: {"spots": [], "facilities": [], "shops": [], "signals": []})
+    tiles: dict[str, dict[str, list]] = defaultdict(lambda: {"spots": [], "facilities": [], "shops": [], "signals": [], "errands": []})
     with_wikidata = 0
     spot_titles: list[tuple[str, float, float, str]] = []
     named_spots: list[mu.Spot] = []
     for w in found:
+        if w.errand:
+            tiles[encode(w.lat, w.lon)]["errands"].append(errand_element(w))
+        if w.what == ERRAND_ONLY:
+            continue
         bucket = {"facility": "facilities", "spot": "spots", "shop": "shops"}[w.what[0]]
         e = element(w, state)
         with_wikidata += "wikidata" in e
@@ -452,7 +495,7 @@ def make(
     if readings_report is not None:
         manifest["places"] = readings_report
     for h in sorted(hashes):
-        t = tiles.get(h, {"spots": [], "facilities": [], "shops": [], "signals": []})
+        t = tiles.get(h, {"spots": [], "facilities": [], "shops": [], "signals": [], "errands": []})
         layers = {
             "base": {
                 "spots": sorted(t["spots"], key=order),
@@ -461,6 +504,7 @@ def make(
                 **({"places": readings[h]} if h in readings else {}),
             },
             "shops": {"shops": sorted(t["shops"], key=order)},
+            "errands": {"errands": sorted(t["errands"], key=order)},
         }
         for layer, body in layers.items():
             content = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
@@ -474,7 +518,7 @@ def make(
             path.write_text(json.dumps(tile, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             # Unchanged tiles aren't uploaded again, so their ETag stays (ST-5): hash without the times.
             manifest["tiles"][f"{layer}/{h}"] = hashlib.sha256(f"{layer}/{h}:{content}".encode()).hexdigest()
-        for key in ("spots", "facilities", "shops"):
+        for key in ("spots", "facilities", "shops", "errands"):
             manifest["counts"][key] += len(t[key])
         manifest["counts"]["signals"] += len(t["signals"])
     print(json.dumps({"event": "timing", "step": "write_base", "seconds": round(time.monotonic() - written)}), flush=True)

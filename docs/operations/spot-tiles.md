@@ -57,6 +57,7 @@ aws ecs run-task --launch-type FARGATE \
 ```sh
 curl -sI "$(out TilesUrl)v1/base/xn76u.json"   # 200、ETag あり、Content-Encoding: gzip
 curl -sI "$(out TilesUrl)v1/base/zzzzz.json"   # 404（範囲外）
+curl -s  "$(out TilesUrl)v1/errands/xn76u.json" --compressed | head -c 300   # 用事の層（チェーン店を含む店と駅。platform REQ-REQUESTS F-4）
 curl -s  "$(out TilesUrl)"                     # LICENSE.txt
 ```
 
@@ -119,7 +120,7 @@ aws ecs run-task ...（上と同じ） \
 
 ## 抜き出しの条件を変えるとき
 
-条件は API-SPOT-TILES「抜き出しの条件」が正本で、kit-geo の `OverpassClient.query` と同じに保つ。変えるときは、契約・`OverpassClient`・`tiles/build.sh`（`osmium tags-filter` の式）・`tiles/make_tiles.py`（`classify`）を一緒に変え、`tiles/test` を足す。
+条件は API-SPOT-TILES「抜き出しの条件」が正本で、kit-geo の `OverpassClient.query` と同じに保つ。用事の層（`errands`）の条件は kit-requests の `RequestKind.errand` と同じに保つ（`make_tiles.py` の `ERRAND_AMENITY`・`ERRAND_SHOP`）。変えるときは、契約・`OverpassClient`・`tiles/build.sh`（`osmium tags-filter` の式）・`tiles/make_tiles.py`（`classify`）を一緒に変え、`tiles/test` を足す。
 
 ## テスト
 
