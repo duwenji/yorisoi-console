@@ -61,6 +61,7 @@ def test_every_tile_the_area_reaches_is_written_even_empty(made):
     for h in hashes:
         assert (site / "v1" / "base" / f"{h}.json").is_file()
         assert (site / "v1" / "shops" / f"{h}.json").is_file()
+        assert (site / "v1" / "errands" / f"{h}.json").is_file()
 
 
 def test_spots_with_their_names_tags_and_outlines(made):
@@ -103,6 +104,29 @@ def test_shops_without_chains_in_their_own_layer(made):
     assert [s["id"] for s in shops["shops"]] == ["node/8"]
 
 
+def test_errands_with_chains_in_their_own_layer(made):
+    """REQ-REQUESTS F-4: the places a request can be for, chains too, with only the tags a request reads."""
+    site, _ = made
+    errands = tile(site, "errands", "xn70z")
+    assert set(errands) >= {"errands"} and "spots" not in errands and "shops" not in errands
+    found = by_id(errands["errands"])
+    assert list(found) == ["node/8", "node/9", "node/12", "node/13", "node/14"]
+    assert found["node/12"]["tags"] == {
+        "amenity": "fast_food", "brand": "Burger", "cuisine": "burger", "name": "Burger",
+        "opening_hours": "Mo-Su 07:00-23:00", "wheelchair": "yes",
+    }
+    assert "wikidata" not in found["node/8"]["tags"]
+
+
+def test_errands_leave_the_base_and_shops_layers_as_they_were(made):
+    """AC-2: an element only for errands goes in no other layer, and the others keep their places."""
+    site, _ = made
+    base = tile(site, "base", "xn70z")
+    ids = {e["id"] for e in base["spots"] + base["facilities"]} | {e["id"] for e in tile(site, "shops", "xn70z")["shops"]}
+    assert not ids & {"node/9", "node/12", "node/13", "node/14"}
+    assert "node/8" in ids
+
+
 def test_traffic_signals(made):
     site, _ = made
     assert tile(site, "base", "xn70z")["signals"] == [35.31655, 139.55012]
@@ -114,7 +138,7 @@ def test_the_hash_leaves_the_times_out(made, tmp_path):
     poly.write_text(POLY, encoding="utf-8")
     again = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-11-04T00:00:00Z", fetch)
     assert again["tiles"] == manifest["tiles"]
-    assert manifest["counts"] == {"spots": 4, "facilities": 4, "shops": 1, "signals": 1}
+    assert manifest["counts"] == {"spots": 4, "facilities": 4, "shops": 1, "signals": 1, "errands": 5}
 
 
 def test_tiles_match_the_schema(made):

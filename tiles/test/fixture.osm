@@ -23,6 +23,17 @@
   <node id="8" version="1" lat="35.3175" lon="139.5520"><tag k="amenity" v="cafe"/><tag k="name" v="Kissa"/><tag k="wikidata" v="Q77"/></node>
   <node id="9" version="1" lat="35.3176" lon="139.5521"><tag k="amenity" v="cafe"/><tag k="name" v="Chain"/><tag k="brand" v="Chain"/></node>
   <node id="10" version="1" lat="35.3177" lon="139.5522"><tag k="shop" v="convenience"/><tag k="name" v="Konbini"/></node>
+  <!-- For the errands layer only (REQ-REQUESTS F-4): a chain's burger place with hours, a supermarket, a bus terminal, a
+       restaurant without a name (left out) and a private pharmacy (left out). The cafes above are in it too, the chain's
+       as well; the convenience store isn't (an amenity of the base layer). -->
+  <node id="12" version="1" lat="35.3178" lon="139.5523">
+    <tag k="amenity" v="fast_food"/><tag k="name" v="Burger"/><tag k="brand" v="Burger"/><tag k="brand:wikidata" v="Q1"/>
+    <tag k="cuisine" v="burger"/><tag k="opening_hours" v="Mo-Su 07:00-23:00"/><tag k="wheelchair" v="yes"/><tag k="phone" v="+81 0"/>
+  </node>
+  <node id="13" version="1" lat="35.3179" lon="139.5524"><tag k="shop" v="supermarket"/><tag k="name" v="Market"/></node>
+  <node id="14" version="1" lat="35.3168" lon="139.5528"><tag k="public_transport" v="station"/><tag k="name" v="Bus terminal"/></node>
+  <node id="15" version="1" lat="35.3169" lon="139.5529"><tag k="amenity" v="restaurant"/></node>
+  <node id="16" version="1" lat="35.3167" lon="139.5527"><tag k="amenity" v="pharmacy"/><tag k="name" v="Staff pharmacy"/><tag k="access" v="private"/></node>
   <!-- A traffic signal. -->
   <node id="11" version="1" lat="35.31655" lon="139.55012"><tag k="highway" v="traffic_signals"/></node>
   <!-- A park, as a closed way. -->
