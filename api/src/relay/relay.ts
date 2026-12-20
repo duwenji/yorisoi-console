@@ -170,6 +170,9 @@ export const MAX_OUTPUT_TOKENS = 2048;
 export const MAX_REVIEW_USER_CHARS = 12000;
 /** The hint maker reads up to 5 pages at once (platform AGENT A-18・A-45). */
 export const MAX_HINTS_USER_CHARS = 12000;
+/** A request is one sentence, and its answer one small JSON (platform REQ-REQUESTS F-13・N-3). */
+export const MAX_REQUEST_USER_CHARS = 500;
+export const MAX_REQUEST_OUTPUT_TOKENS = 300;
 /** The preparer's whole conversation and its output (AGENT A-36・A-45). */
 export const MAX_AGENT_CHARS = 16000;
 export const MAX_AGENT_OUTPUT_TOKENS = 2048;
@@ -396,7 +399,7 @@ export async function plan(ports: RelayPorts, authorization: string | undefined,
 }
 
 /** The uses the relay counts and logs (API-AI-RELAY `kind`; platform AGENT A-45). */
-type Kind = 'guide' | 'chat' | 'hints' | 'agent' | 'review';
+type Kind = 'guide' | 'chat' | 'hints' | 'agent' | 'review' | 'request';
 
 /** Takes one of today's calls before calling, so parallel calls can't pass the limit. */
 async function takeOne(ports: RelayPorts, caller: Caller, key: { PK: string; SK: string }, dailyLimit: number, keepUntil: number): Promise<number> {
@@ -526,22 +529,29 @@ async function takeUncounted(ports: RelayPorts, caller: Caller, reviewOf: string
 }
 
 /**
- * POST /v1/generate: one narration (`guide`・`chat`), one batch of hints (`hints`) or one review of a narration
- * (`review`, TALK-QUALITY C-9). A narration answers with a `reviewId` while reviews are on; its reviews and
+ * POST /v1/generate: one narration (`guide`・`chat`), one batch of hints (`hints`), one review of a narration
+ * (`review`, TALK-QUALITY C-9) or one request turned into its JSON (`request`, platform REQ-REQUESTS F-13). A narration answers with a `reviewId` while reviews are on; its reviews and
  * rewrites carry it as `reviewOf` and go uncounted up to 2n + 1 calls (C-10・C-12).
  */
 export async function generate(ports: RelayPorts, authorization: string | undefined, body: unknown) {
   const caller = await callerOf(ports, authorization);
   const { kind, system, user, reviewOf } = object(body);
-  if (kind !== 'guide' && kind !== 'chat' && kind !== 'hints' && kind !== 'review') throw new RelayError('invalid_request', 'kind must be guide, chat, hints or review');
+  if (kind !== 'guide' && kind !== 'chat' && kind !== 'hints' && kind !== 'review' && kind !== 'request')
+    throw new RelayError('invalid_request', 'kind must be guide, chat, hints, review or request');
   if (typeof system !== 'string' || typeof user !== 'string') throw new RelayError('invalid_request', 'system and user are required');
-  if (reviewOf !== undefined && (typeof reviewOf !== 'string' || reviewOf.length === 0 || reviewOf.length > 64 || kind === 'hints'))
+  if (reviewOf !== undefined && (typeof reviewOf !== 'string' || reviewOf.length === 0 || reviewOf.length > 64 || kind === 'hints' || kind === 'request'))
     throw new RelayError('invalid_request', 'reviewOf must be a narration’s reviewId');
-  const maxUser = kind === 'hints' ? MAX_HINTS_USER_CHARS : kind === 'review' || reviewOf !== undefined ? MAX_REVIEW_USER_CHARS : MAX_USER_CHARS;
+  const maxUser =
+    kind === 'hints' ? MAX_HINTS_USER_CHARS
+    : kind === 'request' ? MAX_REQUEST_USER_CHARS
+    : kind === 'review' || reviewOf !== undefined ? MAX_REVIEW_USER_CHARS
+    : MAX_USER_CHARS;
   if (system.length > MAX_SYSTEM_CHARS || user.length > maxUser) tooLong(ports, `system is up to ${MAX_SYSTEM_CHARS} characters and user up to ${maxUser}`);
   const uncounted = typeof reviewOf === 'string' && (await takeUncounted(ports, caller, reviewOf));
-  const pick = (s: Settings) => (kind === 'hints' ? s.hintsModel : kind === 'review' ? s.reviewModel : s.model);
-  const { reply, quota } = await counted(ports, caller, kind, pick, (model) => ports.generate(model, system, user, MAX_OUTPUT_TOKENS), uncounted);
+  // A request is read by the hint maker's model, a short structured answer as hints are (REQ-REQUESTS N-3).
+  const pick = (s: Settings) => (kind === 'hints' || kind === 'request' ? s.hintsModel : kind === 'review' ? s.reviewModel : s.model);
+  const maxTokens = kind === 'request' ? MAX_REQUEST_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS;
+  const { reply, quota } = await counted(ports, caller, kind, pick, (model) => ports.generate(model, system, user, maxTokens), uncounted);
 
   // A new narration (not a rewrite) may be reviewed and rewritten without counting (C-10).
   const { reviewMaxRounds } = await ports.settings();
