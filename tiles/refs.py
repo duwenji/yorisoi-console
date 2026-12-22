@@ -28,7 +28,7 @@ import wikipedia as wp
 FORMAT = "yorisoi-spot-refs"
 VERSION = 1
 LICENSE = "CC-BY-SA-4.0"
-ATTRIBUTION = "Wikipedia の記事（CC BY-SA 4.0）と各自治体のオープンデータ（CC BY 4.0）をもとに、整えて切ったもの"
+ATTRIBUTION = "Wikipedia の記事（CC BY-SA 4.0）・各自治体のオープンデータ（CC BY 4.0）・OpenStreetMap の説明板の文（ODbL 1.0）をもとに、整えて切ったもの"
 NOTICES = {
     "CC-BY-SA-4.0": "Wikipedia の記事をもとに改変（CC BY-SA 4.0）",
     "CC-BY-4.0": "各自治体のオープンデータをもとに改変（CC BY 4.0）",
@@ -36,6 +36,7 @@ NOTICES = {
     "CC-BY": "各自治体のオープンデータをもとに改変（CC BY）",
     "CC0-1.0": "各自治体のオープンデータをもとに改変（CC0 1.0）",
     "PDL-1.0": "各自治体のオープンデータをもとに改変（公共データ利用規約 第1.0版）",
+    "ODbL-1.0": "OpenStreetMap の説明板の文をもとに改変（ODbL 1.0、© OpenStreetMap contributors）",
 }
 SPOT_PARTS = ("summary", "history", "legend")
 AREA_PARTS = ("summary", "history")

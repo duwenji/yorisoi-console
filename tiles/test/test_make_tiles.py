@@ -25,7 +25,8 @@ def fetch(ids):
         "claims": {"P1435": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": {"id": "Q11"}}}}]},
     })
     city = wd.compact({"id": "Q5", "claims": {"P31": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": {"id": "Q494721"}}}}]}, "descriptions": {"ja": {"value": "市"}}})
-    return wd.State({"Q1146088": shrine, "Q5": city}, {"Q11": "史跡"}), wd.Report(items=len(ids), fetched=2)
+    cafe = wd.compact({"id": "Q77", "lastrevid": 1, "descriptions": {"ja": {"value": "鎌倉の喫茶店"}}})
+    return wd.State({"Q1146088": shrine, "Q5": city, "Q77": cafe}, {"Q11": "史跡"}), wd.Report(items=len(ids), fetched=3)
 
 
 @pytest.fixture(scope="module")
@@ -114,8 +115,11 @@ def test_errands_with_chains_in_their_own_layer(made):
     assert found["node/12"]["tags"] == {
         "amenity": "fast_food", "brand": "Burger", "cuisine": "burger", "name": "Burger",
         "opening_hours": "Mo-Su 07:00-23:00", "wheelchair": "yes",
+        "payment:cash": "yes", "payment:credit_cards": "yes", "toilets": "yes", "website": "https://burger.example/",
     }
     assert "wikidata" not in found["node/8"]["tags"]
+    # REQ-WIKIDATA F-31: an errand's Wikidata values, as a spot's.
+    assert found["node/8"]["wikidata"] == {"id": "Q77", "description": "鎌倉の喫茶店"}
 
 
 def test_errands_leave_the_base_and_shops_layers_as_they_were(made):
@@ -156,14 +160,14 @@ def test_tiles_match_the_schema(made):
 
 def test_spots_get_their_wikidata_values(made):
     site, manifest = made
-    # Only the spots' items are fetched, not the shops'.
-    assert manifest["asked"] == [{"Q1146088", "Q5"}]
+    # The spots' and the errands' items are fetched (REQ-WIKIDATA F-31), and the shops' only as errands.
+    assert manifest["asked"] == [{"Q1146088", "Q5", "Q77"}]
     spots = by_id(tile(site, "base", "xn70z")["spots"])
     assert spots["node/1"]["wikidata"] == {"id": "Q1146088", "description": "鎌倉の神社", "heritage": ["史跡"], "jawiki": "鶴岡八幡宮"}
     assert spots["node/1"]["tags"]["wikidata"] == "Q1146088"
     # The park's item is a city: left out.
     assert "wikidata" not in spots["way/200"]
-    assert manifest["wikidata"]["spots"] == 1 and not manifest["wikidata"]["stale"]
+    assert manifest["wikidata"]["spots"] == 1 and manifest["wikidata"]["errands"] == 1 and not manifest["wikidata"]["stale"]
     assert all("wikidata" not in s for s in tile(site, "shops", "xn70z")["shops"])
 
 
@@ -249,3 +253,13 @@ def test_last_week_s_readings_stay_when_this_week_s_cannot_be_made(tmp_path):
 
     first, none = make_tiles.towns(str(tmp_path / "empty"), str(tmp_path / "nothing"), versions, down)
     assert first == {} and "failed" in none
+
+
+def test_information_boards_with_a_text_are_read_for_the_refs_only(made):
+    """REQ-SPOT-REFERENCES F-28: a board goes in no tile of its own; one without a text isn't read."""
+    boards = [w for w in make_tiles.read(HERE / "fixture.osm")[0] if w.what == make_tiles.BOARD]
+    assert [(w.type, w.id) for w in boards] == [("node", 17)]
+    site, _ = made
+    base = tile(site, "base", "xn70z")
+    assert "node/17" not in {e["id"] for e in base["spots"] + base["facilities"]}
+

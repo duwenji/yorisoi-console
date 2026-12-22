@@ -29,11 +29,18 @@
   <node id="12" version="1" lat="35.3178" lon="139.5523">
     <tag k="amenity" v="fast_food"/><tag k="name" v="Burger"/><tag k="brand" v="Burger"/><tag k="brand:wikidata" v="Q1"/>
     <tag k="cuisine" v="burger"/><tag k="opening_hours" v="Mo-Su 07:00-23:00"/><tag k="wheelchair" v="yes"/><tag k="phone" v="+81 0"/>
+    <tag k="payment:cash" v="yes"/><tag k="payment:credit_cards" v="yes"/><tag k="toilets" v="yes"/><tag k="website" v="https://burger.example/"/>
   </node>
   <node id="13" version="1" lat="35.3179" lon="139.5524"><tag k="shop" v="supermarket"/><tag k="name" v="Market"/></node>
   <node id="14" version="1" lat="35.3168" lon="139.5528"><tag k="public_transport" v="station"/><tag k="name" v="Bus terminal"/></node>
   <node id="15" version="1" lat="35.3169" lon="139.5529"><tag k="amenity" v="restaurant"/></node>
   <node id="16" version="1" lat="35.3167" lon="139.5527"><tag k="amenity" v="pharmacy"/><tag k="name" v="Staff pharmacy"/><tag k="access" v="private"/></node>
+  <!-- An information board by the shrine, for the refs layer only (REQ-SPOT-REFERENCES F-28); one without a text is not one. -->
+  <node id="17" version="1" timestamp="2025-04-01T09:00:00Z" lat="35.31903" lon="139.55063">
+    <tag k="tourism" v="information"/><tag k="information" v="board"/><tag k="name" v="神社の由来"/>
+    <tag k="inscription" v="この神社は村の鎮守として古くから祀られ、祭りには近くの町から多くの人が集まりました。"/>
+  </node>
+  <node id="18" version="1" lat="35.31904" lon="139.55064"><tag k="tourism" v="information"/><tag k="information" v="board"/></node>
   <!-- A traffic signal. -->
   <node id="11" version="1" lat="35.31655" lon="139.55012"><tag k="highway" v="traffic_signals"/></node>
   <!-- A park, as a closed way. -->

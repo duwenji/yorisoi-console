@@ -89,7 +89,7 @@ aws ecs run-task ...（上と同じ） \
 
 `{"event":"refs_stale", …}` で終わったときは、タイルは上がっていて、参考の文章の層だけが前の週のまま（`failed` があれば層ごと、`wikipedia.stale` が真なら記事が前の週のまま）。Wikipedia が混んでいたことが多いので、次の週を待つ。`failed` のエラーが続くときは、ログを見て直す。
 
-`make` の行の `refs` に、文章のあるスポット・町や川や街道・タイルの数と、層の大きさ（`bytes`）が出る。`manifest.json` の `refs.municipal` に、観光施設一覧・文化財一覧のデータセットの数、行の数（結び付いた・同じ名前のスポットが近くにない・近くに 2 つある・位置がない・文が短い）、使わなかったデータセット（ライセンスの版が分からない・決まった形でない・取れない）が出る。取り込みが失敗しても、参考の文章の層は Wikipedia だけで作る（`refs.municipal.failed`）。`manifest.json` の `refs.wikipedia` の `pending` は、全文をまだ取れていない記事の数で、週ごとに減っていく。
+`make` の行の `refs` に、文章のあるスポット・町や川や街道・タイルの数と、層の大きさ（`bytes`）が出る。`manifest.json` の `refs.municipal` に、観光施設一覧・文化財一覧のデータセットの数、行の数（結び付いた・同じ名前のスポットが近くにない・近くに 2 つある・位置がない・文が短い）、使わなかったデータセット（ライセンスの版が分からない・決まった形でない・取れない）が出る。取り込みが失敗しても、参考の文章の層は Wikipedia だけで作る（`refs.municipal.failed`）。`refs.boards` に、OSM の説明板（文のあるもの。platform REQ-SPOT-REFERENCES F-28）の数と、スポットに結び付いた・50 m 以内にスポットがない・文が短い数が出る。`wikidata.errands` は、Wikidata の値を入れた用事の層の店の数（REQ-WIKIDATA F-31）。`manifest.json` の `refs.wikipedia` の `pending` は、全文をまだ取れていない記事の数で、週ごとに減っていく。
 
 `_state/wikipedia.json.gz` を消すと、次の回にすべての記事を取り直す（全文は 1 回に 12,000 件までなので、数週かけて埋まる）。使わない観光施設一覧・文化財一覧は、`tiles/events_config.json` の `refs_blocked` に CSV の URL かデータセットのページの URL を足す。
 

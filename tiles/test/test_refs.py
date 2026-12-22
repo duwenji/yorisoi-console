@@ -64,13 +64,14 @@ def test_a_spot_s_text_is_in_its_own_tile(made):
     site, _ = made
     tiles = refs_tiles(site)
     shrine = tiles["xn70z"]["spots"]["node/1"]
-    # The municipalities' lists first (the heritage, then the tourism), then the article's parts.
+    # The municipalities' lists first (the heritage, then the tourism), the board by it (F-28), then the article's parts.
     assert [(e["source"], e["part"]) for e in shrine] == [
-        ("municipal-heritage", "summary"), ("municipal-tourism", "summary"),
+        ("municipal-heritage", "summary"), ("municipal-tourism", "summary"), ("osm-board", "summary"),
         ("wikipedia", "summary"), ("wikipedia", "history"), ("wikipedia", "legend"),
     ]
-    assert shrine[2]["title"] == "鶴岡八幡宮" and shrine[2]["license"] == "CC-BY-SA-4.0"
-    assert tiles["xn70z"]["notices"].keys() == {"CC-BY-SA-4.0", "CC-BY-4.0", "CC-BY-2.1-JP"}
+    assert shrine[2]["license"] == "ODbL-1.0" and shrine[2]["retrieved"] == "2025-04-01"
+    assert shrine[3]["title"] == "鶴岡八幡宮" and shrine[3]["license"] == "CC-BY-SA-4.0"
+    assert tiles["xn70z"]["notices"].keys() == {"CC-BY-SA-4.0", "CC-BY-4.0", "CC-BY-2.1-JP", "ODbL-1.0"}
 
 
 def test_the_operator_is_told_what_the_lists_gave(made):

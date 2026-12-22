@@ -35,7 +35,7 @@ osmium tags-filter japan.osm.pbf \
   nwr/tourism=attraction,museum,viewpoint,artwork,gallery \
   nwr/leisure=park,garden \
   nwr/natural=tree,peak,spring,water,beach \
-  nwr/railway=station   nwr/information=office   nwr/public_transport=station \
+  nwr/railway=station   nwr/information=office,board   nwr/public_transport=station \
   nwr/man_made=bridge \
   w/name=*坂 \
   w/name=*橋 \
