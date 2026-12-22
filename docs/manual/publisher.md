@@ -108,7 +108,7 @@ prompts/
 | `spots.prefer`・`skip` | 優先する・話題にしないスポットの種類（`shrine`、`temple`、`historic`、`museum`、`park`、`garden`、`viewpoint`、`station`、`bridge`、`slope`、`library`、`theatre` など。店の種類を含めて 27 種）。重ねられない |
 | `calendar` | 任意。暦の雑談で先に話す種類（`prefer`）・話さない種類（`skip`）。それぞれ 10 個まで、同じ種類を両方に書けない。種類は 二十四節気（`sekki`）・七十二候（`kou`）・雑節（`zassetsu`）・五節句と年中行事（`sekku`）・旧暦の行事（`lunar`）・国民の祝日（`holiday`）・月の満ち欠け（`moon`）・六曜（`rokuyou`）・記念日（`kinenbi`）・地域ごとの行事（`regional`）。暦の設定が効くのは、暦の雑談に対応したアプリの版から |
 | `guide.length` | `short`（100〜150 字）・`normal`（200〜300 字）・`long`（300〜450 字） |
-| `guide.refs` | 任意。スポットの解説・雑談・準備役に、運営が取り込んだ参考の文章（Wikipedia の記事の要約・歴史・言い伝えの節と、自治体の観光施設一覧・文化財一覧の説明）を渡すか。書かなければ `true`。`true` だと、AI はスポットや町・川の由来・歴史・言い伝えを話し、発言の下に出典が出る。言い伝えは「〜と伝わります」と話し、渡した文にない事実は言い切らない（スロットでは変えられない） |
+| `guide.refs` | 任意。スポットの解説・雑談・準備役に、運営が取り込んだ参考の文章（Wikipedia の記事の要約・歴史・言い伝えの節と、自治体の観光施設一覧・文化財一覧・公園一覧の説明）を渡すか。書かなければ `true`。`true` だと、AI はスポットや町・川の由来・歴史・言い伝えを話し、発言の下に出典が出る。言い伝えは「〜と伝わります」と話し、渡した文にない事実は言い切らない（スロットでは変えられない） |
 | `narrator.styles` | 任意。アプリ利用者が設定で選べる語り手の型: `humor`（ユーモア多め）・`scholar`（物知り）・`gentle`（やさしい）から、重ねずに並べる。書かなければすべての型を使ってよい。空の配列なら型を使わず、いつも語り手の文章のままで話す。並べていない型を利用者が選んでいるときも、語り手の文章のままで話す。天気の急変・日の入り・施設の案内・終わりの振り返りには型を使わない |
 | `agent` | 任意。準備役（その場で調べて話す）の場面と筋の型。場面 `story`（土地の物語。近くのスポットと町・川・街道を、同じ川・時代・人物でつなぐ筋）は、`talk.events.spot` が真で `guide.refs` が偽でないときだけ使え、筋の型（`paths`）には入れない（[platform API-CHANNEL-PACKAGE](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-CHANNEL-PACKAGE.md)） |
 | `mood` | `tone`（雰囲気に合わせるか）と `sound`（背景音: `auto`・`rain`・`waves`・`wind`・`birds`・`insects`・`temple`） |
