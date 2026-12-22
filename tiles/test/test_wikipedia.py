@@ -98,6 +98,13 @@ def test_a_list_of_years_is_no_history():
     assert wp.listy("1250年 創建\n1333年 焼失\n1600年 再建。")
 
 
+def test_coordinates_at_a_lead_s_start_are_left_out():
+    assert wp.clean("北緯35度42分45.3秒 東経139度47分42.9秒浅草公会堂は、台東区立の公会堂である。") == "浅草公会堂は、台東区立の公会堂である。"
+    assert wp.clean("北緯35度13分 東経139度6分早雲寺は寺院。") == "早雲寺は寺院。"
+    in_a_sentence = "御岳山、北緯35度47分2.3秒・東経139度9分7.7秒にある。"
+    assert wp.clean(in_a_sentence) == in_a_sentence
+
+
 def test_text_is_cut_at_a_sentence_s_end():
     assert wp.cut("あ" * 20 + "。" + "い" * 30 + "。", 40) is None  # the first sentence alone is under 30
     assert wp.cut("あ" * 35 + "。" + "い" * 30 + "。", 50) == "あ" * 35 + "。"
