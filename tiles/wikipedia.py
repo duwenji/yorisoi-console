@@ -56,14 +56,16 @@ READING = re.compile(r"[（(]\s*[ぁ-ゖァ-ヺー・゠\sA-Za-zĀ-ſ'\-,、]+\s
 FOOTNOTE = re.compile(r"\[(?:注\s*)?[0-9０-９]+\]|\[要出典[^\]]*\]")
 URL = re.compile(r"https?://\S+|www\.\S+")
 MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+COORDS = re.compile(r"^\s*[北南]緯\s*[0-9.]+度(?:\s*[0-9.]+分)?(?:\s*[0-9.]+秒)?\s*[東西]経\s*[0-9.]+度(?:\s*[0-9.]+分)?(?:\s*[0-9.]+秒)?\s*", re.M)
 PHONE = re.compile(r"0\d{1,4}[-‐－(（]\d{1,4}[-‐－)）]\d{3,4}")
 HEADING = re.compile(r"^(={2,6})\s*(.+?)\s*\1\s*$")
 YEAR_LINE = re.compile(r"^\s*(?:[0-9０-９]{3,4}|[明大昭平令慶元天永正寛延宝文][^\s]{0,3}?[0-9０-９元]{1,2})年")
 
 
 def clean(text: str) -> str:
-    """The text without readings, footnote marks, addresses to reach anyone, or line breaks (F-3)."""
+    """The text without readings, footnote marks, the coordinates a lead may start with, addresses to reach anyone, or line breaks (F-3)."""
     text = READING.sub("", text)
+    text = COORDS.sub("", text)
     text = FOOTNOTE.sub("", text)
     text = URL.sub("", text)
     text = MAIL.sub("", text)
