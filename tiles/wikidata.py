@@ -63,16 +63,22 @@ def wikidata_id(tags: dict) -> str | None:
 # ---- talking to the API ----
 
 
-def http_get(params: dict, retries: int = 8, api: str = API) -> dict:
+#: Errors that pass in a while: the search's servers too busy for now.
+BUSY = {"cirrussearch-too-busy-error"}
+
+
+def http_get(params: dict, retries: int = 8, api: str = API, first_wait: float = 5.0) -> dict:
     """One API request: in series, with `maxlag` and gzip, waiting and trying again when told to (F-7).
 
     The databases' lag rises for a while now and then; each wait doubles up to a minute, so one
     request gives up after about five minutes. [api] is Wikidata's, or Wikipedia's (platform REQ-SPOT-REFERENCES F-4). Wikidata's `maxlag` also counts the query service's
     lag, which holds back bots that edit; these requests only read and add nothing for the query
-    service to catch up on, so on that lag the request is sent again without `maxlag`.
+    service to catch up on, so on that lag the request is sent again without `maxlag`. Wikipedia's search
+    answering that it is too busy (`cirrussearch-too-busy-error`) is waited for the same way. [first_wait]
+    is the first wait: shorter where an app is waiting (platform API-AI-RELAY `/v1/refs`).
     """
     maxlag: dict = {"maxlag": "5"}
-    wait = 5.0
+    wait = first_wait
     for attempt in range(retries):
         query = urllib.parse.urlencode({**params, "format": "json", "formatversion": "2", **maxlag})
         request = urllib.request.Request(f"{api}?{query}", headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"})
@@ -90,6 +96,11 @@ def http_get(params: dict, retries: int = 8, api: str = API) -> dict:
                     continue
                 print(json.dumps({"event": "wiki_lag", "api": api, "lag": error.get("lag"), "wait": wait}), flush=True)
                 time.sleep(max(float(retry_after or 0), wait))
+                wait = min(wait * 2, MAX_WAIT)
+                continue
+            if error.get("code") in BUSY and attempt < retries - 1:
+                print(json.dumps({"event": "wiki_busy", "api": api, "wait": wait}), flush=True)
+                time.sleep(wait)
                 wait = min(wait * 2, MAX_WAIT)
                 continue
             if "error" in body:

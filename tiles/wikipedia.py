@@ -52,6 +52,7 @@ def url_of(title: str) -> str:
 
 # ---- the text ----
 
+READING_EN = re.compile(r"[（(]\s*[ぁ-ゖァ-ヺー・゠\s]+[、,]\s*(?:英語|英|英称|英名)\s*[:：][^（()）]*[)）]")
 READING = re.compile(r"[（(]\s*[ぁ-ゖァ-ヺー・゠\sA-Za-zĀ-ſ'\-,、]+\s*[)）]")
 FOOTNOTE = re.compile(r"\[(?:注\s*)?[0-9０-９]+\]|\[要出典[^\]]*\]")
 URL = re.compile(r"https?://\S+|www\.\S+")
@@ -63,7 +64,8 @@ YEAR_LINE = re.compile(r"^\s*(?:[0-9０-９]{3,4}|[明大昭平令慶元天永�
 
 
 def clean(text: str) -> str:
-    """The text without readings, footnote marks, the coordinates a lead may start with, addresses to reach anyone, or line breaks (F-3)."""
+    """The text without readings (with an English name after them or not), footnote marks, the coordinates a lead may start with, addresses to reach anyone, or line breaks (F-3)."""
+    text = READING_EN.sub("", text)
     text = READING.sub("", text)
     text = COORDS.sub("", text)
     text = FOOTNOTE.sub("", text)
