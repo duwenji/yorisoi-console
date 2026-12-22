@@ -88,6 +88,11 @@ export class RelayStack extends Stack {
       stringValue: config.reviewModel,
       description: `The reviewer’s model (kind review), one of: ${config.models.map((m) => m.id).join(', ')} (API-AI-RELAY R-5)`,
     });
+    const refsSwitch = new ssm.StringParameter(this, 'Refs', {
+      parameterName: `/yorisoi-ai-relay/${config.name}/refs-on-request`,
+      stringValue: JSON.stringify({ on: false, daily: 2000, perInstall: 100 }),
+      description: 'POST /v1/refs: on (true/false), spots a day in all and per install (platform REQ-SPOT-REFERENCES F-35・F-36)',
+    });
     const reviewMaxRounds = new ssm.StringParameter(this, 'ReviewMaxRounds', {
       parameterName: `/yorisoi-ai-relay/${config.name}/review-max-rounds`,
       stringValue: String(config.reviewMaxRounds),
@@ -129,6 +134,7 @@ export class RelayStack extends Stack {
         PARAM_MODEL_HINTS: hintsModel.parameterName,
         PARAM_MODEL_REVIEW: reviewModel.parameterName,
         PARAM_REVIEW_MAX_ROUNDS: reviewMaxRounds.parameterName,
+        PARAM_REFS: refsSwitch.parameterName,
         DEFAULT_MONTHLY_BUDGET_USD: String(config.monthlyBudgetUsd),
         MODELS: JSON.stringify(config.models.map(({ id, profile, price }) => ({ id, profile, price }))),
         DEFAULT_MODEL: config.model,
@@ -155,7 +161,9 @@ export class RelayStack extends Stack {
     hintsModel.grantRead(fn);
     reviewModel.grantRead(fn);
     reviewMaxRounds.grantRead(fn);
+    refsSwitch.grantRead(fn);
     installSecret?.grantRead(fn);
+    if (config.spotTiles) this.refsOnRequest(fn, config, prod);
     if (config.integritySecretName) {
       // Put in by hand (docs/operations/ai-relay.md): it holds a Google private key.
       secrets.Secret.fromSecretNameV2(this, 'IntegrityAccount', config.integritySecretName).grantRead(fn);
@@ -226,6 +234,7 @@ export class RelayStack extends Stack {
     v1.addResource('generate').addMethod('POST', integration);
     v1.addResource('agent').addMethod('POST', integration);
     v1.addResource('plan').addMethod('POST', integration);
+    v1.addResource('refs').addMethod('POST', integration);
 
     if (config.waf) {
       // The one web ACL of this account's environment (ARCH-001 A-28): the studio and the console attach to it.
@@ -268,5 +277,41 @@ export class RelayStack extends Stack {
     new CfnOutput(this, 'DailyLimitParameter', { value: dailyLimit.parameterName });
     new CfnOutput(this, 'MonthlyBudgetParameter', { value: monthlyBudget.parameterName });
     new CfnOutput(this, 'ModelParameter', { value: model.parameterName });
+  }
+
+  /**
+   * The search for a spot's article by place (platform REQ-SPOT-REFERENCES F-30〜F-33): the batch's Python
+   * (yorisoi-console tiles/, without osmium) reads the served base tile and writes the refs layer and what it kept.
+   */
+  private refsOnRequest(relay: lambda.Function, config: RelayConfig, prod: boolean) {
+    const bucket = ssm.StringParameter.valueForStringParameter(this, `/yorisoi-spot-tiles/${config.name}/bucket`);
+    const object = (key: string) => `arn:${this.partition}:s3:::${bucket}/${key}`;
+    const fn = new lambda.Function(this, 'RefsOnRequest', {
+      runtime: lambda.Runtime.PYTHON_3_12,
+      architecture: lambda.Architecture.ARM_64,
+      handler: 'on_request.handler',
+      code: lambda.Code.fromAsset(`${repoRoot}tiles`, {
+        exclude: ['*', '.*', '!on_request.py', '!geosearch.py', '!refs.py', '!places.py', '!isj.py', '!wikipedia.py', '!wikidata.py',
+          '!municipal.py', '!events.py', '!event_rows.py'],
+      }),
+      memorySize: 512,
+      // Six requests to Wikipedia and Wikidata; the relay waits at most 28 seconds.
+      timeout: Duration.seconds(25),
+      logGroup: new logs.LogGroup(this, 'RefsOnRequestLogs', {
+        retention: prod ? logs.RetentionDays.ONE_MONTH : logs.RetentionDays.TWO_WEEKS,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+      environment: { TILES_BUCKET: bucket },
+    });
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [object('v1/base/*'), object('v1/refs/*'), object('_state/refs-on-request/*')] }));
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: [object('v1/refs/*'), object('_state/refs-on-request/*')] }));
+    // With ListBucket on these prefixes, a file not there yet is NoSuchKey rather than AccessDenied.
+    fn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['s3:ListBucket'], resources: [`arn:${this.partition}:s3:::${bucket}`],
+      conditions: { StringLike: { 's3:prefix': ['v1/base/*', 'v1/refs/*', '_state/refs-on-request/*'] } },
+    }));
+    fn.grantInvoke(relay);
+    relay.addEnvironment('REFS_FUNCTION', fn.functionName);
+    new CfnOutput(this, 'RefsFunction', { value: fn.functionName });
   }
 }

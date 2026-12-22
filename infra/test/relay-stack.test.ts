@@ -53,9 +53,22 @@ describe('RelayStack', () => {
     prod.hasResourceProperties('AWS::SSM::Parameter', { Name: '/yorisoi-ai-relay/prod/monthly-budget-usd' });
   });
 
-  it('has the six operations of API-AI-RELAY, the preparer’s and the plan’s included (platform AGENT A-45, R-15)', () => {
+  it('has the seven operations of API-AI-RELAY, the preparer’s, the plan’s and the refs’ included (platform AGENT A-45, R-15)', () => {
     const methods = Object.values(prod.findResources('AWS::ApiGateway::Method')).map((m) => m.Properties.HttpMethod).sort();
-    expect(methods).toEqual(['GET', 'POST', 'POST', 'POST', 'POST', 'POST']);
+    expect(methods).toEqual(['GET', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST']);
+  });
+
+  it('looks for spots’ articles with the batch’s Python, off to start with, writing only the refs layer and its record (REQ-SPOT-REFERENCES F-30〜F-36)', () => {
+    for (const t of [dev, prod]) {
+      t.hasResourceProperties('AWS::Lambda::Function', { Handler: 'on_request.handler', Runtime: 'python3.12', Timeout: 25 });
+      t.hasResourceProperties('AWS::SSM::Parameter', { Value: JSON.stringify({ on: false, daily: 2000, perInstall: 100 }) });
+      const puts = Object.values(t.findResources('AWS::IAM::Policy'))
+        .flatMap((p) => p.Properties.PolicyDocument.Statement)
+        .filter((s: { Action: unknown }) => s.Action === 's3:PutObject');
+      expect(JSON.stringify(puts)).toContain('/v1/refs/*');
+      expect(JSON.stringify(puts)).toContain('/_state/refs-on-request/*');
+      expect(JSON.stringify(puts)).not.toContain('/v1/base/*');
+    }
   });
 
   it('chooses a model per use: Qwen3 235B for the preparer and Kimi K2.5 for hints, in Tokyo (AGENT A-16)', () => {

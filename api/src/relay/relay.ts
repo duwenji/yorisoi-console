@@ -20,6 +20,7 @@ export type RelayCode =
   | 'model_refused'
   | 'incomplete_output'
   | 'daily_limit_reached'
+  | 'refs_limit_reached'
   | 'too_many_requests'
   | 'upstream_error'
   | 'relay_paused';
@@ -34,6 +35,7 @@ const STATUS: Record<RelayCode, number> = {
   model_refused: 422,
   incomplete_output: 422,
   daily_limit_reached: 429,
+  refs_limit_reached: 429,
   too_many_requests: 429,
   upstream_error: 502,
   relay_paused: 503,
@@ -88,7 +90,21 @@ export interface Settings {
   reviewModel: ModelChoice;
   /** The most rewrites after a review, 0–5; 0 is no review (TALK-QUALITY C-12). */
   reviewMaxRounds: number;
+  /** POST /v1/refs (REQ-SPOT-REFERENCES F-35・F-36); off when left out. */
+  refs?: RefsSettings;
 }
+
+/** Whether the relay looks for spots' articles, and how many spots a day in all and per install (F-35・F-36). */
+export interface RefsSettings {
+  on: boolean;
+  daily: number;
+  perInstall: number;
+}
+
+export const REFS_DEFAULTS: RefsSettings = { on: false, daily: 2000, perInstall: 100 };
+
+/** What the relay's Python function (yorisoi-console tiles/on_request.py) answers for one spot. */
+export type RefsAnswer = { status: 'found' | 'none'; refs: unknown[]; asked: boolean } | { error: string; message?: string };
 
 /** A tool the preparer used, as the app sends it back and Bedrock gives it (AGENT A-11). */
 export interface ToolUse {
@@ -159,6 +175,8 @@ export interface RelayPorts {
   plusProducts: string[];
   /** Whether a license tester's purchase counts (R-19: the development relay only). */
   acceptTestPurchases: boolean;
+  /** The search for one spot's article by place (REQ-SPOT-REFERENCES F-30〜F-33); absent where the relay has none. */
+  findRefs?: (tile: string, spot: string) => Promise<RefsAnswer>;
 }
 
 /** The limits of API-AI-RELAY「長さの上限」. */
@@ -636,3 +654,65 @@ export async function agent(ports: RelayPorts, authorization: string | undefined
     usage: { inputTokens: reply.inputTokens, outputTokens: reply.outputTokens },
   };
 }
+
+const REFS_TILE = /^[0-9b-hjkmnp-z]{5}$/;
+const REFS_SPOT = /^(node|way|relation)\/[1-9][0-9]{0,18}$/;
+
+/**
+ * POST /v1/refs: the Wikipedia article of a spot without one, looked for by place (platform REQ-SPOT-REFERENCES
+ * F-26・F-29〜F-36). Only the tile and the spot's id come from the app; the Python function reads the rest from
+ * the served tile. Not counted in today's calls (R-2): one of the install's spots for the day is taken before
+ * asking, and the relay's count for the day goes up when Wikipedia was asked (F-35).
+ */
+export async function refs(ports: RelayPorts, authorization: string | undefined, body: unknown) {
+  const caller = await callerOf(ports, authorization);
+  const { tile, spot } = object(body);
+  if (typeof tile !== 'string' || !REFS_TILE.test(tile) || typeof spot !== 'string' || !REFS_SPOT.test(spot))
+    throw new RelayError('invalid_request', 'tile and spot are a geohash of 5 and a spot id');
+  const s = (await ports.settings()).refs ?? REFS_DEFAULTS;
+  if (!s.on || !ports.findRefs) return { status: 'off', refs: [] };
+
+  const now = ports.now();
+  const day = `DAY#${dayOf(now)}`;
+  const ttl = epoch(new Date(now.getTime() + 2 * 24 * 3600 * 1000));
+  try {
+    await ports.db.send(
+      new UpdateCommand({
+        TableName: ports.table,
+        Key: { PK: `REFS#${caller.install}`, SK: day },
+        UpdateExpression: 'ADD #n :one SET #ttl = :ttl',
+        ConditionExpression: 'attribute_not_exists(#n) OR #n < :max',
+        ExpressionAttributeNames: { '#n': 'count', '#ttl': 'ttl' },
+        ExpressionAttributeValues: { ':one': 1, ':max': s.perInstall, ':ttl': ttl },
+      }),
+    );
+  } catch (e) {
+    if (isConditionFailure(e)) throw new RelayError('refs_limit_reached', 'Enough spots looked for today');
+    throw e;
+  }
+  const all = Number((await ports.db.send(new GetCommand({ TableName: ports.table, Key: { PK: 'REFS', SK: day } }))).Item?.count ?? 0);
+  if (all >= s.daily) {
+    ports.metric('RefsLimitReached', 1);
+    throw new RelayError('refs_limit_reached', 'The relay has looked for enough spots today');
+  }
+
+  const answer = await ports.findRefs(tile, spot);
+  if ('error' in answer) throw new RelayError('invalid_request', answer.message ?? 'The spot is not in the tile');
+  if (answer.asked) {
+    await ports.db.send(
+      new UpdateCommand({
+        TableName: ports.table,
+        Key: { PK: 'REFS', SK: day },
+        UpdateExpression: 'ADD #n :one SET #ttl = :ttl',
+        ExpressionAttributeNames: { '#n': 'count', '#ttl': 'ttl' },
+        ExpressionAttributeValues: { ':one': 1, ':ttl': ttl },
+      }),
+    );
+  }
+  ports.metric(answer.asked ? 'RefsAsked' : 'RefsKept', 1);
+  ports.metric(answer.status === 'found' ? 'RefsFound' : 'RefsNone', 1);
+  // Counts only: never the install or the spot (API-AI-RELAY R-13).
+  console.log(JSON.stringify({ event: 'refs', status: answer.status, asked: answer.asked }));
+  return { status: answer.status, refs: answer.refs };
+}
+
