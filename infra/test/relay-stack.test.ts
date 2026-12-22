@@ -58,16 +58,11 @@ describe('RelayStack', () => {
     expect(methods).toEqual(['GET', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST']);
   });
 
-  it('looks for spots’ articles with the batch’s Python, off to start with, writing only the refs layer and its record (REQ-SPOT-REFERENCES F-30〜F-36)', () => {
+  it('looks for spots’ articles with the tiles stack’s function, off to start with (REQ-SPOT-REFERENCES F-30〜F-36)', () => {
     for (const t of [dev, prod]) {
-      t.hasResourceProperties('AWS::Lambda::Function', { Handler: 'on_request.handler', Runtime: 'python3.12', Timeout: 25 });
       t.hasResourceProperties('AWS::SSM::Parameter', { Value: JSON.stringify({ on: false, daily: 2000, perInstall: 100 }) });
-      const puts = Object.values(t.findResources('AWS::IAM::Policy'))
-        .flatMap((p) => p.Properties.PolicyDocument.Statement)
-        .filter((s: { Action: unknown }) => s.Action === 's3:PutObject');
-      expect(JSON.stringify(puts)).toContain('/v1/refs/*');
-      expect(JSON.stringify(puts)).toContain('/_state/refs-on-request/*');
-      expect(JSON.stringify(puts)).not.toContain('/v1/base/*');
+      expect(JSON.stringify(t.findResources('AWS::IAM::Policy'))).toContain('lambda:InvokeFunction');
+      expect(JSON.stringify(t.toJSON().Parameters)).toContain('/yorisoi-spot-tiles/');
     }
   });
 

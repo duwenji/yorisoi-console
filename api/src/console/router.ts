@@ -5,6 +5,7 @@ import * as col from './collections.js';
 import * as drafts from './drafts.js';
 import * as op from './operator.js';
 import * as web from './web-sources.js';
+import * as refs from './refs-on-request.js';
 import * as pub from './publisher.js';
 import * as review from './review.js';
 import * as studio from './studio.js';
@@ -151,6 +152,9 @@ const ROUTES: [string, string, Handler][] = [
   ['DELETE', '/api/admin/web-exclusion/entries/{entryId}', web.removeExclusion],
   ['POST', '/api/admin/web-exclusion/publish', web.publishExclusion],
   ['POST', '/api/admin/web-exclusion/opt-out', web.optOut],
+  // The ties of spots to articles the relay made by place (platform REQ-SPOT-REFERENCES F-37).
+  ['GET', '/api/admin/refs-on-request', refs.listRefsOnRequest],
+  ['DELETE', '/api/admin/refs-on-request/{tile}/{kind}/{osmId}', refs.removeRefOnRequest],
   // Closed areas, for studios and notes alike (REQ-STUDIO・REQ-NOTES F-15).
   ['GET', '/api/admin/local/areas', local.listAreas],
   ['POST', '/api/admin/local/areas', local.closeArea],

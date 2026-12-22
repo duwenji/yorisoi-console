@@ -1716,10 +1716,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/refs-on-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 中継が位置で調べたスポットと記事の結び付き（新しい順。F-37） */
+        get: operations["listRefsOnRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/refs-on-request/{tile}/{kind}/{osmId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 結び付きを消す。参考の文章の層から文を除き、同じスポットに結び付け直さない（F-37） */
+        delete: operations["removeRefOnRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        RefOnRequest: {
+            /** @description スポットのタイルの geohash 5 桁 */
+            tile: string;
+            /** @description スポットの ID（node/123 など） */
+            spot: string;
+            /** @enum {string} */
+            status: "found" | "none" | "removed";
+            /** @description スポットの名前 */
+            name?: string;
+            /** @description 記事名 */
+            title?: string;
+            /** @description 記事のページ */
+            url?: string;
+            /** @description スポット（範囲のあるものは範囲）から記事の位置までの距離 */
+            meters?: number;
+            /** @description 記事の Wikidata の項目の種類（日本語） */
+            kinds?: string[];
+            /** @description 結び付けなかったわけ（no_article・two_articles・disambiguation・no_item・not_a_place・another_sort・no_text） */
+            why?: string;
+            /**
+             * Format: date
+             * @description 調べた日
+             */
+            at?: string;
+            /**
+             * Format: date
+             * @description 消した日
+             */
+            removedAt?: string;
+        };
         Ulid: string;
         ChannelId: string;
         /** @description 素材集 ID（チャンネルの ID とは別の名前空間。1.1） */
@@ -5471,6 +5535,57 @@ export interface operations {
                         ledgers: components["schemas"]["LedgerPublished"][];
                     };
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listRefsOnRequest: {
+        parameters: {
+            query?: {
+                status?: "found" | "none" | "removed" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 結び付きの一覧と、状態ごとの数 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["RefOnRequest"][];
+                        counts: {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeRefOnRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tile: string;
+                kind: "node" | "way" | "relation";
+                osmId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 消した */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

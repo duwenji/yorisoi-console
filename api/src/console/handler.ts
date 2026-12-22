@@ -14,7 +14,8 @@ import { kmsSigner } from '../publish/aws.js';
 import type { SigningKeyRecord } from '../publish/ports.js';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { createHash } from 'node:crypto';
-import { appsWith, DEFAULT_STAGE_VERSIONS, type AppEntry, type Deps, type LocalDeps, type WebSourcesDeps } from './deps.js';
+import { gunzipSync } from 'node:zlib';
+import { appsWith, DEFAULT_STAGE_VERSIONS, type AppEntry, type Deps, type LocalDeps, type RefsOnRequestDeps, type WebSourcesDeps } from './deps.js';
 import { ApiError, problem } from './http.js';
 import { callerFrom, route } from './router.js';
 import { CursorCodec } from './util.js';
@@ -172,6 +173,7 @@ async function load(): Promise<Deps> {
     },
     ...(process.env.LOCAL_TABLE ? { local: local() } : {}),
     ...(process.env.TILES_BUCKET ? { webSources: webSources() } : {}),
+    ...(process.env.TILES_BUCKET && process.env.REFS_FUNCTION ? { refsOnRequest: refsOnRequest() } : {}),
     // The preparer's samples (DES-016 G-1・G-8).
     ...(process.env.AGENT_SAMPLES_FUNCTION
       ? {
@@ -225,6 +227,33 @@ function webSources(): WebSourcesDeps {
         DistributionId: env('TILES_DISTRIBUTION_ID'),
         InvalidationBatch: { Paths: { Quantity: paths.length, Items: paths }, CallerReference: `${Date.now()}-${paths.join(',')}`.slice(0, 128) },
       }));
+    },
+  };
+}
+
+/** The tiles stack's records of the ties made by place and its function (platform REQ-SPOT-REFERENCES F-37). */
+function refsOnRequest(): RefsOnRequestDeps {
+  const prefix = '_state/refs-on-request/';
+  return {
+    list: async () => {
+      const keys: string[] = [];
+      let token: string | undefined;
+      do {
+        const out = await s3.send(new ListObjectsV2Command({ Bucket: env('TILES_BUCKET'), Prefix: prefix, ContinuationToken: token }));
+        keys.push(...(out.Contents ?? []).map((o) => o.Key!).filter((k) => k.endsWith('.json')));
+        token = out.NextContinuationToken;
+      } while (token);
+      const files: Awaited<ReturnType<RefsOnRequestDeps['list']>> = {};
+      for (const key of keys) {
+        const out = await s3.send(new GetObjectCommand({ Bucket: env('TILES_BUCKET'), Key: key }));
+        const raw = Buffer.from(await out.Body!.transformToByteArray());
+        files[key.slice(prefix.length, -'.json'.length)] = JSON.parse((raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw).toString('utf-8'));
+      }
+      return files;
+    },
+    remove: async (tile, spot) => {
+      const out = await lambda.send(new InvokeCommand({ FunctionName: env('REFS_FUNCTION'), Payload: JSON.stringify({ remove: true, tile, spot }) }));
+      if (out.FunctionError) throw new Error(`refs function: ${out.FunctionError}`);
     },
   };
 }

@@ -213,6 +213,33 @@ export class TilesStack extends Stack {
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     }).addAlarmAction(new cloudwatchActions.SnsAction(alarms));
 
+    // ---- a spot's article looked for by place, for the relay and the console (platform REQ-SPOT-REFERENCES F-30〜F-37) ----
+    // The batch's Python without osmium: reads the served base tile, writes the refs layer and what it kept.
+    const refsOnRequest = new lambda.Function(this, 'RefsOnRequest', {
+      description: "A spot's Wikipedia article looked for by place, on an app's request (REQ-SPOT-REFERENCES F-26・F-29〜F-37)",
+      runtime: lambda.Runtime.PYTHON_3_12,
+      architecture: lambda.Architecture.ARM_64,
+      handler: 'on_request.handler',
+      code: lambda.Code.fromAsset(tilesDir, {
+        exclude: ['*', '.*', '!on_request.py', '!geosearch.py', '!refs.py', '!places.py', '!isj.py', '!wikipedia.py', '!wikidata.py',
+          '!municipal.py', '!events.py', '!event_rows.py'],
+      }),
+      memorySize: 512,
+      // Six requests to Wikipedia and Wikidata; the relay waits at most 28 seconds.
+      timeout: Duration.seconds(25),
+      environment: { TILES_BUCKET: bucket.bucketName },
+      logGroup: new logs.LogGroup(this, 'RefsOnRequestLogs', { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
+    });
+    bucket.grantRead(refsOnRequest, 'v1/base/*');
+    bucket.grantReadWrite(refsOnRequest, 'v1/refs/*');
+    bucket.grantReadWrite(refsOnRequest, '_state/refs-on-request/*');
+    // With ListBucket, a file not there yet is NoSuchKey rather than AccessDenied.
+    refsOnRequest.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['s3:ListBucket'], resources: [bucket.bucketArn],
+      conditions: { StringLike: { 's3:prefix': ['v1/base/*', 'v1/refs/*', '_state/refs-on-request/*'] } },
+    }));
+    new ssm.StringParameter(this, 'RefsFunctionParam', { parameterName: `/yorisoi-spot-tiles/${config.name}/refs-function`, stringValue: refsOnRequest.functionName });
+
     // For the console, which delivers the ledger and the exclusion list here (console DES-015 W-12).
     new ssm.StringParameter(this, 'BucketParam', { parameterName: `/yorisoi-spot-tiles/${config.name}/bucket`, stringValue: bucket.bucketName });
     new ssm.StringParameter(this, 'DistributionParam', { parameterName: `/yorisoi-spot-tiles/${config.name}/distribution-id`, stringValue: distribution.distributionId });
@@ -223,6 +250,7 @@ export class TilesStack extends Stack {
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
     new CfnOutput(this, 'ClusterName', { value: cluster.clusterName });
     new CfnOutput(this, 'SeasonObsFunction', { value: seasonObs.functionName });
+    new CfnOutput(this, 'RefsFunction', { value: refsOnRequest.functionName });
     new CfnOutput(this, 'TaskDefinition', { value: task.taskDefinitionArn });
     new CfnOutput(this, 'LedgerTaskDefinition', { value: ledgerTask.taskDefinitionArn });
     new CfnOutput(this, 'Subnets', { value: vpc.publicSubnets.map((s) => s.subnetId).join(',') });

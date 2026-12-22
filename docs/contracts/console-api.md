@@ -239,6 +239,8 @@ sequenceDiagram
 | DELETE | `/api/admin/web-exclusion/entries/{entryId}` | 除外を外す | — |
 | POST | `/api/admin/web-exclusion/publish` | 除外リストを配る（`web-exclusion.json`） | — |
 | POST | `/api/admin/web-exclusion/opt-out` | 読まないでほしいという申し立て（W-11） | — |
+| GET | `/api/admin/refs-on-request` | 中継が位置で調べたスポットと記事の結び付き（platform REQ-SPOT-REFERENCES F-37） | — |
+| DELETE | `/api/admin/refs-on-request/{tile}/{kind}/{osmId}` | 結び付きを消す（層から文を除き、結び付け直さない。F-37） | — |
 
 ## リクエスト・レスポンス仕様
 
