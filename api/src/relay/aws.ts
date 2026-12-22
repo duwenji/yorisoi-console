@@ -1,13 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { BedrockRuntimeClient, ConverseCommand, type ContentBlock, type Message, type StopReason, type Tool, type ToolChoice } from '@aws-sdk/client-bedrock-runtime';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { GetParametersCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { PlayIntegrity, type ServiceAccount } from './integrity.js';
 import { PlayBilling } from './play-billing.js';
 import { AGENT_TOOLS } from '@yorisoi-console/protocol/agent-tools';
-import type { AgentCall, AgentMessage, AgentReply, ModelChoice, ModelReply, RelayPorts, Settings } from './relay.js';
+import { REFS_DEFAULTS, type AgentCall, type AgentMessage, type AgentReply, type ModelChoice, type ModelReply, type RefsAnswer, type RefsSettings, type RelayPorts, type Settings } from './relay.js';
 
 const env = (name: string) => {
   const value = process.env[name];
@@ -48,6 +49,7 @@ export function readSettings(
     hintsModel?: string;
     reviewModel?: string;
     reviewMaxRounds?: string;
+    refs?: string;
   },
   defaults: SettingDefaults,
   metric: (name: string, value: number) => void,
@@ -69,7 +71,8 @@ export function readSettings(
   const reviewChosen = raw.reviewModel === undefined ? find(defaults.reviewModel) : find(raw.reviewModel);
   const rounds = Number(raw.reviewMaxRounds);
   const roundsOk = raw.reviewMaxRounds === undefined || (Number.isInteger(rounds) && rounds >= REVIEW_ROUNDS_RANGE.min && rounds <= REVIEW_ROUNDS_RANGE.max);
-  metric('InvalidSetting', limitOk && plusOk && budgetOk && chosen && agentChosen && hintsChosen && reviewChosen && roundsOk ? 0 : 1);
+  const refs = readRefs(raw.refs);
+  metric('InvalidSetting', limitOk && plusOk && budgetOk && chosen && agentChosen && hintsChosen && reviewChosen && roundsOk && refs ? 0 : 1);
   return {
     dailyLimit: limitOk ? limit : LIMIT_RANGE.fallback,
     plusLimit: raw.plusLimit !== undefined && plusOk ? plus : LIMIT_RANGE.plusFallback,
@@ -79,7 +82,24 @@ export function readSettings(
     hintsModel: hintsChosen ?? find(defaults.hintsModel)!,
     reviewModel: reviewChosen ?? find(defaults.reviewModel)!,
     reviewMaxRounds: raw.reviewMaxRounds !== undefined && roundsOk ? rounds : defaults.reviewMaxRounds,
+    refs: refs ?? REFS_DEFAULTS,
   };
+}
+
+/**
+ * POST /v1/refs's parameter, `{"on": false, "daily": 2000, "perInstall": 100}` (REQ-SPOT-REFERENCES F-35・F-36);
+ * unset is off with the defaults, a bad value is off too (undefined, reported).
+ */
+export function readRefs(raw: string | undefined): RefsSettings | undefined {
+  if (raw === undefined) return REFS_DEFAULTS;
+  try {
+    const v = JSON.parse(raw) as Partial<RefsSettings>;
+    const count = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
+    if (typeof v.on === 'boolean' && count(v.daily, 100_000) && count(v.perInstall, 1_000)) return { on: v.on, daily: v.daily!, perInstall: v.perInstall! };
+  } catch {
+    // reported below
+  }
+  return undefined;
 }
 
 /** A CloudWatch metric in the embedded metric format, one line in the log. */
@@ -125,6 +145,9 @@ async function build(): Promise<RelayPorts> {
   const hintsModelParam = env('PARAM_MODEL_HINTS');
   const reviewModelParam = env('PARAM_MODEL_REVIEW');
   const reviewRoundsParam = env('PARAM_REVIEW_MAX_ROUNDS');
+  const refsParam = env('PARAM_REFS');
+  const refsFunction = process.env.REFS_FUNCTION;
+  const lambda = refsFunction ? new LambdaClient({ region }) : undefined;
   const defaults: SettingDefaults = {
     monthlyBudgetUsd: Number(env('DEFAULT_MONTHLY_BUDGET_USD')),
     models: JSON.parse(env('MODELS')) as ModelChoice[],
@@ -145,7 +168,7 @@ async function build(): Promise<RelayPorts> {
     packages: env('PACKAGES').split(','),
     settings: async () => {
       if (settings && settings.until > Date.now()) return settings.value;
-      const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, plusLimitParam, budgetParam, modelParam, agentModelParam, hintsModelParam, reviewModelParam, reviewRoundsParam] }));
+      const out = await ssm.send(new GetParametersCommand({ Names: [limitParam, plusLimitParam, budgetParam, modelParam, agentModelParam, hintsModelParam, reviewModelParam, reviewRoundsParam, refsParam] }));
       const value = (name: string) => out.Parameters?.find((p) => p.Name === name)?.Value;
       const read = readSettings(
         {
@@ -157,6 +180,7 @@ async function build(): Promise<RelayPorts> {
           hintsModel: value(hintsModelParam),
           reviewModel: value(reviewModelParam),
           reviewMaxRounds: value(reviewRoundsParam),
+          refs: value(refsParam),
         },
         defaults,
         emitMetric,
@@ -165,6 +189,17 @@ async function build(): Promise<RelayPorts> {
       return read;
     },
     ...(integrity ? { verifyIntegrity: (token, expect) => integrity.verify(token, expect) } : {}),
+    // The Python function shares the batch's checks and text (REQ-SPOT-REFERENCES F-31).
+    ...(lambda && refsFunction
+      ? {
+          findRefs: async (tile: string, spot: string): Promise<RefsAnswer> => {
+            const out = await lambda.send(new InvokeCommand({ FunctionName: refsFunction, Payload: new TextEncoder().encode(JSON.stringify({ tile, spot })) }));
+            const text = new TextDecoder().decode(out.Payload);
+            if (out.FunctionError) throw new Error(`refs function: ${out.FunctionError} ${text.slice(0, 300)}`);
+            return JSON.parse(text) as RefsAnswer;
+          },
+        }
+      : {}),
     // Converse speaks to every model on the list the same way (R-5); thinking stays off, its default.
     generate: async (model, system, user, maxTokens): Promise<ModelReply> => {
       const out = await bedrock.send(

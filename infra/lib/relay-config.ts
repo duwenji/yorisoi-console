@@ -59,6 +59,12 @@ export interface RelayConfig {
   installKey: 'secret' | 'environment';
   /** Whether yesterday's distribution of calls is kept every night (ARCH-001); development's isn't. */
   scheduled: boolean;
+  /**
+   * Whether the spot tiles' stack (`YorisoiSpotTiles-<env>`) is in this account: the relay then looks for spots'
+   * articles by place into its bucket (platform REQ-SPOT-REFERENCES F-29〜F-37), reading the bucket from Parameter
+   * Store, and must be deployed after it. The operator's switch starts off (F-36).
+   */
+  spotTiles: boolean;
   /** Where alarms go. */
   alarmEmail?: string;
   /** The name it answers at in production (ARCH-001 A-24); development uses the AWS names. */
@@ -123,6 +129,7 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     // Development keeps cost to the minimum: no WAF, and a key that changes with each deploy.
     waf: false,
     installKey: 'environment',
+    spotTiles: true,
     alarmEmail: 'tofumiyoshi@gmail.com',
   },
   prod: {
@@ -148,6 +155,7 @@ export const relayConfigs: Record<RelayConfig['name'], RelayConfig> = {
     monthlyBudgetUsd: 30,
     waf: true,
     installKey: 'secret',
+    spotTiles: true,
     // ARCH-001 A-27.
     alarmEmail: 'alerts@yorisoi-guide.com',
   },

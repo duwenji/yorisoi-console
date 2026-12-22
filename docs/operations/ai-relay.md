@@ -6,12 +6,13 @@
 
 | 部品 | 内容 |
 |---|---|
-| API Gateway（REST API、ステージ `api`） | `/v1/session/challenge`・`/v1/session`・`/v1/quota`・`/v1/generate`（話し手と手がかり作り）・`/v1/agent`（準備役。platform AGENT）・`/v1/plan`（たっぷりプランの購入の確認。R-15）。本番は AWS WAF で送信元ごとに 5 分 300 回まで。ウェブ ACL は本番に 1 つで、中継のスタックが作り、スタジオと管理システムのユーザープールもつなぐ（[費用](cost.md)「本番の WAF」） |
+| API Gateway（REST API、ステージ `api`） | `/v1/session/challenge`・`/v1/session`・`/v1/quota`・`/v1/generate`（話し手と手がかり作り）・`/v1/agent`（準備役。platform AGENT）・`/v1/plan`（たっぷりプランの購入の確認。R-15）・`/v1/refs`（参考の文章のないスポットの Wikipedia の記事を位置で探す。REQ-SPOT-REFERENCES F-29〜F-36）。本番は AWS WAF で送信元ごとに 5 分 300 回まで。ウェブ ACL は本番に 1 つで、中継のスタックが作り、スタジオと管理システムのユーザープールもつなぐ（[費用](cost.md)「本番の WAF」） |
 | Lambda（`api/src/relay/`） | 端末の確認、回数、長さの確認、Bedrock の呼び出し。準備役は、中継が持つ道具の定義（`packages/protocol/src/agent-tools.v1.json`。platform の写しで、validator のテストで比べる）で Converse の `toolConfig` を組む。プロンプトと出力はログに書かない |
 | Bedrock | 下の表のモデルを、日本の中で処理する形（東京リージョンのモデルか jp 推論プロファイル）で、Converse API で呼ぶ。Lambda のロールで呼び（キーを持たない）、ロールは表のモデルしか呼べない |
+| 位置で記事を探す関数（Lambda、Python。`tiles/on_request.py`） | `/v1/refs` から呼ぶ。タイルのバッチと同じ確かめ方・文の整え方で、配信中の基本のタイルからスポットを読み、見つけた文を参考の文章の層（`v1/refs/{geohash}.json`）に書き足し、結果を `_state/refs-on-request/{geohash}.json` に残す（[スポットのタイル](spot-tiles.md)）。タイルのバケットは Parameter Store の `/yorisoi-spot-tiles/<env>/bucket` から読むので、中継はタイルのスタックのあとに配備する |
 | DynamoDB | nonce・トークン・1 日の回数（無料は端末ごと、たっぷりプランは定期購入ごと。7 日）・たっぷりプランの購入（購入トークンのハッシュ・商品・期限。期限から 30 日）・月の費用・日ごとの回数の分布（400 日）。どれも期限で消える |
 | 日ごとの集計（Lambda `api/src/relay/usage-handler.ts`、毎日 0 時 30 分） | 前の日の端末ごとの回数から、端末を区別しない分布だけを残し、CloudWatch のメトリクスにも出す（[回数の分布を見る](#回数の分布を見る)）。開発用はスケジュールを無効にして置く（`relay-config.ts` の `scheduled`、ARCH-001 A-30） |
-| Parameter Store | `/yorisoi-ai-relay/<env>/model`（話し手のモデル）・`/yorisoi-ai-relay/<env>/model-agent`（準備役のモデル）・`/yorisoi-ai-relay/<env>/model-hints`（手がかり作りのモデル）・`/yorisoi-ai-relay/<env>/model-review`（確かめる AI のモデル）・`/yorisoi-ai-relay/<env>/review-max-rounds`（作り直しの最大の回数）・`/yorisoi-ai-relay/<env>/daily-limit`（無料の 1 日の上限）・`/yorisoi-ai-relay/<env>/daily-limit-plus`（たっぷりプランの 1 日の上限）・`/yorisoi-ai-relay/<env>/monthly-budget-usd`（月の予算） |
+| Parameter Store | `/yorisoi-ai-relay/<env>/model`（話し手のモデル）・`/yorisoi-ai-relay/<env>/model-agent`（準備役のモデル）・`/yorisoi-ai-relay/<env>/model-hints`（手がかり作りのモデル）・`/yorisoi-ai-relay/<env>/model-review`（確かめる AI のモデル）・`/yorisoi-ai-relay/<env>/review-max-rounds`（作り直しの最大の回数）・`/yorisoi-ai-relay/<env>/daily-limit`（無料の 1 日の上限）・`/yorisoi-ai-relay/<env>/daily-limit-plus`（たっぷりプランの 1 日の上限）・`/yorisoi-ai-relay/<env>/monthly-budget-usd`（月の予算）・`/yorisoi-ai-relay/<env>/refs-on-request`（位置で記事を探すかどうかと 1 日の上限） |
 | CloudWatch の警報 → SNS（メール） | 予算の 80%、予算に達して止まった、設定の値が正しくない、Bedrock の失敗が 5 分で 10 回 |
 
 設定は `infra/lib/relay-config.ts` にある。開発用は Play Integrity を確かめず（AR-4）、WAF もない。
@@ -73,6 +74,20 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-ai-relay/dev/monthly-bu
 - 確かめる AI（platform TALK-QUALITY 第 2 部）: `model-review` は確かめる AI のモデル（既定 Qwen3、消すと既定）。`review-max-rounds` は作り直しの最大の回数で 0〜5 の整数（既定 3、0 は確かめない）。アプリは散歩・走行を始めるときにセッションか `GET /v1/quota` の応答 `review.maxRounds` で受け取るので、変えると 5 分後に始めた散歩・走行から効く。解説・雑談の応答の `reviewId` を付けた確かめと作り直しは、1 つにつき 2n + 1 回まで 1 日の回数に数えない（月の費用には入る。メトリクス `UncountedCalls`）
 - その日の途中で上限を変えても、その日に使った回数はそのまま。新しい上限との差が残りになる
 - CloudFormation は、`relay-config.ts` の値を変えて配備したときだけパラメータを書き換える。手で変えた値は、配備し直しても残る
+
+## 位置で記事を探す（`/v1/refs`）
+
+`/yorisoi-ai-relay/<env>/refs-on-request` の JSON で、探すかどうか（`on`）と、1 日に Wikipedia に聞くスポットの数の上限（全体 `daily`・端末ごと `perInstall`）を決める（platform REQ-SPOT-REFERENCES F-35・F-36）。配備した直後は止まっている（`on: false`）。止まっているあいだ、アプリには `status: off` を返す。
+
+```sh
+MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-ai-relay/dev/refs-on-request --overwrite \
+  --value '{"on":true,"daily":2000,"perInstall":100}'
+```
+
+- 本番で `on` にするのは、開発用でたまった結び付けを開発者が管理システムで読んでから（F-36・R-5）
+- 正しくない値では止まり、「設定の値が正しくない」の警報が届く
+- 端末ごとの数は、前に調べたスポットを答えるときも数える。全体の数は、Wikipedia に聞いたときだけ数える。解説の 1 日の回数には数えない
+- メトリクス: `RefsAsked`（Wikipedia に聞いた）・`RefsKept`（残した結果を答えた）・`RefsFound`・`RefsNone`・`RefsLimitReached`。関数のログ（`RefsOnRequestLogs`）に失敗が出る
 
 ## 予算に達したとき
 

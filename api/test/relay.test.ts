@@ -1,11 +1,11 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { agentRequest, readSettings } from '../src/relay/aws.js';
+import { agentRequest, readRefs, readSettings } from '../src/relay/aws.js';
 import { route } from '../src/relay/handler.js';
 import { checkVerdict, type IntegrityPayload } from '../src/relay/integrity.js';
 import { AGENT_TOOLS } from '@yorisoi-console/protocol/agent-tools';
-import { resetsAt, type AgentCall, type AgentReply, type ModelChoice, type ModelReply, type RelayPorts, type Settings } from '../src/relay/relay.js';
+import { REFS_DEFAULTS, resetsAt, type AgentCall, type AgentReply, type ModelChoice, type ModelReply, type RefsAnswer, type RelayPorts, type Settings } from '../src/relay/relay.js';
 import { freshTable, startDynamoLocal } from './dynamo-local.js';
 import type { PurchaseCheck } from '../src/relay/play-billing.js';
 import { ScanCommand } from '@aws-sdk/lib-dynamodb';
@@ -279,7 +279,7 @@ describe('settings (R-5, R-14, V-12)', () => {
   });
 
   it('uses 5 to 300 as set, and 30 with a report otherwise', () => {
-    expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, plusLimit: 200, monthlyBudgetUsd: 20, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI, reviewModel: HAIKU_45, reviewMaxRounds: 3 });
+    expect(readSettings({ dailyLimit: '50', monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric)).toEqual({ dailyLimit: 50, plusLimit: 200, monthlyBudgetUsd: 20, model: DEEPSEEK, agentModel: QWEN, hintsModel: KIMI, reviewModel: HAIKU_45, reviewMaxRounds: 3, refs: REFS_DEFAULTS });
     expect(seen.InvalidSetting).toBe(0);
     for (const bad of ['4', '301', '30.5', 'many', undefined]) {
       expect(readSettings({ dailyLimit: bad, monthlyBudgetUsd: '20', model: 'deepseek-v3-2' }, defaults, metric).dailyLimit).toBe(30);
@@ -598,5 +598,89 @@ describe('たっぷりプラン (API-AI-RELAY R-15〜R-18)', () => {
     now = new Date('2026-10-19T04:00:01.000Z');
     expect((await call('GET', '/v1/quota', undefined, t)).body).toMatchObject({ limit: 3, plan: 'free' });
     expect((await open()).body.quota.plan).toBe('free');
+  });
+});
+
+describe('spots’ articles by place (platform REQ-SPOT-REFERENCES F-29〜F-36)', () => {
+  const ENTRY = { source: 'wikipedia', part: 'summary', text: '浅草寺は…', title: '浅草寺', publisher: 'Wikipedia', url: 'https://ja.wikipedia.org/wiki/x', license: 'CC-BY-SA-4.0', retrieved: '2026-10-19' };
+  let asked: { tile: string; spot: string }[];
+  let answer: RefsAnswer | Error;
+  const look = (t: string, body: object = { tile: 'xn77h', spot: 'node/3' }) => call('POST', '/v1/refs', body, t);
+
+  beforeEach(() => {
+    asked = [];
+    answer = { status: 'found', refs: [ENTRY], asked: true };
+    settings = { ...settings, refs: { on: true, daily: 3, perInstall: 2 } };
+    ports.findRefs = async (tile, spot) => {
+      asked.push({ tile, spot });
+      if (answer instanceof Error) throw answer;
+      return answer;
+    };
+  });
+
+  it('passes only the tile and the spot, and gives back what was found without counting a call', async () => {
+    const t = await token();
+    const res = await look(t);
+    expect(res).toMatchObject({ status: 200, body: { status: 'found', refs: [ENTRY] } });
+    expect(asked).toEqual([{ tile: 'xn77h', spot: 'node/3' }]);
+    expect((await call('GET', '/v1/quota', undefined, t)).body.remaining).toBe(3);
+    expect(metrics.RefsAsked).toBe(1);
+  });
+
+  it('refuses a bad tile or spot, and a spot the function doesn’t find in the tile', async () => {
+    const t = await token();
+    for (const body of [{ tile: 'xn77', spot: 'node/3' }, { tile: 'xn77h', spot: '../base' }, { tile: 'xn77h' }])
+      expect((await look(t, body)).body.code).toBe('invalid_request');
+    answer = { error: 'invalid_request', message: 'not in the tile' };
+    expect((await look(t)).body.code).toBe('invalid_request');
+  });
+
+  it('is off when the operator turns it off or the relay has no function (F-36)', async () => {
+    const t = await token();
+    settings = { ...settings, refs: { on: false, daily: 3, perInstall: 2 } };
+    expect((await look(t)).body).toEqual({ status: 'off', refs: [] });
+    settings = { ...settings, refs: undefined };
+    expect((await look(t)).body).toEqual({ status: 'off', refs: [] });
+    expect(asked).toEqual([]);
+  });
+
+  it('looks for so many spots an install a day, and so many in all when Wikipedia is asked (F-35)', async () => {
+    const t = await token();
+    expect((await look(t)).status).toBe(200);
+    expect((await look(t)).status).toBe(200);
+    const third = await look(t);
+    expect(third).toMatchObject({ status: 429, body: { code: 'refs_limit_reached' } });
+    expect(asked).toHaveLength(2);
+    now = new Date('2026-10-19T15:00:00.000Z'); // the next day in Japan
+    expect((await look(t)).status).toBe(200);
+    const other = (await open('1c7e4d2f-9b3e-4a1c-8b68-4d3f2e5c6b70')).body.token as string;
+    expect((await look(other)).status).toBe(200);
+    expect((await look(other)).status).toBe(200);
+    // Three asked today in all: a third install's first is refused.
+    const third_ = (await open('2d8f5e3a-ac4f-4b2d-9c79-5e4a3f6d7c81')).body.token as string;
+    expect((await look(third_)).body.code).toBe('refs_limit_reached');
+    expect(metrics.RefsLimitReached).toBe(1);
+  });
+
+  it('counts in all only the spots Wikipedia was asked for', async () => {
+    answer = { status: 'none', refs: [], asked: false };
+    const a = await token();
+    const b = (await open('1c7e4d2f-9b3e-4a1c-8b68-4d3f2e5c6b70')).body.token as string;
+    const c = (await open('2d8f5e3a-ac4f-4b2d-9c79-5e4a3f6d7c81')).body.token as string;
+    for (const t of [a, a, b, b, c]) expect((await look(t)).body).toEqual({ status: 'none', refs: [] });
+    expect(metrics.RefsKept).toBe(5);
+  });
+
+  it('answers upstream_error when the function fails', async () => {
+    const t = await token();
+    answer = new Error('Wikipedia is down');
+    expect((await look(t)).body.code).toBe('upstream_error');
+  });
+
+  it('reads the operator’s switch, off when unset or bad', () => {
+    expect(readRefs(undefined)).toEqual(REFS_DEFAULTS);
+    expect(readRefs('{"on":true,"daily":500,"perInstall":50}')).toEqual({ on: true, daily: 500, perInstall: 50 });
+    for (const bad of ['on', '{"on":"yes","daily":1,"perInstall":1}', '{"on":true,"daily":-1,"perInstall":1}', '{"on":true,"daily":1}'])
+      expect(readRefs(bad)).toBeUndefined();
   });
 });

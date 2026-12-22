@@ -40,11 +40,11 @@ describe('TilesStack', () => {
     expect(states(dev)).toEqual(['DISABLED', 'DISABLED', 'DISABLED']);
   });
 
-  it("reads only Kanto's prefectures, on a smaller task, in development", () => {
+  it("reads only Tokyo's and Kanagawa's prefectures, on a smaller task, in development", () => {
     const defs = (t: Template) => JSON.stringify(t.findResources('AWS::ECS::TaskDefinition'));
-    expect(defs(dev)).toContain('{"Name":"PREFECTURES","Value":"8 9 10 11 12 13 14"}');
+    expect(defs(dev)).toContain('{"Name":"PREFECTURES","Value":"13 14"}');
     expect(defs(prod)).not.toContain('PREFECTURES');
-    dev.hasResourceProperties('AWS::ECS::TaskDefinition', { Cpu: '2048', Memory: '8192' });
+    dev.hasResourceProperties('AWS::ECS::TaskDefinition', { Cpu: '1024', Memory: '4096' });
     prod.hasResourceProperties('AWS::ECS::TaskDefinition', { Cpu: '4096', Memory: '16384' });
   });
 
