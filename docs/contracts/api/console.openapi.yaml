@@ -45,6 +45,8 @@ tags:
     description: 一言の運営の操作（通報された一言・締め出し）
   - name: admin-web-sources
     description: 出どころの台帳と除外リスト（DES-015）。スポットのタイルのスタックを配備した環境だけ
+  - name: admin-refs
+    description: 中継が位置で結び付けたスポットと Wikipedia の記事（platform REQ-SPOT-REFERENCES F-37）。スポットのタイルのスタックを配備した環境だけ
   - name: admin-local
     description: 区画ごとに運営から取る素材（スタジオ・一言）の置けない区画
 
@@ -1775,6 +1777,39 @@ paths:
                   ledgers: { type: array, items: { $ref: '#/components/schemas/LedgerPublished' } }
         default: { $ref: '#/components/responses/Error' }
 
+  /api/admin/refs-on-request:
+    get:
+      tags: [admin-refs]
+      operationId: listRefsOnRequest
+      summary: 中継が位置で調べたスポットと記事の結び付き（新しい順。F-37）
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [found, none, removed, all], default: found } }
+      responses:
+        '200':
+          description: 結び付きの一覧と、状態ごとの数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, counts]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/RefOnRequest' } }
+                  counts: { type: object, additionalProperties: { type: integer } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/admin/refs-on-request/{tile}/{kind}/{osmId}:
+    delete:
+      tags: [admin-refs]
+      operationId: removeRefOnRequest
+      summary: 結び付きを消す。参考の文章の層から文を除き、同じスポットに結び付け直さない（F-37）
+      parameters:
+        - { name: tile, in: path, required: true, schema: { type: string, pattern: '^[0-9b-hjkmnp-z]{5}$' } }
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [node, way, relation] } }
+        - { name: osmId, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      responses:
+        '204': { description: 消した }
+        default: { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     cognito:
@@ -1956,6 +1991,21 @@ components:
               nextCursor: { type: [string, 'null'] }
 
   schemas:
+    RefOnRequest:
+      type: object
+      required: [tile, spot, status]
+      properties:
+        tile: { type: string, description: スポットのタイルの geohash 5 桁 }
+        spot: { type: string, description: スポットの ID（node/123 など） }
+        status: { type: string, enum: [found, none, removed] }
+        name: { type: string, description: スポットの名前 }
+        title: { type: string, description: 記事名 }
+        url: { type: string, description: 記事のページ }
+        meters: { type: integer, description: スポット（範囲のあるものは範囲）から記事の位置までの距離 }
+        kinds: { type: array, items: { type: string }, description: 記事の Wikidata の項目の種類（日本語） }
+        why: { type: string, description: 結び付けなかったわけ（no_article・two_articles・disambiguation・no_item・not_a_place・another_sort・no_text） }
+        at: { type: string, format: date, description: 調べた日 }
+        removedAt: { type: string, format: date, description: 消した日 }
     Ulid:
       type: string
       pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'

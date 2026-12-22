@@ -61,8 +61,8 @@ export interface RelayConfig {
   scheduled: boolean;
   /**
    * Whether the spot tiles' stack (`YorisoiSpotTiles-<env>`) is in this account: the relay then looks for spots'
-   * articles by place into its bucket (platform REQ-SPOT-REFERENCES F-29〜F-37), reading the bucket from Parameter
-   * Store, and must be deployed after it. The operator's switch starts off (F-36).
+   * articles by place with its function (platform REQ-SPOT-REFERENCES F-29〜F-37), named in Parameter Store, and
+   * must be deployed after it. The operator's switch starts off (F-36).
    */
   spotTiles: boolean;
   /** Where alarms go. */

@@ -84,6 +84,20 @@ describe('TilesStack', () => {
     prod.hasResourceProperties('AWS::CloudWatch::Alarm', { EvaluationPeriods: 3, Threshold: 1 });
   });
 
+  it('looks for a spot’s article by place with the batch’s Python, writing only the refs layer and its record (REQ-SPOT-REFERENCES F-30〜F-37)', () => {
+    for (const t of [dev, prod]) {
+      t.hasResourceProperties('AWS::Lambda::Function', { Handler: 'on_request.handler', Runtime: 'python3.12', Timeout: 25 });
+      t.hasResourceProperties('AWS::SSM::Parameter', { Name: Match.stringLikeRegexp('/yorisoi-spot-tiles/.*/refs-function') });
+      const statements = Object.entries(t.findResources('AWS::IAM::Policy'))
+        .filter(([k]) => k.startsWith('RefsOnRequest'))
+        .flatMap(([, p]) => p.Properties.PolicyDocument.Statement as { Action: string | string[]; Resource: unknown }[]);
+      const writes = JSON.stringify(statements.filter((s) => [s.Action].flat().some((a) => a.startsWith('s3:Put') || a.startsWith('s3:Delete'))));
+      expect(writes).toContain('v1/refs/*');
+      expect(writes).toContain('_state/refs-on-request/*');
+      expect(writes).not.toContain('v1/base/*');
+    }
+  });
+
   it('tells the operator when the batch fails', () => {
     prod.hasResourceProperties('AWS::Events::Rule', {
       EventPattern: Match.objectLike({ source: ['aws.ecs'], detail: Match.objectLike({ lastStatus: ['STOPPED'] }) }),

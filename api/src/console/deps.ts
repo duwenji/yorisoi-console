@@ -52,6 +52,16 @@ export interface Deps {
   webSources?: WebSourcesDeps;
   /** The preparer's samples for the review (DES-016); absent where the AgentSamples Lambda isn't deployed. */
   agentSamples?: AgentSamplesDeps;
+  /** The ties of spots to articles the relay made by place (platform REQ-SPOT-REFERENCES F-37); absent without the spot tiles. */
+  refsOnRequest?: RefsOnRequestDeps;
+}
+
+/** What the list of ties uses (F-37): the tiles stack's records and its function. */
+export interface RefsOnRequestDeps {
+  /** Each tile's `_state/refs-on-request/{geohash}.json`, by tile. */
+  list: () => Promise<Record<string, { spots?: Record<string, import('./refs-on-request.js').RefsRecord> }>>;
+  /** Takes a tie out with the tiles stack's function (`on_request.remove`). */
+  remove: (tile: string, spot: string) => Promise<void>;
 }
 
 /** What the preparer's samples use (DES-016 G-1・G-8): the AgentSamples Lambda and the records bucket's `agent-samples/`. */

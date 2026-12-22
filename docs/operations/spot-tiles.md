@@ -9,6 +9,7 @@
 | S3 | `v1/base/<geohash>.json`・`v1/shops/<geohash>.json`・`v1/events/<geohash>.json`・`v1/refs/<geohash>.json`（gzip。催しの層は催しのあるタイルだけ、参考の文章の層は文章のあるタイルだけ）、`LICENSE.txt`、前回のタイルの中身のハッシュ `_state/manifest.json`、前回取った Wikidata の項目 `_state/wikidata.json.gz`、前回取った Wikipedia の記事 `_state/wikipedia.json.gz`、前回取った観光施設一覧・文化財一覧・公園一覧 `_state/municipal.json.gz`、前回取った催しの一覧 `_state/events.json.gz`、位置参照情報の zip `_state/isj/<種類>/<版>/<都道府県>.zip`、町名の読みと郵便番号データ `_state/places/places.json.gz`・`_state/places/utf_ken_all.zip`。`_state/` は配信しない |
 | CloudFront | バケットを OAC で配る。アクセスログは取らない（S-12）。範囲外のタイルは 404（バケットの一覧を許している）。根は `LICENSE.txt` |
 | ECS Fargate のタスク（`tiles/`） | Geofabrik の抽出（本番は日本、開発用は関東。`tiles-config.ts` の `extract`）を取り、`osmium tags-filter` で絞り、`make_tiles.py` でタイルにし、`publish.py` で中身が変わったタイルだけ上げる。`make_tiles.py` は抽出を読む間に、スポットの Wikidata の項目のうち版が変わったものを `wikidata.py` で取る（platform REQ-WIKIDATA）。同じ間に、自治体のイベント一覧をカタログから探して取り、選び、位置参照情報を取る（`events.py`・`event_rows.py`・`isj.py`、REQ-LOCAL-EVENTS）。町名の読み（`base` の `places`）も、郵便番号データと全都道府県の位置参照情報（大字・町丁目）から作る（`places.py`、API-SPOT-TILES「町名の読み」）。Wikidata の項目が取れたあと、スポットと町・川・街道の Wikipedia の記事のうち版が変わったものを取り、要約・歴史・言い伝えの節を切り出して参考の文章の層にする（`wikipedia.py`・`refs.py`、API-SPOT-TILES ST-15）。記事の全文は 1 回に 12,000 件まで取り、残りは冒頭の要約だけを入れて翌週以降に回す。抽出を読む間に、催しと同じカタログから自治体の観光施設一覧・文化財一覧・公園一覧も取り、200 m 以内の同じ名前のスポット 1 つに結び付けて、その説明を同じ層に入れる。記事名のないスポットの記事は、中継が要求をきっかけに探して層に足し、バッチはそれを取り直す（`on_request.py`、F-26・F-34）。公園一覧は説明がなくても、開設の年と面積を「開設 1931年。面積 12,000 平方メートル。」の形で文にする（`municipal.py`、REQ-SPOT-REFERENCES F-6〜F-10・F-27）。4 vCPU・16GB・ディスク 40GB |
+| Lambda（`RefsOnRequest`、Python。`tiles/on_request.py`） | 中継の `POST /v1/refs` と管理システムの「位置で結び付けた記事」から呼ぶ。記事名のないスポットを位置で調べて参考の文章の層に書き足し、`_state/refs-on-request/` に残す。管理システムから消すと、層から文を除き、結び付け直さない（platform REQ-SPOT-REFERENCES F-29〜F-37）。名前は Parameter Store の `/yorisoi-spot-tiles/<env>/refs-function` |
 | EventBridge Scheduler | 本番は毎週水曜 3:00（日本時間）にタスクを動かす。開発用はスケジュールを無効にして置き、要るときに「いま作る」で動かす（`tiles-config.ts` の `scheduled`、ARCH-001 A-30）。台帳の候補（毎年）・季節の観測（毎時）も同じ |
 | EventBridge のルール → SNS（メール） | タスクがエラーで止まったとき。タイルが前回より 1 割を超えて減ったときも、上げずに止まる（終了コード 2）。Wikidata の項目の 1 割を超えて取れなかったとき、Wikipedia の記事の 1 割を超えて確かめられなかったとき、参考の文章の層を作れなかったときは、前の週の値でタイルを上げてから知らせる（終了コード 3）。地域の催しのまとめは、`publish.py` が毎回同じ宛先に送る（REQ-LOCAL-EVENTS F-21） |
 
@@ -93,7 +94,7 @@ aws ecs run-task ...（上と同じ） \
 
 `_state/wikipedia.json.gz` を消すと、次の回にすべての記事を取り直す（全文は 1 回に 12,000 件までなので、数週かけて埋まる）。使わない観光施設一覧・文化財一覧・公園一覧は、`tiles/events_config.json` の `refs_blocked` に CSV の URL かデータセットのページの URL を足す。
 
-Wikipedia の記事名のないスポットの記事は、バッチでは探さない。アプリの要求をきっかけに中継が探して、参考の文章の層に書き足し、見つけたもの・見つからなかったわけを `_state/refs-on-request/{geohash}.json` に残す（`on_request.py`、REQ-SPOT-REFERENCES F-26・F-29〜F-37。中継の側の手順は ai-relay.md）。バッチはそこで見つかった記事名を読み、ほかの記事と同じに版を確かめて文を取り直す（F-34）。`manifest.json` の `refs.onRequest` に、残っている記事の数（`kept`）と、層に入れたスポットの数（`spots`）が出る。
+Wikipedia の記事名のないスポットの記事は、バッチでは探さない。アプリの要求をきっかけに中継が探して、参考の文章の層に書き足し、見つけたもの・見つからなかったわけを `_state/refs-on-request/{geohash}.json` に残す（`on_request.py`、REQ-SPOT-REFERENCES F-26・F-29〜F-37。中継の側の手順は ai-relay.md、結び付きを読んで消すのは管理システムの「位置で結び付けた記事」）。バッチはそこで見つかった記事名を読み、ほかの記事と同じに版を確かめて文を取り直す（F-34）。`manifest.json` の `refs.onRequest` に、残っている記事の数（`kept`）と、層に入れたスポットの数（`spots`）が出る。
 
 ## 地域の催しのまとめが届いたとき
 
