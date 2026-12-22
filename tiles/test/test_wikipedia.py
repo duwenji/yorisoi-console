@@ -98,6 +98,10 @@ def test_a_list_of_years_is_no_history():
     assert wp.listy("1250年 創建\n1333年 焼失\n1600年 再建。")
 
 
+def test_a_reading_with_an_english_name_is_left_out():
+    assert wp.clean("浅草公会堂（あさくさこうかいどう、英語：Asakusa Public Hall）は、公会堂である。") == "浅草公会堂は、公会堂である。"
+
+
 def test_coordinates_at_a_lead_s_start_are_left_out():
     assert wp.clean("北緯35度42分45.3秒 東経139度47分42.9秒浅草公会堂は、台東区立の公会堂である。") == "浅草公会堂は、台東区立の公会堂である。"
     assert wp.clean("北緯35度13分 東経139度6分早雲寺は寺院。") == "早雲寺は寺院。"

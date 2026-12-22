@@ -202,7 +202,7 @@ class S3Store:
 
 def quick_get(api: str) -> gs.Get:
     """Fewer tries than the batch's: the app is waiting (API-AI-RELAY)."""
-    return lambda params: wd.http_get(params, retries=2, api=api)
+    return lambda params: wd.http_get(params, retries=2, api=api, first_wait=2.0)
 
 
 def handler(event: dict, context=None) -> dict:

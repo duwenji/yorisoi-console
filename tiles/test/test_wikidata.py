@@ -190,6 +190,20 @@ class Answer:
         return False
 
 
+def test_a_too_busy_search_is_waited_for_and_asked_again(monkeypatch):
+    slept = []
+    answers = [{"error": {"code": "cirrussearch-too-busy-error"}}, {"query": {"geosearch": []}}, {"error": {"code": "cirrussearch-too-busy-error"}}]
+    monkeypatch.setattr(wd.urllib.request, "urlopen", lambda req, timeout: Answer(answers.pop(0)))
+    monkeypatch.setattr(wd.time, "sleep", slept.append)
+    assert wd.http_get({"action": "query"}, retries=2, first_wait=2.0) == {"query": {"geosearch": []}}
+    assert slept == [2.0]
+    try:
+        wd.http_get({"action": "query"}, retries=1)
+        raise AssertionError("no error")
+    except IOError as e:
+        assert "cirrussearch-too-busy-error" in str(e)
+
+
 def test_the_query_service_lag_is_not_waited_for_but_the_databases_is(monkeypatch):
     asked, slept = [], []
     answers = [
