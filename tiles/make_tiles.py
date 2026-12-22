@@ -43,6 +43,7 @@ from shapely.geometry import LineString, MultiPolygon, Polygon, box
 from shapely.prepared import prep
 
 import events as ev
+import boards as bd
 import municipal as mu
 import places as pl
 import refs as rf
@@ -90,11 +91,18 @@ ERRAND_SHOP = (
     {"confectionery", "pastry", "bakery", "supermarket", "drugstore", "chemist", "department_store", "mall"}
     | SHOP_VALUES["food_shop"] | SHOP_VALUES["crafts"] | SHOP_VALUES["shop"]
 )
-# The tags an errand keeps: what it is, its name, and what a request's conditions and the fixed line read (F-4).
+# The tags an errand keeps: what it is, its name, what a request's conditions and the fixed line read, and what the
+# introduction of the place and the words on arriving tell (F-4, F-28, F-32). `payment:*` is every tag so begun.
 ERRAND_TAGS = {
     "name", "name:ja", "name:en", "amenity", "shop", "railway", "public_transport", "brand",
     "cuisine", "opening_hours", "wheelchair", "outdoor_seating", "takeaway", "smoking",
+    "toilets", "toilets:wheelchair", "website", "description", "start_date", "operator",
 }
+ERRAND_TAG_PREFIXES = ("payment:",)
+
+
+def errand_tag(key: str) -> bool:
+    return key in ERRAND_TAGS or key.startswith(ERRAND_TAG_PREFIXES)
 
 
 def is_errand(t: dict) -> bool:
@@ -281,13 +289,26 @@ class Wanted:
     member_ways: list[int] = field(default_factory=list)
     member_nodes: list[int] = field(default_factory=list)
     errand: bool = False
+    # A board's last edit's date (`YYYY-MM-DD`), its text's 取った日 (REQ-SPOT-REFERENCES F-28); "" when the data has none.
+    edited: str = ""
 
 
 ERRAND_ONLY = ("errand", None)
+# An information board with a text, for the `refs` layer only (REQ-SPOT-REFERENCES F-28).
+BOARD = ("board", None)
 
 
 def tags_of(o) -> dict:
     return {t.k: t.v for t in o.tags}
+
+
+def edited(o) -> str:
+    """The element's last edit's date, or "" when the extract has no times."""
+    try:
+        ts = o.timestamp
+    except Exception:  # noqa: BLE001 - an extract without metadata
+        return ""
+    return ts.strftime("%Y-%m-%d") if ts is not None and ts.year > 1970 else ""
 
 
 def read(pbf: Path) -> tuple[list[Wanted], list[tuple[float, float]]]:
@@ -327,6 +348,8 @@ def read(pbf: Path) -> tuple[list[Wanted], list[tuple[float, float]]]:
             what, errand = classify(t), is_errand(t)
             if what is not None or errand:
                 found.append(Wanted("node", o.id, t, what or ERRAND_ONLY, *here, errand=errand))
+            elif bd.is_board(t):
+                found.append(Wanted("node", o.id, t, BOARD, *here, edited=edited(o)))
         else:
             try:
                 coords = [(n.location.lat, n.location.lon) for n in o.nodes]
@@ -343,6 +366,8 @@ def read(pbf: Path) -> tuple[list[Wanted], list[tuple[float, float]]]:
                 w.lines = [coords]
                 w.closed = len(o.nodes) > 2 and o.nodes[0].ref == o.nodes[-1].ref
                 found.append(w)
+            elif bd.is_board(t):
+                found.append(Wanted("way", o.id, t, BOARD, *center(coords), edited=edited(o)))
 
     for w in relations:
         w.lines = [member_ways[ref] for ref in w.member_ways if member_ways.get(ref)]
@@ -358,7 +383,8 @@ def read(pbf: Path) -> tuple[list[Wanted], list[tuple[float, float]]]:
 
 
 def scan_ids(pbf: Path) -> set[str]:
-    """The Wikidata items of the spots, read without positions (quick, so they can be fetched while `read` runs)."""
+    """The Wikidata items of the spots and the errands (REQ-WIKIDATA F-31), read without positions (quick, so they can be
+    fetched while `read` runs)."""
     ids: set[str] = set()
     kinds = {osmium.osm.NODE: "node", osmium.osm.WAY: "way", osmium.osm.RELATION: "relation"}
     for o in osmium.FileProcessor(str(pbf), osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION):
@@ -366,7 +392,7 @@ def scan_ids(pbf: Path) -> set[str]:
             continue
         t = tags_of(o)
         osm_type = "node" if o.is_node() else "way" if o.is_way() else "relation"
-        if classify(t, osm_type) == ("spot", None) and (i := wd.wikidata_id(t)):
+        if (classify(t, osm_type) == ("spot", None) or is_errand(t)) and (i := wd.wikidata_id(t)):
             ids.add(i)
     return ids
 
@@ -403,10 +429,15 @@ def element(w: Wanted, state: wd.State | None = None) -> dict:
     return out
 
 
-def errand_element(w: Wanted) -> dict:
-    """An element of the errands layer: where it is and the tags a request reads (F-4)."""
-    tags = {k: v for k, v in sorted(w.tags.items()) if k in ERRAND_TAGS}
-    return {"id": f"{w.type}/{w.id}", "lat": round(w.lat, 5), "lon": round(w.lon, 5), "tags": tags}
+def errand_element(w: Wanted, state: wd.State | None = None) -> dict:
+    """An element of the errands layer: where it is, the tags a request reads (F-4), and its Wikidata values as a
+    spot's (REQ-WIKIDATA F-31)."""
+    tags = {k: v for k, v in sorted(w.tags.items()) if errand_tag(k)}
+    out = {"id": f"{w.type}/{w.id}", "lat": round(w.lat, 5), "lon": round(w.lon, 5), "tags": tags}
+    if state is not None and (i := wd.wikidata_id(w.tags)):
+        if values := wd.values(state.items.get(i), state.labels, extent(w)):
+            out["wikidata"] = values
+    return out
 
 
 def order(e: dict) -> tuple[int, int]:
@@ -470,15 +501,25 @@ def make(
     with_wikidata = 0
     spot_titles: list[tuple[str, float, float, str]] = []
     named_spots: list[mu.Spot] = []
+    boards: list[bd.Board] = []
+    spot_points: list[tuple[str, float, float]] = []
+    errands_with_wikidata = 0
     for w in found:
+        if w.what == BOARD:
+            boards.append(bd.Board(f"{w.type}/{w.id}", w.lat, w.lon, w.tags, w.edited))
+            continue
         if w.errand:
-            tiles[encode(w.lat, w.lon)]["errands"].append(errand_element(w))
+            e = errand_element(w, state)
+            errands_with_wikidata += "wikidata" in e
+            tiles[encode(w.lat, w.lon)]["errands"].append(e)
         if w.what == ERRAND_ONLY:
             continue
         bucket = {"facility": "facilities", "spot": "spots", "shop": "shops"}[w.what[0]]
         e = element(w, state)
         with_wikidata += "wikidata" in e
         tiles[encode(w.lat, w.lon)][bucket].append(e)
+        if w.what[0] == "spot":
+            spot_points.append((e["id"], w.lat, w.lon))
         if w.what[0] == "spot" and (title := rf.spot_title(w.tags, e.get("wikidata"))):
             spot_titles.append((e["id"], w.lat, w.lon, title))
         if lists is not None and w.what[0] == "spot" and (keys := mu.spot_keys(w.tags)):
@@ -491,7 +532,7 @@ def make(
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = {"osmTimestamp": timestamp, "generatedAt": generated, "tiles": {}, "counts": defaultdict(int)}
     if report is not None:
-        manifest["wikidata"] = {**report.as_dict(), "spots": with_wikidata}
+        manifest["wikidata"] = {**report.as_dict(), "spots": with_wikidata, "errands": errands_with_wikidata}
     if readings_report is not None:
         manifest["places"] = readings_report
     for h in sorted(hashes):
@@ -525,7 +566,8 @@ def make(
     if events:
         timed("write_events", lambda: write_events(out, found, collected, failure, timestamp, generated, manifest))
     found_lists = (lists, lists_failure, named_spots)
-    articles = write_refs(out, spot_titles, areas, state, wikipedia, generated, manifest, found_lists) if wikipedia else None
+    found_boards = (boards, spot_points, timestamp[:10])
+    articles = write_refs(out, spot_titles, areas, state, wikipedia, generated, manifest, found_lists, found_boards) if wikipedia else None
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     if state is not None:
         manifest["_state"] = state
@@ -542,11 +584,14 @@ def write_refs(
     out: Path, spot_titles: list[tuple[str, float, float, str]], areas: list[rf.Area], state: "wd.State | None",
     wikipedia: "Callable[[dict[str, bool]], tuple[wp.State, wp.Report]]", generated: str, manifest: dict,
     lists: "tuple[mu.Collected | None, str | None, list[mu.Spot]]" = (None, None, []),
+    boards: "tuple[list[bd.Board], list[tuple[str, float, float]], str]" = ([], [], ""),
 ) -> "wp.State | None":
     """The `refs` layer (API-SPOT-TILES ST-15) and what the operator is told; on a failure, only that (last week's layer stays).
     The articles to keep for next week, unless they are last week's (F-5). [lists] are the municipalities' rows, why they
-    couldn't be had, and the spots to tie them to (REQ-SPOT-REFERENCES F-8)."""
+    couldn't be had, and the spots to tie them to (REQ-SPOT-REFERENCES F-8). [boards] are the information boards, the
+    spots' positions and the data's date, for the boards' texts (F-28)."""
     collected, lists_failure, named_spots = lists
+    board_list, spot_points, data_date = boards
     try:
         area_titles = [(a, t) for a in areas if (t := rf.area_title(a, state))]
         titles = {t: True for _, t in area_titles} | {t: False for *_, t in spot_titles}
@@ -555,13 +600,17 @@ def write_refs(
         if collected is not None:
             where = {sid: (lat, lon) for sid, lat, lon, _ in named_spots}
             municipal = {sid: (*where[sid], es) for sid, es in mu.match(collected, named_spots).items()}
+        by_board, board_report = bd.attach(board_list, spot_points, data_date)
+        points = {sid: (lat, lon) for sid, lat, lon in spot_points}
+        for sid, es in by_board.items():
+            municipal.setdefault(sid, (*points[sid], []))[2].extend(es)
         layer, built = timed("refs_layer", lambda: rf.layer(spot_titles, area_titles, articles, encode, municipal))
         manifest["refsTiles"] = timed("write_refs", lambda: rf.write(out, layer, generated, built))
     except Exception as e:  # noqa: BLE001 - the spot tiles go on without the refs
         manifest["refs"] = {"failed": f"{type(e).__name__}: {e}"}
         return None
     lists_report = collected.report.as_dict() if collected is not None else {"failed": lists_failure} if lists_failure else None
-    manifest["refs"] = {"wikipedia": report.as_dict(), **({"municipal": lists_report} if lists_report else {}), **built.as_dict()}
+    manifest["refs"] = {"wikipedia": report.as_dict(), **({"municipal": lists_report} if lists_report else {}), "boards": board_report.as_dict(), **built.as_dict()}
     return None if report.stale else articles
 
 
