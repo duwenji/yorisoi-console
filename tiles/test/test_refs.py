@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+import geosearch as gs
 import make_tiles
 import municipal as mu
 import refs as rf
@@ -149,6 +150,28 @@ def test_when_the_articles_fail_the_tiles_go_on(tmp_path):
     m = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-12-13T00:00:00Z", fetch, wikipedia=broken)
     assert "refsTiles" not in m and m["refs"]["failed"].startswith("OSError")
     assert (tmp_path / "site" / "v1" / "base" / "xn70z.json").is_file()
+
+
+def test_the_spots_without_an_article_are_searched_by_place_and_their_articles_read(tmp_path):
+    """REQ-SPOT-REFERENCES F-26: the finder gets the named spots F-1 gave no article; what it finds is read like the rest."""
+    poly = tmp_path / "area.poly"
+    poly.write_text(POLY, encoding="utf-8")
+    given: list = []
+
+    def by_place(spots):
+        given.extend(spots)
+        report = gs.Report(spots=len(spots), found=1, samples=[{"spot": "way/200", "title": "鎌倉街道"}])
+        return {"way/200": "鎌倉街道"}, gs.State(cells={"1,2": {"at": "2026-12-13", "hits": []}}), report
+
+    ASKED.clear()
+    m = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-12-13T00:00:00Z", fetch, wikipedia=articles, geosearch=by_place)
+    assert "node/1" not in {sid for sid, *_ in given}, "the shrine has its article"
+    assert {"way/200"} <= {sid for sid, *_ in given} and all("name" in spot[3] for spot in given)
+    assert ASKED[0]["鎌倉街道"] is False, "a spot's article: with its legend"
+    assert refs_tiles(tmp_path / "site")["xn70z"]["spots"]["way/200"][0]["title"] == "鎌倉街道"
+    assert m["refs"]["geosearch"]["found"] == 1 and m["refs"]["geosearch"]["samples"][0]["spot"] == "way/200"
+    assert m["_geosearchState"].cells == {"1,2": {"at": "2026-12-13", "hits": []}}
+    assert json.loads((tmp_path / "site" / "manifest.json").read_text(encoding="utf-8"))["refs"]["geosearch"]["found"] == 1
 
 
 def test_a_spot_without_an_item_uses_its_tag_and_one_with_an_item_only_the_item():
