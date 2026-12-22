@@ -45,6 +45,7 @@ from shapely.prepared import prep
 import events as ev
 import boards as bd
 import municipal as mu
+import geosearch as gs
 import places as pl
 import refs as rf
 import wikidata as wd
@@ -461,13 +462,14 @@ def make(
     places: "Callable[[], tuple[dict[str, list[dict]], dict]] | None" = None,
     wikipedia: "Callable[[dict[str, bool]], tuple[wp.State, wp.Report]] | None" = None,
     municipal: "mu.Collect | None" = None,
+    geosearch: "Callable[[list[gs.Spot]], tuple[dict[str, str], gs.State, gs.Report]] | None" = None,
 ) -> dict:
     """The tiles; [wikidata] brings the items of the spots' ids up to date (REQ-WIKIDATA F-7b: while `read` runs),
     [events] collects the local events (REQ-LOCAL-EVENTS F-6a: while `read` runs too), [places] gives
     each tile's towns' readings and their report, and [wikipedia] brings the articles of the spots and the
     towns, rivers and roads up to date for the `refs` layer (API-SPOT-TILES ST-15, after the Wikidata items:
     they name the articles), and [municipal] collects the municipalities' 観光施設一覧, 文化財一覧 and 公園一覧 for it too
-    (REQ-SPOT-REFERENCES F-6〜F-10)."""
+    (REQ-SPOT-REFERENCES F-6〜F-10), and [geosearch] finds by place the articles of the spots without one (F-26)."""
     state, report = None, None
     collected, failure = None, None
     readings, readings_report = {}, None
@@ -500,6 +502,7 @@ def make(
     tiles: dict[str, dict[str, list]] = defaultdict(lambda: {"spots": [], "facilities": [], "shops": [], "signals": [], "errands": []})
     with_wikidata = 0
     spot_titles: list[tuple[str, float, float, str]] = []
+    untitled: list[gs.Spot] = []
     named_spots: list[mu.Spot] = []
     boards: list[bd.Board] = []
     spot_points: list[tuple[str, float, float]] = []
@@ -522,6 +525,8 @@ def make(
             spot_points.append((e["id"], w.lat, w.lon))
         if w.what[0] == "spot" and (title := rf.spot_title(w.tags, e.get("wikidata"))):
             spot_titles.append((e["id"], w.lat, w.lon, title))
+        elif geosearch and w.what[0] == "spot" and "name" in w.tags:
+            untitled.append((e["id"], w.lat, w.lon, w.tags, extent(w)))
         if lists is not None and w.what[0] == "spot" and (keys := mu.spot_keys(w.tags)):
             named_spots.append((e["id"], w.lat, w.lon, keys))
     for lat, lon in sorted(signals):
@@ -567,12 +572,16 @@ def make(
         timed("write_events", lambda: write_events(out, found, collected, failure, timestamp, generated, manifest))
     found_lists = (lists, lists_failure, named_spots)
     found_boards = (boards, spot_points, timestamp[:10])
-    articles = write_refs(out, spot_titles, areas, state, wikipedia, generated, manifest, found_lists, found_boards) if wikipedia else None
+    kept_by_place: list[gs.State] = []
+    found_by_place = (untitled, geosearch, kept_by_place)
+    articles = write_refs(out, spot_titles, areas, state, wikipedia, generated, manifest, found_lists, found_boards, found_by_place) if wikipedia else None
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     if state is not None:
         manifest["_state"] = state
     if articles is not None:
         manifest["_refsState"] = articles
+    if kept_by_place:
+        manifest["_geosearchState"] = kept_by_place[0]
     if lists is not None and "refsTiles" in manifest:
         manifest["_municipalState"] = lists.state
     if collected is not None and "eventTiles" in manifest:
@@ -585,13 +594,25 @@ def write_refs(
     wikipedia: "Callable[[dict[str, bool]], tuple[wp.State, wp.Report]]", generated: str, manifest: dict,
     lists: "tuple[mu.Collected | None, str | None, list[mu.Spot]]" = (None, None, []),
     boards: "tuple[list[bd.Board], list[tuple[str, float, float]], str]" = ([], [], ""),
+    by_place: "tuple[list[gs.Spot], Callable | None, list[gs.State]]" = ([], None, []),
 ) -> "wp.State | None":
     """The `refs` layer (API-SPOT-TILES ST-15) and what the operator is told; on a failure, only that (last week's layer stays).
     The articles to keep for next week, unless they are last week's (F-5). [lists] are the municipalities' rows, why they
     couldn't be had, and the spots to tie them to (REQ-SPOT-REFERENCES F-8). [boards] are the information boards, the
-    spots' positions and the data's date, for the boards' texts (F-28)."""
+    spots' positions and the data's date, for the boards' texts (F-28). [by_place] are the spots without an article and
+    what finds theirs by place (F-26), and where to put what it keeps for next week."""
     collected, lists_failure, named_spots = lists
     board_list, spot_points, data_date = boards
+    untitled, geosearch, kept_by_place = by_place
+    place_report = None
+    if geosearch is not None:
+        try:
+            found, kept, place_report = timed("geosearch", lambda: geosearch(untitled))
+            where = {sid: (lat, lon) for sid, lat, lon, *_ in untitled}
+            spot_titles = spot_titles + [(sid, *where[sid], t) for sid, t in found.items()]
+            kept_by_place.append(kept)
+        except Exception as e:  # noqa: BLE001 - the refs go on with the articles F-1 names
+            place_report = {"failed": f"{type(e).__name__}: {e}"}
     try:
         area_titles = [(a, t) for a in areas if (t := rf.area_title(a, state))]
         titles = {t: True for _, t in area_titles} | {t: False for *_, t in spot_titles}
@@ -610,7 +631,11 @@ def write_refs(
         manifest["refs"] = {"failed": f"{type(e).__name__}: {e}"}
         return None
     lists_report = collected.report.as_dict() if collected is not None else {"failed": lists_failure} if lists_failure else None
-    manifest["refs"] = {"wikipedia": report.as_dict(), **({"municipal": lists_report} if lists_report else {}), "boards": board_report.as_dict(), **built.as_dict()}
+    places = place_report.as_dict() if isinstance(place_report, gs.Report) else place_report
+    manifest["refs"] = {
+        "wikipedia": report.as_dict(), **({"municipal": lists_report} if lists_report else {}), "boards": board_report.as_dict(),
+        **({"geosearch": places} if places else {}), **built.as_dict(),
+    }
     return None if report.stale else articles
 
 
@@ -675,6 +700,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--isj-cache", default=None, help="where the 位置参照情報 zips are kept: a folder or s3://<bucket>/<prefix>")
     p.add_argument("--wikipedia-state", default=None, help="where the fetched Wikipedia articles are kept: a file or s3://<bucket>/<key>")
     p.add_argument("--municipal-state", default=None, help="where the fetched 観光施設一覧, 文化財一覧 and 公園一覧 are kept (with --wikipedia-state): a file or s3://<bucket>/<key>")
+    p.add_argument("--geosearch-state", default=None, help="where the articles found by place are kept (with --wikipedia-state): a file or s3://<bucket>/<key>")
     p.add_argument("--places-state", default=None, help="where last week's towns' readings and the postal code data are kept: a folder or s3://<bucket>/<prefix>")
     p.add_argument(
         "--prefectures", type=int, nargs="*", default=None,
@@ -706,7 +732,14 @@ def main(argv: list[str]) -> None:
     if a.wikipedia_state and a.municipal_state:
         config = json.loads(a.events_config.read_text(encoding="utf-8"))
         lists = lambda: mu.collect(config, mu.State.from_json(load(a.municipal_state)), ev.Http().get, prefectures=only)  # noqa: E731
-    m = make(a.pbf, a.poly, a.out, ts, fetch, collect, name, articles, lists)
+    by_place = None
+    if a.wikipedia_state and a.geosearch_state:
+        known = gs.State.from_json(load(a.geosearch_state))
+        by_place = lambda spots: gs.Finder().find(spots, known)  # noqa: E731
+    m = make(a.pbf, a.poly, a.out, ts, fetch, collect, name, articles, lists, by_place)
+    if a.geosearch_state and "_geosearchState" in m:
+        save(a.geosearch_state, m.pop("_geosearchState").to_json())
+    m.pop("_geosearchState", None)
     if a.municipal_state and "_municipalState" in m:
         save(a.municipal_state, m.pop("_municipalState").to_json())
     m.pop("_municipalState", None)

@@ -55,7 +55,7 @@ rm -rf out
 # API-SPOT-TILES「町名の読み」, REQ-SPOT-REFERENCES F-6).
 python /app/make_tiles.py filtered.osm.pbf japan.poly out --timestamp "$timestamp"   --wikidata-state "s3://$BUCKET/_state/wikidata.json.gz"   --events-state "s3://$BUCKET/_state/events.json.gz" --isj-cache "s3://$BUCKET/_state/isj" \
   --places-state "s3://$BUCKET/_state/places" --wikipedia-state "s3://$BUCKET/_state/wikipedia.json.gz" \
-  --municipal-state "s3://$BUCKET/_state/municipal.json.gz" ${PREFECTURES:+--prefectures $PREFECTURES}
+  --municipal-state "s3://$BUCKET/_state/municipal.json.gz" --geosearch-state "s3://$BUCKET/_state/geosearch.json.gz" ${PREFECTURES:+--prefectures $PREFECTURES}
 
 # The municipalities' representative points from the same 位置参照情報 (platform AGENT A-14); a
 # prefecture that can't be had keeps last week's file.
