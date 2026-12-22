@@ -1,13 +1,14 @@
 """The refs layer (platform API-SPOT-TILES ST-15・ST-16, REQ-RICH-TALK F-5〜F-8) from the hand-made extract."""
 
+import gzip
 import json
 from pathlib import Path
 
 import pytest
 
-import geosearch as gs
 import make_tiles
 import municipal as mu
+import on_request as orq
 import refs as rf
 import wikidata as wd
 import wikipedia as wp
@@ -140,6 +141,25 @@ def test_the_refs_hash_leaves_the_time_out(made, tmp_path):
     assert again["refsTiles"] == manifest["refsTiles"]
 
 
+def test_the_articles_the_relay_found_are_kept_up_to_date_like_the_rest(tmp_path):
+    """REQ-SPOT-REFERENCES F-34: an article found by request is read again and put in the layer; a spot with its own article keeps it."""
+    poly = tmp_path / "area.poly"
+    poly.write_text(POLY, encoding="utf-8")
+    kept = tmp_path / "on-request"
+    kept.mkdir()
+    (kept / "xn70z.json").write_bytes(gzip.compress(json.dumps({"spots": {
+        "way/200": {"status": "found", "title": "鎌倉街道"}, "node/1": {"status": "found", "title": "別の記事"},
+        "node/7": {"status": "removed", "title": "鎌倉街道"}, "node/8": {"status": "none"},
+    }}).encode()))
+    found = orq.found_titles(make_tiles.load_all(str(kept)))
+    assert found == {"node/1": ("xn70z", "別の記事"), "way/200": ("xn70z", "鎌倉街道")}
+    ASKED.clear()
+    m = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-12-13T00:00:00Z", fetch, wikipedia=articles, on_request=found)
+    assert ASKED[0]["鎌倉街道"] is False and "別の記事" not in ASKED[0], "the shrine keeps its item's article"
+    assert refs_tiles(tmp_path / "site")["xn70z"]["spots"]["way/200"][0]["title"] == "鎌倉街道"
+    assert m["refs"]["onRequest"] == {"kept": 2, "spots": 1}
+
+
 def test_when_the_articles_fail_the_tiles_go_on(tmp_path):
     poly = tmp_path / "area.poly"
     poly.write_text(POLY, encoding="utf-8")
@@ -150,28 +170,6 @@ def test_when_the_articles_fail_the_tiles_go_on(tmp_path):
     m = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-12-13T00:00:00Z", fetch, wikipedia=broken)
     assert "refsTiles" not in m and m["refs"]["failed"].startswith("OSError")
     assert (tmp_path / "site" / "v1" / "base" / "xn70z.json").is_file()
-
-
-def test_the_spots_without_an_article_are_searched_by_place_and_their_articles_read(tmp_path):
-    """REQ-SPOT-REFERENCES F-26: the finder gets the named spots F-1 gave no article; what it finds is read like the rest."""
-    poly = tmp_path / "area.poly"
-    poly.write_text(POLY, encoding="utf-8")
-    given: list = []
-
-    def by_place(spots):
-        given.extend(spots)
-        report = gs.Report(spots=len(spots), found=1, samples=[{"spot": "way/200", "title": "鎌倉街道"}])
-        return {"way/200": "鎌倉街道"}, gs.State(cells={"1,2": {"at": "2026-12-13", "hits": []}}), report
-
-    ASKED.clear()
-    m = make_tiles.make(HERE / "fixture.osm", poly, tmp_path / "site", "2026-12-13T00:00:00Z", fetch, wikipedia=articles, geosearch=by_place)
-    assert "node/1" not in {sid for sid, *_ in given}, "the shrine has its article"
-    assert {"way/200"} <= {sid for sid, *_ in given} and all("name" in spot[3] for spot in given)
-    assert ASKED[0]["鎌倉街道"] is False, "a spot's article: with its legend"
-    assert refs_tiles(tmp_path / "site")["xn70z"]["spots"]["way/200"][0]["title"] == "鎌倉街道"
-    assert m["refs"]["geosearch"]["found"] == 1 and m["refs"]["geosearch"]["samples"][0]["spot"] == "way/200"
-    assert m["_geosearchState"].cells == {"1,2": {"at": "2026-12-13", "hits": []}}
-    assert json.loads((tmp_path / "site" / "manifest.json").read_text(encoding="utf-8"))["refs"]["geosearch"]["found"] == 1
 
 
 def test_a_spot_without_an_item_uses_its_tag_and_one_with_an_item_only_the_item():

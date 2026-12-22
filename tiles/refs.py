@@ -19,7 +19,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-import osmium
 
 import places as pl
 import wikidata as wd
@@ -105,6 +104,7 @@ def is_bare_line(tags: dict, osm_type: str) -> bool:
 
 def donor_names(pbf: Path) -> set[str]:
     """The names of the waters a line may take an article from, read without positions."""
+    import osmium  # here, so the relay's function (on_request.py) uses this module without it
     names: set[str] = set()
     for o in osmium.FileProcessor(str(pbf), osmium.osm.WAY | osmium.osm.RELATION):
         if len(o.tags) == 0:
@@ -138,6 +138,7 @@ def _near(a: list[list[tuple[float, float]]], b: list[list[tuple[float, float]]]
 
 def read_areas(pbf: Path) -> list[Area]:
     """The towns, rivers and roads with an article, with their points and lines."""
+    import osmium
     names = donor_names(pbf)
     relations: list[Area] = []
     donors: list[Area] = []
@@ -196,6 +197,7 @@ def read_areas(pbf: Path) -> list[Area]:
 
 def area_wikidata_ids(pbf: Path) -> set[str]:
     """The Wikidata items of the areas, read without positions, so their articles are known with the spots' items."""
+    import osmium
     ids: set[str] = set()
     for o in osmium.FileProcessor(str(pbf), osmium.osm.NODE | osmium.osm.WAY | osmium.osm.RELATION):
         if len(o.tags) == 0 or "wikidata" not in o.tags:
