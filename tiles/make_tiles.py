@@ -466,7 +466,7 @@ def make(
     [events] collects the local events (REQ-LOCAL-EVENTS F-6a: while `read` runs too), [places] gives
     each tile's towns' readings and their report, and [wikipedia] brings the articles of the spots and the
     towns, rivers and roads up to date for the `refs` layer (API-SPOT-TILES ST-15, after the Wikidata items:
-    they name the articles), and [municipal] collects the municipalities' 観光施設一覧 and 文化財一覧 for it too
+    they name the articles), and [municipal] collects the municipalities' 観光施設一覧, 文化財一覧 and 公園一覧 for it too
     (REQ-SPOT-REFERENCES F-6〜F-10)."""
     state, report = None, None
     collected, failure = None, None
@@ -674,7 +674,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--events-config", type=Path, default=Path(__file__).with_name("events_config.json"))
     p.add_argument("--isj-cache", default=None, help="where the 位置参照情報 zips are kept: a folder or s3://<bucket>/<prefix>")
     p.add_argument("--wikipedia-state", default=None, help="where the fetched Wikipedia articles are kept: a file or s3://<bucket>/<key>")
-    p.add_argument("--municipal-state", default=None, help="where the fetched 観光施設一覧 and 文化財一覧 are kept (with --wikipedia-state): a file or s3://<bucket>/<key>")
+    p.add_argument("--municipal-state", default=None, help="where the fetched 観光施設一覧, 文化財一覧 and 公園一覧 are kept (with --wikipedia-state): a file or s3://<bucket>/<key>")
     p.add_argument("--places-state", default=None, help="where last week's towns' readings and the postal code data are kept: a folder or s3://<bucket>/<prefix>")
     p.add_argument(
         "--prefectures", type=int, nargs="*", default=None,

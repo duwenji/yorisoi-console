@@ -20,6 +20,11 @@ HERITAGE = """全国地方公共団体コード,ID,地方公共団体名,名称,
 TOURISM = """都道府県コード又は市区町村コード,NO,都道府県名,市区町村名,名称,名称_カナ,住所,緯度,経度,説明
 472140,1,沖縄県,南風原町,Shrine,シュライン,沖縄県南風原町,139.5506,35.3190,村の祭りの中心となる拝所;旧暦の八月には綱引きが行われ、多くの人でにぎわう。
 """
+# The standard 公園一覧 (F-27): its size with a comma and its opening as a date; a small one with nothing to tell.
+PARK = """都道府県コード又は市区町村コード,NO,都道府県名,市区町村名,名称,名称_カナ,所在地_連結表記,緯度,経度,種別,面積[㎡],開設年月日,説明
+472140,1,沖縄県,南風原町,Park,パーク,,35.3200,139.5490,近隣公園,"12,000.4",1931-04-01,川沿いの桜並木で知られる。
+472140,2,沖縄県,南風原町,小さな広場,,,35.3,139.5,街区公園,300,,
+"""
 NOT_A_LIST = "年度,件数\n2025,3\n"
 
 
@@ -36,8 +41,9 @@ PACKAGES = {
             pkg("haebaru-other", "文化財一覧（その他）", "https://town.example/other.csv", "other-at", "Other (Attribution)")],
     "観光施設": [pkg("haebaru-tourism", "観光施設一覧", "https://town.example/tourism.csv", "cc-by-21-jp", "Creative Commons Attribution 2.1 JP"),
              pkg("haebaru-nc", "観光施設一覧（非営利）", "https://town.example/nc.csv", "cc-by-nc", "Creative Commons Non-Commercial")],
+    "公園": [pkg("haebaru-park", "公園一覧", "https://town.example/park.csv")],
 }
-FILES = {"heritage.csv": HERITAGE, "stats.csv": NOT_A_LIST, "other.csv": HERITAGE, "tourism.csv": TOURISM, "nc.csv": TOURISM}
+FILES = {"heritage.csv": HERITAGE, "stats.csv": NOT_A_LIST, "other.csv": HERITAGE, "tourism.csv": TOURISM, "nc.csv": TOURISM, "park.csv": PARK}
 
 
 class Server:
@@ -71,7 +77,9 @@ def collected(server=None, state=None):
 
 def test_only_the_lists_with_a_known_cc_by_cc0_or_pdl_are_read():
     c = collected()
-    assert sorted(c.state.datasets) == ["https://town.example/heritage.csv", "https://town.example/stats.csv", "https://town.example/tourism.csv"]
+    assert sorted(c.state.datasets) == [
+        "https://town.example/heritage.csv", "https://town.example/park.csv", "https://town.example/stats.csv", "https://town.example/tourism.csv",
+    ]
     assert c.report.skipped["municipal-heritage:license"] == 1 and c.report.skipped["municipal-tourism:license"] == 1
     assert c.report.skipped["municipal-heritage:not_standard"] == 1, "a dataset of counts isn't a list"
     assert mu.license_of({"license_id": "cc-by", "license_title": "Creative Commons Attribution"}) == "CC-BY", "no version to name"
@@ -140,3 +148,17 @@ def test_a_list_that_can_t_be_fetched_is_used_once_more():
     assert [e["source"] for e in mu.match(again, SPOTS)["node/1"]] == ["municipal-heritage", "municipal-tourism"]
     third = collected(Server(down={"heritage.csv"}), again.state)
     assert [e["source"] for e in mu.match(third, SPOTS)["node/1"]] == ["municipal-tourism"]
+
+
+def test_a_park_s_opening_and_size_go_before_its_description_and_one_with_nothing_to_tell_isn_t_used():
+    """REQ-SPOT-REFERENCES F-27."""
+    c = collected()
+    park = mu.match(c, [("way/200", 35.3201, 139.5491, mu.spot_keys({"name": "Park"}))])["way/200"]
+    assert park == [{
+        "source": "municipal-park", "part": "summary", "text": "開設 1931年。面積 12,000 平方メートル。川沿いの桜並木で知られる。",
+        "title": "公園一覧", "publisher": "沖縄県南風原町", "url": "https://cat.example/dataset/haebaru-park", "license": "CC-BY-4.0",
+        "retrieved": "2026-12-13",
+    }]
+    assert c.report.rows["municipal-park:short"] == 1
+    assert mu.park_facts({"opened": "昭和6年", "area": "なし"}) == ""
+

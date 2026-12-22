@@ -57,7 +57,8 @@ def test_the_articles_asked_are_the_spots_and_the_areas(made):
     _, manifest = made
     # The shrine by its item's article; the town and the road by their tags; the river by its item; not the ward or the nameless town.
     assert ASKED == [{"鶴岡八幡宮": False, "雪ノ下 (鎌倉市)": True, "滑川 (神奈川県)": True, "鎌倉街道": True}]
-    assert manifest["refs"]["spots"] == 1 and manifest["refs"]["areas"] == 3
+    # The shrine, and the park by the 公園一覧 (F-27).
+    assert manifest["refs"]["spots"] == 2 and manifest["refs"]["areas"] == 3
 
 
 def test_a_spot_s_text_is_in_its_own_tile(made):
@@ -77,8 +78,9 @@ def test_a_spot_s_text_is_in_its_own_tile(made):
 def test_the_operator_is_told_what_the_lists_gave(made):
     _, manifest = made
     told = manifest["refs"]["municipal"]
-    assert told["datasets"] == 3 and told["rows"]["municipal-heritage:matched"] == 1 and told["rows"]["municipal-tourism:matched"] == 1
-    assert manifest["refs"]["parts"]["municipal-heritage"] == 1
+    assert told["datasets"] == 4 and told["rows"]["municipal-heritage:matched"] == 1 and told["rows"]["municipal-tourism:matched"] == 1
+    assert told["rows"]["municipal-park:matched"] == 1
+    assert manifest["refs"]["parts"]["municipal-heritage"] == 1 and manifest["refs"]["parts"]["municipal-park"] == 1
     assert "_municipalState" in manifest
 
 

@@ -1,5 +1,5 @@
-"""The municipalities' 観光施設一覧 and 文化財一覧 for the `refs` layer (platform REQ-SPOT-REFERENCES F-6〜F-10,
-API-SPOT-TILES「参考の文章の層」).
+"""The municipalities' 観光施設一覧, 文化財一覧 and 公園一覧 for the `refs` layer (platform REQ-SPOT-REFERENCES F-6〜F-10,
+F-27, API-SPOT-TILES「参考の文章の層」).
 
 Runs inside the weekly batch like the local events (`events.py`):
 
@@ -32,8 +32,8 @@ import wikipedia as wp
 LIMIT = 300
 NEAR_M = 200.0
 PAGE = 100
-# The two lists, by the word their titles have (F-6); the heritage first, as the tiles order them.
-SOURCES = {"municipal-heritage": "文化財", "municipal-tourism": "観光施設"}
+# The lists, by the word their titles have (F-6, F-27); the heritage first, as the tiles order them.
+SOURCES = {"municipal-heritage": "文化財", "municipal-tourism": "観光施設", "municipal-park": "公園"}
 # Japan, for a position that is on land at all; a row whose 緯度 and 経度 are the wrong way round is read turned.
 LAT, LON = (20.0, 46.0), (122.0, 154.0)
 
@@ -50,7 +50,16 @@ COLUMNS: dict[str, tuple[str, ...]] = {
     "prefecture": ("所在地都道府県", "都道府県名"),
     "city": ("所在地市区町村", "市区町村名"),
 }
-REQUIRED = {"municipal-heritage": ("name", "lat", "lon"), "municipal-tourism": ("name", "lat", "lon", "description")}
+# Columns found by how their names begin: the versions write 面積[㎡], 面積（㎡）, 開設年, 開設年月日 (F-27).
+PREFIX_COLUMNS = {"area": "面積", "opened": "開設"}
+REQUIRED = {
+    "municipal-heritage": ("name", "lat", "lon"), "municipal-tourism": ("name", "lat", "lon", "description"),
+    "municipal-park": ("name", "lat", "lon"),
+}
+# A park's list may have no description: what it was opened and how large it is tell enough (F-27).
+NEEDS_TEXT = {"municipal-heritage", "municipal-tourism"}
+YEAR = re.compile(r"(1[89]\d\d|20\d\d)")
+NUMBER = re.compile(r"\d+(?:\.\d+)?")
 TAIL = re.compile(r"(?:の碑|之碑|碑|跡地|跡|址)$")
 NONE = {f"{v}。" for v in er.NONE if v}
 CONTACT = re.compile(f"{wp.URL.pattern}|{wp.MAIL.pattern}|{wp.PHONE.pattern}|問い?合わ?せ|TEL|電話")
@@ -135,7 +144,10 @@ def read_rows(text: str, source: str) -> list[dict[str, str]] | None:
     except (StopIteration, csv.Error):
         return None
     where = {key: next((header.index(column(n)) for n in names if column(n) in header), None) for key, names in COLUMNS.items()}
-    if any(where[k] is None for k in REQUIRED[source]) or (where["description"] is None and where["abstract"] is None):
+    where |= {key: next((i for i, h in enumerate(header) if h.startswith(column(p))), None) for key, p in PREFIX_COLUMNS.items()}
+    if any(where[k] is None for k in REQUIRED[source]):
+        return None
+    if source in NEEDS_TEXT and where["description"] is None and where["abstract"] is None:
         return None
     rows = []
     for cells in reader:
@@ -164,8 +176,23 @@ def sentence(s: str) -> str:
     return f"{s}。" if s and s[-1] not in "。！？!?" else s
 
 
+def park_facts(row: dict[str, str]) -> str:
+    """「開設 1931年。面積 12,000 平方メートル。」 of a park's row, what of it the row has (F-27)."""
+    out = ""
+    if (y := YEAR.search(row.get("opened", ""))) is not None:
+        out += f"開設 {y.group(1)}年。"
+    if (n := NUMBER.search(row.get("area", "").replace(",", ""))) is not None and float(n.group(0)) > 0:
+        out += f"面積 {round(float(n.group(0))):,} 平方メートル。"
+    return out
+
+
 def text_of(row: dict[str, str], source: str) -> str | None:
-    """The entry's text: the description (the heritage's 概要 and 説明 joined), its class in front, cut at 300 (F-9)."""
+    """The entry's text: the description (the heritage's 概要 and 説明 joined), its class in front, cut at 300 (F-9);
+    a park's opening and size before its description (F-27)."""
+    if source == "municipal-park":
+        description = sentence(row.get("description", ""))
+        body = park_facts(row) + (description if description not in NONE else "")
+        return wp.cut(body, LIMIT) if len(body) >= wp.MIN_CHARS else None
     parts = [sentence(row.get(k, "")) for k in (("abstract", "description") if source == "municipal-heritage" else ("description",))]
     parts = [p for p in parts if p and p not in NONE]
     if len(parts) == 2 and (parts[0] in parts[1] or parts[1] in parts[0]):
