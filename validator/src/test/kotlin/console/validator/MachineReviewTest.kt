@@ -74,7 +74,8 @@ class MachineReviewTest {
 
     @Test
     fun `the validator's name gives the versions it is built with, so a sample says what rendered it`() {
-        val build = java.io.File("build.gradle.kts").readText()
+        val text = java.io.File("build.gradle.kts").readText()
+        val build = text.replace("\$yorisoi", Regex("""val yorisoi = "([\d.]+)"""").find(text)!!.groupValues[1])
         val used = Regex(""""io\.github\.duwenji\.yorisoi(?:\.(\w+))?:(core-format|prompts):([\d.]+)"""").findAll(build)
             .map { m -> (if (m.groupValues[2] == "prompts") "${m.groupValues[1]} prompts" else m.groupValues[2]) + " " + m.groupValues[3] }
             .toList()
