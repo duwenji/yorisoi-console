@@ -138,7 +138,7 @@ class AgentSamples(
         out.put("sources", JSONArray(input.sources.map { s -> JSONObject().put("name", s.name).put("kind", s.kind.id).put("urls", JSONArray(s.reads.map { it.url })) }))
         record?.let { r ->
             out.put("record", JSONObject().put("calls", r.calls).put("toolCalls", JSONArray(r.toolCalls)).put("refused", JSONArray(r.refused))
-                .put("dropped", JSONArray(r.dropped)).put("budgetCuts", r.budgetCuts).put("ms", r.ms))
+                .put("dropped", JSONArray(r.dropped)).put("budgetCuts", r.budgetCuts).put("outcome", r.outcome).put("ms", r.ms))
         }
         val threads = (outcome as? PrepOutcome.Ready)?.kept?.threads.orEmpty()
         if (threads.isEmpty()) return none((outcome as? PrepOutcome.None)?.why?.name?.lowercase() ?: "nothing")
