@@ -4,7 +4,7 @@ import { b64url } from '@yorisoi-console/protocol';
 import { auditItem, notifyAfter, type Deps } from './deps.js';
 import { fail, ifMatch, json, object, requireOperator, requiredText, text, withEtag, type Request, type Response } from './http.js';
 import { myPublisher, ownedBy, provenKey, transact } from './publisher.js';
-import { get, loadPublisher, page, type Item } from './shared.js';
+import { get, loadPublisher, namesOf, page, type Item } from './shared.js';
 import { ulid } from './util.js';
 
 /**
@@ -166,7 +166,14 @@ export async function listKeyTransfers(deps: Deps, req: Request): Promise<Respon
           IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :t', FilterExpression: '#s = :s', ScanIndexForward: false,
           ExpressionAttributeNames: { '#s': 'state' }, ExpressionAttributeValues: { ':t': 'TRANSFERS', ':s': state },
         });
-  return json(200, { items: items.map(transferView), nextCursor });
+  const names = await namesOf(deps, items.map((i) => `PUB#${String(i.publisherId)}`));
+  return json(200, {
+    items: items.map((i) => {
+      const publisherName = names.get(`PUB#${String(i.publisherId)}`);
+      return { ...transferView(i), ...(publisherName ? { publisherName } : {}) };
+    }),
+    nextCursor,
+  });
 }
 
 async function loadForDecision(deps: Deps, req: Request, states = ['requested']) {

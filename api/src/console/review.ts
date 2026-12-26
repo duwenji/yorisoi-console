@@ -5,7 +5,7 @@ import { unzipSync } from 'fflate';
 import { auditItem, channelMinVersions, collectionMinVersions, notifyAfter, type Deps, type Notice } from './deps.js';
 import { fail, ifMatch, json, object, requireOperator, requiredText, text, withEtag, type Request, type Response } from './http.js';
 import { loadSubmission, submissionView, transact } from './publisher.js';
-import { collectionSubmissionView, collectionView, get, loadChannel, loadCollection, loadCollectionSubmission, loadPublisher, page, type Item } from './shared.js';
+import { collectionSubmissionView, collectionView, get, loadChannel, loadCollection, loadCollectionSubmission, loadPublisher, namesOf, page, type Item } from './shared.js';
 import { PUBLISHER_CHANGE_DAYS } from './transfer.js';
 import { accountIdsOf, granted, notifyUsers, usesOfChannel, usesOfCollection } from './uses.js';
 import { ulid } from './util.js';
@@ -65,7 +65,15 @@ export async function listReviewQueue(deps: Deps, req: Request): Promise<Respons
     ScanIndexForward: true,
   });
   // Channels and collections share the queue (DM-001 M-18); the kind tells them apart.
-  return json(200, { items: items.map((i) => (i.kind === 'collection' ? collectionSubmissionView(i) : submissionView(i))), nextCursor });
+  // A collection's name is in its submission; a channel's is the listed one, so one never approved has none.
+  const names = await namesOf(deps, items.filter((i) => i.kind !== 'collection').map((i) => `CH#${String(i.channelId)}`));
+  return json(200, {
+    items: items.map((i) => {
+      const name = i.kind === 'collection' ? (i.listing as CollectionListing | undefined)?.name : names.get(`CH#${String(i.channelId)}`);
+      return { ...(i.kind === 'collection' ? collectionSubmissionView(i) : submissionView(i)), ...(name ? { name } : {}) };
+    }),
+    nextCursor,
+  });
 }
 
 export async function getSubmissionPackage(deps: Deps, req: Request): Promise<Response> {

@@ -5,6 +5,7 @@ import type { Schemas } from '@yorisoi-console/api-types';
 import { describe, ifMatch } from '../api';
 import { useSession } from '../main';
 import { Empty, ReasonForm, Status, Time, useLoad } from './common';
+import { ENTRY_STATUS } from './labels';
 import { PreReview, reviewFiles } from './pre-review';
 import { ITEMS } from './review';
 import { inLang, otherLangs, type LangText } from '../lang';
@@ -203,6 +204,7 @@ export function CollectionReviewPage() {
   const { collectionId = '', submissionId = '' } = useParams();
   const path = { collectionId, submissionId };
   const sub = useLoad(async () => (await api.GET('/api/collections/{collectionId}/submissions/{submissionId}', { params: { path } })).data, [api, collectionId, submissionId]);
+  const collection = useLoad(async () => (await api.GET('/api/collections/{collectionId}', { params: { path: { collectionId } } })).data, [api, collectionId]);
   const reviews = useLoad(async () => (await api.GET('/api/admin/collections/{collectionId}/submissions/{submissionId}/reviews', { params: { path } })).data, [api, collectionId, submissionId]);
   const account = useLoad(async () => {
     const col = (await api.GET('/api/collections/{collectionId}', { params: { path: { collectionId } } })).data;
@@ -217,7 +219,7 @@ export function CollectionReviewPage() {
   return (
     <section>
       <p><Link to="/review">← 審査の一覧</Link> ／ <Link to={`/collections/${collectionId}`}>素材集</Link></p>
-      <h1>素材集 <code>{collectionId}</code> {s?.version !== undefined && s?.version !== null && `版 ${s.version}`}</h1>
+      <h1>素材集 <code>{collectionId}</code> {collection.data?.latestApproved?.name} {s?.version !== undefined && s?.version !== null && `版 ${s.version}`}</h1>
       <Status error={sub.error} loading={sub.loading} />
       {error && <p className="error" role="alert">{error}</p>}
       {s && (
@@ -296,7 +298,7 @@ export function OperatorCollectionPage() {
       {c && (
         <dl className="facts">
           <dt>状態</dt>
-          <dd>{c.listed ? <span className="tag active">公開中</span> : <span className={`tag ${c.status}`}>{c.status}</span>}</dd>
+          <dd>{c.listed ? <span className="tag active">公開中</span> : <span className={`tag ${c.status}`}>{ENTRY_STATUS[c.status] ?? c.status}</span>}</dd>
           <dt>公開中の版</dt>
           <dd>{c.latestApproved ? <>版 {c.latestApproved.version}（<Time value={c.latestApproved.approvedAt} />） <StageNote appStage={c.latestApproved.appStage} minAppVersions={c.latestApproved.minAppVersions} /></> : '—'}</dd>
           <dt>毎日の確認</dt>
@@ -306,7 +308,7 @@ export function OperatorCollectionPage() {
           {c.revocations?.map((r) => (
             <Fragment key={r.revokedAt}>
               <dt>取り下げ</dt>
-              <dd><Time value={r.revokedAt} />: {r.reason}（{r.severity}）</dd>
+              <dd><Time value={r.revokedAt} />: {r.reason}（{r.severity === 'high' ? '重い' : '軽い'}）</dd>
             </Fragment>
           ))}
         </dl>

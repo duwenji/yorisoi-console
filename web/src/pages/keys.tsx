@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { describe } from '../api';
 import { useSession } from '../main';
 import { Empty, Status, Time, useLoad } from './common';
+import { SIGNING_KEY_STATUS } from './labels';
 
 const DAY = 24 * 3600_000;
 
@@ -86,7 +87,7 @@ export function KeysPage() {
             {keys.data.items.map((k) => (
               <tr key={k.keyId}>
                 <td><code>{k.keyId}</code></td>
-                <td><span className={`tag ${k.status}`}>{k.status}</span></td>
+                <td><span className={`tag ${k.status}`}>{SIGNING_KEY_STATUS[k.status] ?? k.status}</span></td>
                 <td><Time value={k.notBefore} /> 〜 <Time value={k.notAfter} /></td>
                 <td><code className="small">{k.kmsKeyArn}</code></td>
                 <td>

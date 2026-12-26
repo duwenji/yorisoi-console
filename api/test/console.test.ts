@@ -257,7 +257,7 @@ describe('revoking a channel', () => {
     const sub = await deps.db.send(new QueryCommand({ TableName: deps.table, KeyConditionExpression: 'PK = :pk AND begins_with(SK, :s)', ExpressionAttributeValues: { ':pk': `CH#${id}`, ':s': 'SUB#' } }));
     expect(sub.Items?.[0]?.state).toBe('revoked');
     expect((await call('POST', `/api/admin/channels/${id}/revoke`, { body: { reason: 'x', severity: 'low' }, ifMatch: 5 })).body.code).toBe('invalid_state');
-    expect((await call('GET', '/api/admin/audit', { query: { month: '2026-10' } })).body.items[0]).toMatchObject({ action: 'channel.revoke', actorSub: 'op-1' });
+    expect((await call('GET', '/api/admin/audit', { query: { month: '2026-10' } })).body.items[0]).toMatchObject({ action: 'channel.revoke', actorSub: 'op-1', targetName: sampleChannel().name });
   });
 
   it('is what the publisher then puts out (console API and publisher agree on DM-001)', async () => {
@@ -266,6 +266,10 @@ describe('revoking a channel', () => {
     await call('POST', '/api/admin/keysets', { body: { document: await signDocument(keysetWith([{ keyId: 'k-2026-10', publicKey: key.publicKey }], 1), p.root) } });
 
     const storage = new MemoryStorage();
+    deps.readRecord = async (key) => {
+      const bytes = storage.archive.get(key);
+      return bytes && utf8.decode(bytes);
+    };
     const publishOnce = async () => {
       await publish(
         {
@@ -290,7 +294,20 @@ describe('revoking a channel', () => {
     const after = await publishOnce();
     expect(after.channels).toEqual([]);
     expect(after.revoked).toMatchObject([{ id, versions: [3], reason: '基準に反するため' }]);
-    expect((await call('GET', '/api/admin/publications')).body.items.map((x: { seq: number }) => x.seq)).toEqual([2, 1]);
+    const history = (await call('GET', '/api/admin/publications')).body.items;
+    expect(history.map((x: { seq: number }) => x.seq)).toEqual([2, 1]);
+    // What each changed, with the names it had then (API-001 C-31).
+    const { name } = sampleChannel();
+    expect(history[0].changes).toEqual([{ kind: 'channel', id, name, version: 3, change: 'revoked', reason: '基準に反するため' }]);
+    expect(history[1].changes).toEqual([{ kind: 'channel', id, name, version: 3, change: 'added' }]);
+    expect(history[0]).toMatchObject({ collectionCount: 0, revokedCollectionCount: 0 });
+    // The page's last row is compared with a publication outside the page.
+    expect((await call('GET', '/api/admin/publications', { query: { limit: '1' } })).body.items[0].changes).toEqual(history[0].changes);
+    // A list that can't be read leaves the history without its changes, not broken.
+    deps.readRecord = async () => { throw new Error('AccessDenied'); };
+    const unread = (await call('GET', '/api/admin/publications')).body.items;
+    expect(unread).toHaveLength(2);
+    expect(unread[0]).not.toHaveProperty('changes');
     const head = await deps.db.send(new GetCommand({ TableName: deps.table, Key: { PK: 'PUBLICATION', SK: 'HEAD' } }));
     expect(head.Item?.seq).toBe(2);
   });

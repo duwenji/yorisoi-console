@@ -310,6 +310,8 @@ export class ConsoleApp extends Construct {
     consoleFn.addEnvironment('APP_AREA_MATERIAL_VERSIONS', JSON.stringify(config.appAreaMaterialVersions));
     // Review (stage 3c): read the samples' prompts, keep the samples, publish approved files.
     props.recordsBucket.grantRead(consoleFn, 'samples/*');
+    // The history of publications shows what each one changed, from the lists as published.
+    props.recordsBucket.grantRead(consoleFn, 'published/*');
     props.recordsBucket.grantReadWrite(consoleFn, 'reviews/*');
     props.publicBucket.grantPut(consoleFn, 'pkg/*');
     props.publicBucket.grantPut(consoleFn, 'icons/*');

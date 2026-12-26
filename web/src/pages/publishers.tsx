@@ -4,6 +4,7 @@ import { describe, ifMatch } from '../api';
 import { useSession } from '../main';
 import { PublisherStudioAdmin } from './studio';
 import { Empty, ReasonForm, Status, Time, useLoad } from './common';
+import { ENTRY_STATUS } from './labels';
 
 const STATUS: Record<string, string> = { pending_key: '鍵の紐づけ待ち', active: '有効', suspended: '停止中', leaving: '退会の途中', deleted: '退会済み' };
 
@@ -144,7 +145,7 @@ export function PublisherPage() {
             {channels.data?.items.map((c) => (
               <li key={c.channelId}>
                 <Link to={`/channels/${c.channelId}`}><code>{c.channelId}</code></Link> {c.latestApproved?.name}{' '}
-                <span className={`tag ${c.status}`}>{c.status}</span> {c.listed && <span className="tag active">公開中</span>}
+                <span className={`tag ${c.status}`}>{ENTRY_STATUS[c.status] ?? c.status}</span> {c.listed && <span className="tag active">公開中</span>}
               </li>
             ))}
           </ul>
@@ -159,7 +160,7 @@ export function PublisherPage() {
             {collections.data?.items.map((c) => (
               <li key={c.collectionId}>
                 <Link to={`/collections/${c.collectionId}`}><code>{c.collectionId}</code></Link> {c.latestApproved?.name}{' '}
-                <span className={`tag ${c.status}`}>{c.status}</span> {c.listed && <span className="tag active">公開中</span>}
+                <span className={`tag ${c.status}`}>{ENTRY_STATUS[c.status] ?? c.status}</span> {c.listed && <span className="tag active">公開中</span>}
                 {(c.externalCheck?.failures ?? []).length > 0 && <span className="tag revoked">外部の素材に不具合</span>}
               </li>
             ))}

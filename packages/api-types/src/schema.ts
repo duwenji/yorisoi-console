@@ -2243,6 +2243,8 @@ export interface components {
         KeyTransfer: {
             transferId: components["schemas"]["Ulid"];
             publisherId: components["schemas"]["Ulid"];
+            /** @description 運営の一覧にだけ付く */
+            publisherName?: string;
             fromAccountId: components["schemas"]["AccountId"];
             toAccountId: components["schemas"]["AccountId"];
             /** @enum {string} */
@@ -2402,6 +2404,8 @@ export interface components {
             kind?: "channel";
             submissionId: components["schemas"]["Ulid"];
             channelId: components["schemas"]["ChannelId"];
+            /** @description 審査待ちの一覧にだけ付く。リストに載っている名前（一度も承認していなければ付かない） */
+            name?: string;
             /** @description パッケージの channel.json から（機械審査の後） */
             version?: number | null;
             accountId: components["schemas"]["AccountId"];
@@ -2519,6 +2523,8 @@ export interface components {
             kind: "collection";
             submissionId: components["schemas"]["Ulid"];
             collectionId: components["schemas"]["CollectionId"];
+            /** @description 審査待ちの一覧にだけ付く。申請したパッケージの名前 */
+            name?: string;
             /** @description パッケージの collection.json から（機械審査の後） */
             version?: number | null;
             accountId: components["schemas"]["AccountId"];
@@ -2741,6 +2747,26 @@ export interface components {
             collectionCount?: number;
             /** @description 1.1 */
             revokedCollectionCount?: number;
+            /** @description 1 つ前の公開から変わったもの（C-31）。空なら変わりなし。記録したリストを読めないときは付かない */
+            changes?: components["schemas"]["PublicationChange"][];
+        };
+        PublicationChange: {
+            /** @enum {string} */
+            kind: "channel" | "collection";
+            /** @description チャンネル ID・素材集 ID */
+            id: string;
+            /** @description その公開のときの名前（外れたものは 1 つ前の公開のときの名前） */
+            name: string;
+            version: number;
+            /** @description updated のとき */
+            previousVersion?: number;
+            /**
+             * @description 追加・版の更新・版は同じでリストの内容（提供者の表示名など）の変更・取り下げ・取り下げの記録なしで外れた
+             * @enum {string}
+             */
+            change: "added" | "updated" | "edited" | "revoked" | "removed";
+            /** @description revoked のとき。取り下げの理由 */
+            reason?: string;
         };
         AuditEvent: {
             eventId: components["schemas"]["Ulid"];
@@ -2752,6 +2778,8 @@ export interface components {
             actorRole: "publisher" | "operator" | "system";
             action: string;
             target: string;
+            /** @description 対象が提供者・チャンネル・素材集のときの、今の名前。まだ名前がなければ付かない */
+            targetName?: string;
             reason?: string;
             detail?: Record<string, never>;
         };

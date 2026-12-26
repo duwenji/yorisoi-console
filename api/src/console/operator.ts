@@ -2,8 +2,9 @@ import { GetCommand, QueryCommand, TransactWriteCommand, type QueryCommandInput 
 import type { Schemas } from '@yorisoi-console/api-types';
 import { ProtocolError, b64url, providerId, publicKeyFromRaw, rawPublicKey, verifyDiscovery } from '@yorisoi-console/protocol';
 import { createPublicKey } from 'node:crypto';
+import { changesBetween, readArchive } from '../publish/changes.js';
 import { auditItem, guarded, notifyAfter, type Deps } from './deps.js';
-import { channelView, get, loadChannel, loadPublisher, page, publisherView, type Item } from './shared.js';
+import { channelView, get, loadChannel, loadPublisher, namesOf, page, publisherView, type Item } from './shared.js';
 import { deleteUses, usesOfChannel } from './uses.js';
 import { fail, ifMatch, json, limit, object, requireOperator, requiredText, text, withEtag, type Request, type Response } from './http.js';
 
@@ -365,13 +366,34 @@ export async function listPublications(deps: Deps, req: Request): Promise<Respon
     ExpressionAttributeValues: { ':pk': 'PUBLICATION', ':seq': 'SEQ#' },
     ScanIndexForward: false,
   });
+  // What each one changed comes from the lists kept as published (DM-001 M-13): each against the one before.
+  const seqs = new Set(items.flatMap((i) => [Number(i.seq), Number(i.seq) - 1]).filter((seq) => seq > 0));
+  const lists = new Map(await Promise.all([...seqs].map(async (seq) => [seq, await publishedList(deps, seq)] as const)));
   return json(200, {
-    items: items.map((i) => ({
-      seq: i.seq, issuedAt: i.issuedAt, expiresAt: i.expiresAt, sha256: i.sha256, size: i.size, keyId: i.keyId,
-      trigger: i.trigger, channelCount: i.channelCount, revokedCount: i.revokedCount,
-    })),
+    items: items.map((i) => {
+      const seq = Number(i.seq);
+      const current = lists.get(seq);
+      const previous = seq === 1 ? null : lists.get(seq - 1);
+      return {
+        seq, issuedAt: i.issuedAt, expiresAt: i.expiresAt, sha256: i.sha256, size: i.size, keyId: i.keyId,
+        trigger: i.trigger, channelCount: i.channelCount, revokedCount: i.revokedCount,
+        collectionCount: i.collectionCount, revokedCollectionCount: i.revokedCollectionCount,
+        ...(current && previous !== undefined ? { changes: changesBetween(previous, current) } : {}),
+      };
+    }),
     nextCursor,
   });
+}
+
+/** One published list; undefined when it can't be read, so the history still shows without its changes. */
+async function publishedList(deps: Deps, seq: number) {
+  try {
+    const text = await deps.readRecord(`published/${seq}.json`);
+    return text === undefined ? undefined : readArchive(text);
+  } catch (e) {
+    console.error(JSON.stringify({ publishedList: seq, error: e instanceof Error ? e.message : String(e) }));
+    return undefined;
+  }
 }
 
 export async function republish(deps: Deps, req: Request): Promise<Response> {
@@ -396,9 +418,11 @@ export async function listAudit(deps: Deps, req: Request): Promise<Response> {
       ? { KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': `AUDIT#${month}` }, ScanIndexForward: false }
       : { IndexName: 'GSI1', KeyConditionExpression: 'GSI1PK = :pk', ExpressionAttributeValues: { ':pk': `TARGET#${target}` }, ScanIndexForward: false },
   );
+  const names = await namesOf(deps, items.map((a) => String(a.target)));
   return json(200, {
     items: items.map((a) => ({
       eventId: a.eventId, at: a.at, actorSub: a.actorSub, actorRole: a.actorRole, action: a.action, target: a.target,
+      ...(names.has(String(a.target)) ? { targetName: names.get(String(a.target)) } : {}),
       ...(a.reason ? { reason: a.reason } : {}), ...(a.detail ? { detail: a.detail } : {}),
     })),
     nextCursor,

@@ -61,7 +61,7 @@ function Transfer({ transfer: t, onDone }: { transfer: Schemas['KeyTransfer']; o
     <article className="card">
       <dl className="facts">
         <dt>チャンネル提供者</dt>
-        <dd><Link to={`/publishers/${t.publisherId}`}>{t.publisherId}</Link></dd>
+        <dd><Link to={`/publishers/${t.publisherId}`}>{t.publisherName ?? t.publisherId}</Link></dd>
         <dt>状態</dt>
         <dd><span className={`tag ${t.state}`}>{STATE[t.state]}</span> {t.decisionReason}</dd>
         <dt>申し出</dt>
