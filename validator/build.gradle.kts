@@ -16,14 +16,17 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+/** One version for every yorisoi library: the preparer's tools failed at run time when kit-agent-tools was older than the rest. */
+val yorisoi = "2.132.3"
+
 dependencies {
-    implementation("io.github.duwenji.yorisoi:core-format:2.132.3")
+    implementation("io.github.duwenji.yorisoi:core-format:$yorisoi")
     implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.3.4")
     implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.25.4")
     implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.5.4")
     // The preparer as the apps run it, for the review's samples (DES-016 G-4・G-7, platform AGENT A-54).
-    implementation("io.github.duwenji.yorisoi:kit-agent:2.97.0")
-    implementation("io.github.duwenji.yorisoi:kit-agent-tools:2.97.0")
+    implementation("io.github.duwenji.yorisoi:kit-agent:$yorisoi")
+    implementation("io.github.duwenji.yorisoi:kit-agent-tools:$yorisoi")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     // core-format leaves org.json to its users (Android ships one).
     implementation("org.json:json:20240303")
@@ -51,7 +54,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     // Only to check the relay's copy of the tools' definitions is core-agent's own (platform AGENT A-45).
-    testImplementation("io.github.duwenji.yorisoi:core-agent:2.55.0")
+    testImplementation("io.github.duwenji.yorisoi:core-agent:$yorisoi")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 

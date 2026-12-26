@@ -1,5 +1,6 @@
 package console.validator
 
+import io.github.duwenji.yorisoi.core.agent.PreparerModel
 import com.amazonaws.services.lambda.runtime.Context
 import com.amazonaws.services.lambda.runtime.RequestHandler
 import io.github.duwenji.yorisoi.core.format.StationCheck
@@ -53,7 +54,7 @@ class AgentSamplesHandler(
         val run = readRecord(key)?.let(::JSONObject) ?: return "no run $key"
         val work = Files.createTempDirectory("agent-samples").toFile()
         val outcome = try {
-            val result = runBlocking { samples(channelId, submissionId, LocalDate.parse(run.getString("date")), work) }
+            val result = runBlocking { samples(channelId, submissionId, LocalDate.parse(run.getString("date")), work) { context?.logger?.log(it) } }
             run.put("state", "done").put("result", result)
         } catch (e: Exception) {
             context?.logger?.log("agent samples failed: $e")
@@ -66,7 +67,7 @@ class AgentSamplesHandler(
         return "${outcome.getString("state")}: $key"
     }
 
-    private suspend fun samples(channelId: String, submissionId: String, date: LocalDate, work: File): JSONObject {
+    private suspend fun samples(channelId: String, submissionId: String, date: LocalDate, work: File, log: (String) -> Unit): JSONObject {
         val sub = db.getItem(
             GetItemRequest.builder().tableName(env("TABLE_NAME"))
                 .key(mapOf("PK" to AttributeValue.fromS("CH#$channelId"), "SK" to AttributeValue.fromS("SUB#$submissionId"))).build(),
@@ -87,10 +88,20 @@ class AgentSamplesHandler(
         val bedrockModels = BedrockModels(bedrock)
         val models = SampleModels(
             agentId, hintsId,
-            bedrockModels.preparer(profiles[agentId] ?: error("no model $agentId")),
+            logged(bedrockModels.preparer(profiles[agentId] ?: error("no model $agentId")), log),
             bedrockModels.hints(profiles[hintsId] ?: error("no model $hintsId")),
         )
         return AgentSamples(TilesData(s3, env("TILES_BUCKET")), models, work).run(pkg, date, places)
+    }
+
+    /** [model], its failures written to the log: the preparer keeps only that it failed (kit-agent's `Preparer`). */
+    private fun logged(model: PreparerModel, log: (String) -> Unit) = PreparerModel { system, turns, tools, mustUse ->
+        try {
+            model.call(system, turns, tools, mustUse)
+        } catch (e: Throwable) {
+            log("the preparer's call failed (turn ${turns.size}, ${turns.sumOf { it.toString().length }} characters): $e")
+            throw e
+        }
     }
 
     private fun parameter(name: String): String = ssm.getParameter(GetParameterRequest.builder().name(name).build()).parameter().value()

@@ -110,6 +110,8 @@ try {
     }
   }
   console.log('speaker sample prompts:', result.samplePrompts.scenarios.length);
+  // A run that made nothing is «done» too: the tools failing at every place went unseen until 2026-12-27.
+  if (!result.places.some((p: { outcome: string }) => p.outcome === 'ready')) throw new Error('no place got threads');
 } finally {
   const rest = await db.send(new QueryCommand({ TableName: table, KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': `CH#${channelId}` } }));
   for (const item of [...(rest.Items ?? []), ...seeded]) await db.send(new DeleteCommand({ TableName: table, Key: { PK: item.PK, SK: item.SK } }));
