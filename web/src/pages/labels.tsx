@@ -21,7 +21,7 @@ const ACTIONS: Record<string, string> = {
   'limits.update': '上限の変更', 'key.bind': '鍵の紐づけ',
   'channel.register': 'チャンネルの登録', 'channel.revoke': 'チャンネルの取り下げ',
   'collection.register': '素材集の登録', 'collection.revoke': '素材集の取り下げ',
-  'submission.create': '申請', 'submission.withdraw': '申請の取り消し', 'submission.start': '審査の開始', 'submission.release': '審査を戻す',
+  'submission.create': '申請', 'submission.validate': '機械の確認', 'submission.withdraw': '申請の取り消し', 'submission.start': '審査の開始', 'submission.release': '審査を戻す',
   'submission.approve': '承認', 'submission.return': '差し戻し', 'submission.reject': '却下',
   'collection.submission.create': '素材集の申請', 'collection.submission.withdraw': '素材集の申請の取り消し',
   'collection.submission.start': '素材集の審査の開始', 'collection.submission.release': '素材集の審査を戻す',
