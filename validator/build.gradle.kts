@@ -58,6 +58,9 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
+// A test reads the versions out of this file: without this, a change here alone leaves the tests «up to date».
+tasks.test { inputs.file("build.gradle.kts") }
+
 /** The Lambda deployment package: classes at the root, dependencies in lib/. */
 val lambdaZip by tasks.registering(Zip::class) {
     archiveFileName.set("validator.zip")
