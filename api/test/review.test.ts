@@ -123,6 +123,8 @@ describe('the review queue', () => {
     expect((await call(alice, 'GET', '/api/admin/review-queue')).body.code).toBe('forbidden');
     const queue = await call(operator, 'GET', '/api/admin/review-queue');
     expect(queue.body.items.map((s: { submissionId: string; state: string }) => [s.submissionId, s.state])).toEqual([[sid, 'awaiting_review']]);
+    // Nothing of the channel is listed yet, so there is no name to show.
+    expect(queue.body.items[0]).not.toHaveProperty('name');
     const pkg = await call(operator, 'GET', `${base(sid)}/package`);
     expect(pkg.body.packageUrl).toBe(`https://intake.example/intake/kamakura-history/${sid}.zip?signed`);
     expect((await call(operator, 'GET', `${base(sid)}/sample-prompts`)).body.scenarios[0].id).toBe('start-morning-sunny');
@@ -313,6 +315,7 @@ describe('key transfers', () => {
 
     const queue = await call(operator, 'GET', '/api/admin/key-transfers');
     expect(queue.body.items.map((t: { transferId: string }) => t.transferId)).toEqual([asked.body.transferId]);
+    expect(queue.body.items[0].publisherName).toBe('鎌倉歴史散歩の会');
     expect((await call(alice, 'GET', '/api/admin/key-transfers')).body.code).toBe('forbidden');
     expect((await approve(asked.body, { verification: { method: '' } })).body.code).toBe('invalid_request');
 

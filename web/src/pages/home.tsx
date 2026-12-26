@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useSession } from '../main';
 import { Empty, Status, Time, useLoad } from './common';
+import { PublicationChanges, SIGNING_KEY_STATUS, TRIGGERS } from './labels';
 
 const DAY = 24 * 3600_000;
 
@@ -21,16 +22,18 @@ export function HomePage() {
         <dl className="facts">
           <dt>最新の公開</dt>
           <dd>
-            seq {latest.seq}（<Time value={latest.issuedAt} />、{latest.trigger}）
+            seq {latest.seq}（<Time value={latest.issuedAt} />、{TRIGGERS[latest.trigger] ?? latest.trigger}）
           </dd>
+          <dt>変わったもの</dt>
+          <dd><PublicationChanges changes={latest.changes} /></dd>
           <dt>期限</dt>
           <dd className={left < 3 * DAY ? 'warn' : ''}>
             <Time value={latest.expiresAt} />（あと {Math.max(0, Math.floor(left / DAY))} 日）
             {left < 3 * DAY && ' — 毎日の作り直しが止まっていないか確かめてください'}
           </dd>
-          <dt>チャンネル</dt>
+          <dt>載せた数</dt>
           <dd>
-            {latest.channelCount} 件（取り下げ {latest.revokedCount} 件）
+            チャンネル {latest.channelCount} 件、素材集 {latest.collectionCount ?? '—'} 件（取り下げの知らせ {latest.revokedCount + (latest.revokedCollectionCount ?? 0)} 件）
           </dd>
         </dl>
       ) : (
@@ -46,7 +49,7 @@ export function HomePage() {
       <ul className="plain">
         {keys.data?.items.map((k) => (
           <li key={k.keyId}>
-            <code>{k.keyId}</code> <span className={`tag ${k.status}`}>{k.status}</span> 期限 <Time value={k.notAfter} />
+            <code>{k.keyId}</code> <span className={`tag ${k.status}`}>{SIGNING_KEY_STATUS[k.status] ?? k.status}</span> 期限 <Time value={k.notAfter} />
           </li>
         ))}
       </ul>

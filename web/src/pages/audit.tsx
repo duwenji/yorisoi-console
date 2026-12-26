@@ -3,6 +3,9 @@ import { useSearchParams } from 'react-router';
 import type { Schemas } from '@yorisoi-console/api-types';
 import { useSession } from '../main';
 import { Empty, Status, Time, useLoad } from './common';
+import { AuditTarget, actionLabel } from './labels';
+
+const ACTOR: Record<string, string> = { operator: '運営', publisher: '提供者', system: 'システム' };
 
 const thisMonth = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 7);
 
@@ -60,14 +63,15 @@ export function AuditPage() {
                   <Time value={a.at} />
                 </td>
                 <td>
-                  {a.actorRole}
+                  {ACTOR[a.actorRole] ?? a.actorRole}
                   {a.actorSub && <span className="muted small"> {a.actorSub.slice(0, 8)}</span>}
                 </td>
                 <td>
-                  <code>{a.action}</code>
+                  {actionLabel(a.action) ?? <code>{a.action}</code>}
+                  {actionLabel(a.action) && <div className="muted small"><code>{a.action}</code></div>}
                 </td>
                 <td>
-                  <code>{a.target}</code>
+                  <AuditTarget target={a.target} name={a.targetName} />
                 </td>
                 <td>{a.reason ?? ''}</td>
               </tr>

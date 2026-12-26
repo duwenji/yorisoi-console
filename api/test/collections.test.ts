@@ -190,7 +190,7 @@ describe('reviewing collections', () => {
   it('share the queue with channels, told apart by kind', async () => {
     const sid = await awaitingReview();
     const queue = await call(operator, 'GET', '/api/admin/review-queue');
-    expect(queue.body.items).toEqual([expect.objectContaining({ kind: 'collection', collectionId: 'kamakura-audio-guide', submissionId: sid })]);
+    expect(queue.body.items).toEqual([expect.objectContaining({ kind: 'collection', collectionId: 'kamakura-audio-guide', submissionId: sid, name: '鎌倉音声ガイド' })]);
     expect((await call(operator, 'GET', `${admin(sid)}/package`)).body.packageUrl).toBe(`https://intake.example/intake-col/kamakura-audio-guide/${sid}.zip?signed`);
   });
 

@@ -7,6 +7,7 @@ import { useSession } from '../main';
 import { AI_SERVICES, listModels, reply, type AiService } from '../ai';
 import { keptParts } from '../kept-lines';
 import { Empty, Status, Time, useLoad } from './common';
+import { KIND } from './labels';
 import { PreReview, reviewFiles } from './pre-review';
 import { EcosystemNote } from './validation';
 
@@ -35,15 +36,17 @@ export function ReviewQueuePage() {
       {queue.data && queue.data.items.length > 0 && (
         <table>
           <thead>
-            <tr><th>チャンネル</th><th>版</th><th>状態</th><th>審査待ちになった日時</th></tr>
+            <tr><th>種類</th><th>名前</th><th>版</th><th>状態</th><th>審査待ちになった日時</th></tr>
           </thead>
           <tbody>
             {queue.data.items.map((s) => (
               <tr key={s.submissionId}>
+                <td><span className="tag">{KIND[s.kind ?? 'channel']}</span></td>
                 <td>
                   {s.kind === 'collection'
-                    ? <Link to={`/review/collections/${s.collectionId}/${s.submissionId}`}>素材集 <code>{s.collectionId}</code></Link>
-                    : <Link to={`/review/${s.channelId}/${s.submissionId}`}><code>{s.channelId}</code></Link>}
+                    ? <Link to={`/review/collections/${s.collectionId}/${s.submissionId}`}>{s.name} <code>{s.collectionId}</code></Link>
+                    : <Link to={`/review/${s.channelId}/${s.submissionId}`}>{s.name} <code>{s.channelId}</code></Link>}
+                  {s.kind !== 'collection' && !s.name && <span className="muted small"> まだ承認なし</span>}
                 </td>
                 <td>{s.version}</td>
                 <td><span className={`tag ${s.state}`}>{STATE[s.state] ?? s.state}</span></td>
@@ -68,6 +71,7 @@ export function ReviewPage() {
   const { channelId = '', submissionId = '' } = useParams();
   const path = { channelId, submissionId };
   const sub = useLoad(async () => (await api.GET('/api/channels/{channelId}/submissions/{submissionId}', { params: { path } })).data, [api, channelId, submissionId]);
+  const channel = useLoad(async () => (await api.GET('/api/channels/{channelId}', { params: { path: { channelId } } })).data, [api, channelId]);
   const reviews = useLoad(async () => (await api.GET('/api/admin/channels/{channelId}/submissions/{submissionId}/reviews', { params: { path } })).data, [api, channelId, submissionId]);
   const [error, setError] = useState<string>();
   // Samples saved on this page, attached to the decision.
@@ -82,7 +86,7 @@ export function ReviewPage() {
     <section>
       <p><Link to="/review">← 審査の一覧</Link></p>
       <h1>
-        <code>{channelId}</code> {s?.version !== undefined && s?.version !== null && `版 ${s.version}`}
+        チャンネル <code>{channelId}</code> {channel.data?.latestApproved?.name} {s?.version !== undefined && s?.version !== null && `版 ${s.version}`}
       </h1>
       <Status error={sub.error} loading={sub.loading} />
       {error && <p className="error" role="alert">{error}</p>}

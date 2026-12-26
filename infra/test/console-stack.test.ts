@@ -106,6 +106,9 @@ describe('ConsoleStack', () => {
     const consoleStatements = policies.filter(([id]) => id.startsWith('ConsoleConsoleApiServiceRole')).flatMap(([, p]) => p.Properties.PolicyDocument.Statement);
     const puts = consoleStatements.filter((st) => [st.Action].flat().some((a) => a.startsWith('s3:PutObject')));
     expect(puts.some((st) => JSON.stringify(st.Resource).includes('agent-samples/*'))).toBe(true);
+    // The history reads the published lists (API-001 C-31) and never writes them.
+    expect(consoleStatements.some((st) => [st.Action].flat().some((a) => a.startsWith('s3:GetObject')) && JSON.stringify(st.Resource).includes('published/*'))).toBe(true);
+    expect(puts.some((st) => JSON.stringify(st.Resource).includes('published/*'))).toBe(false);
     expect(json).toContain('foundation-model/qwen.qwen3-235b-a22b-2507-v1:0');
     prod.hasResourceProperties('AWS::Lambda::Function', {
       Handler: 'console.validator.AgentSamplesHandler::handleRequest',

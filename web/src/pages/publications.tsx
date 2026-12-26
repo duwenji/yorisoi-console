@@ -2,10 +2,7 @@ import { useState } from 'react';
 import type { Schemas } from '@yorisoi-console/api-types';
 import { useSession } from '../main';
 import { Empty, ReasonForm, Status, Time, useLoad } from './common';
-
-const TRIGGERS: Record<string, string> = {
-  approve: '承認', revoke: '取り下げ', transfer: '鍵の移し替え', keyset: '鍵セット', daily: '毎日', manual: '手動',
-};
+import { PublicationChanges, TRIGGERS } from './labels';
 
 export function PublicationsPage() {
   const { api } = useSession();
@@ -43,19 +40,21 @@ export function PublicationsPage() {
       {rows.length > 0 && (
         <table>
           <thead>
-            <tr><th>seq</th><th>公開</th><th>期限</th><th>きっかけ</th><th>チャンネル</th><th>取り下げ</th><th>署名鍵</th><th>SHA-256</th></tr>
+            <tr><th>seq</th><th>公開</th><th>きっかけ</th><th>変わったもの</th><th>載せた数</th><th>期限</th><th>署名鍵・SHA-256</th></tr>
           </thead>
           <tbody>
             {rows.map((p) => (
               <tr key={p.seq}>
                 <td>{p.seq}</td>
                 <td><Time value={p.issuedAt} /></td>
-                <td><Time value={p.expiresAt} /></td>
                 <td>{TRIGGERS[p.trigger] ?? p.trigger}</td>
-                <td>{p.channelCount}</td>
-                <td>{p.revokedCount}</td>
-                <td><code>{p.keyId}</code></td>
-                <td><code title={p.sha256}>{p.sha256.slice(0, 12)}…</code></td>
+                <td><PublicationChanges changes={p.changes} /></td>
+                <td>
+                  チャンネル {p.channelCount}、素材集 {p.collectionCount ?? '—'}
+                  <div className="muted small">取り下げの知らせ {p.revokedCount + (p.revokedCollectionCount ?? 0)}</div>
+                </td>
+                <td><Time value={p.expiresAt} /></td>
+                <td><code>{p.keyId}</code><div className="small"><code title={p.sha256}>{p.sha256.slice(0, 12)}…</code></div></td>
               </tr>
             ))}
           </tbody>

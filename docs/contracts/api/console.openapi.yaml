@@ -2512,6 +2512,7 @@ components:
       properties:
         transferId: { $ref: '#/components/schemas/Ulid' }
         publisherId: { $ref: '#/components/schemas/Ulid' }
+        publisherName: { type: string, description: 運営の一覧にだけ付く }
         fromAccountId: { $ref: '#/components/schemas/AccountId' }
         toAccountId: { $ref: '#/components/schemas/AccountId' }
         reason: { type: string, enum: [lost, leaked, other] }
@@ -2707,6 +2708,7 @@ components:
         kind: { type: string, enum: [channel], description: 1.1。審査待ちの一覧で素材集の申請と見分ける }
         submissionId: { $ref: '#/components/schemas/Ulid' }
         channelId: { $ref: '#/components/schemas/ChannelId' }
+        name: { type: string, description: 審査待ちの一覧にだけ付く。リストに載っている名前（一度も承認していなければ付かない） }
         version: { type: [integer, 'null'], description: パッケージの channel.json から（機械審査の後） }
         accountId: { $ref: '#/components/schemas/AccountId' }
         state: { $ref: '#/components/schemas/SubmissionState' }
@@ -2844,6 +2846,7 @@ components:
         kind: { type: string, enum: [collection] }
         submissionId: { $ref: '#/components/schemas/Ulid' }
         collectionId: { $ref: '#/components/schemas/CollectionId' }
+        name: { type: string, description: 審査待ちの一覧にだけ付く。申請したパッケージの名前 }
         version: { type: [integer, 'null'], description: パッケージの collection.json から（機械審査の後） }
         accountId: { $ref: '#/components/schemas/AccountId' }
         state: { $ref: '#/components/schemas/SubmissionState' }
@@ -3123,6 +3126,24 @@ components:
         revokedCount: { type: integer }
         collectionCount: { type: integer, description: 1.1 }
         revokedCollectionCount: { type: integer, description: 1.1 }
+        changes:
+          type: array
+          description: 1 つ前の公開から変わったもの（C-31）。空なら変わりなし。記録したリストを読めないときは付かない
+          items: { $ref: '#/components/schemas/PublicationChange' }
+    PublicationChange:
+      type: object
+      required: [kind, id, name, version, change]
+      properties:
+        kind: { type: string, enum: [channel, collection] }
+        id: { type: string, description: チャンネル ID・素材集 ID }
+        name: { type: string, description: その公開のときの名前（外れたものは 1 つ前の公開のときの名前） }
+        version: { type: integer }
+        previousVersion: { type: integer, description: updated のとき }
+        change:
+          type: string
+          enum: [added, updated, edited, revoked, removed]
+          description: 追加・版の更新・版は同じでリストの内容（提供者の表示名など）の変更・取り下げ・取り下げの記録なしで外れた
+        reason: { type: string, description: revoked のとき。取り下げの理由 }
 
     AuditEvent:
       type: object
@@ -3134,5 +3155,6 @@ components:
         actorRole: { type: string, enum: [publisher, operator, system] }
         action: { type: string }
         target: { type: string }
+        targetName: { type: string, description: 対象が提供者・チャンネル・素材集のときの、今の名前。まだ名前がなければ付かない }
         reason: { type: string }
         detail: { type: object }

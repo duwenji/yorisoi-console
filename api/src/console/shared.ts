@@ -1,4 +1,4 @@
-import { GetCommand, QueryCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
+import { BatchGetCommand, GetCommand, QueryCommand, type BatchGetCommandOutput, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
 import type { Schemas } from '@yorisoi-console/api-types';
 import { appsFor, KNOWN_APPS } from '@yorisoi-console/protocol';
 import type { Deps } from './deps.js';
@@ -26,6 +26,35 @@ export async function page(deps: Deps, req: Request, input: Omit<QueryCommandInp
     new QueryCommand({ ...input, TableName: deps.table, Limit: limit(req), ExclusiveStartKey: deps.cursors.decode(req.query.cursor) }),
   );
   return { items: out.Items ?? [], nextCursor: deps.cursors.encode(out.LastEvaluatedKey) };
+}
+
+/**
+ * The names to show next to ids, by the item's key: an account's (`PUB#…`), and the listed name of a
+ * channel (`CH#…`) or a collection (`COL#…`). Other keys, and what has no name yet, are left out.
+ */
+export async function namesOf(deps: Deps, pks: string[]): Promise<Map<string, string>> {
+  const SK: Record<string, string> = { PUB: 'PUB', CH: 'CH', COL: 'COL' };
+  const wanted = [...new Set(pks)].flatMap((PK) => {
+    const sk = SK[PK.split('#')[0]!];
+    return sk && PK.includes('#') ? [{ PK, SK: sk }] : [];
+  });
+  const names = new Map<string, string>();
+  for (let i = 0; i < wanted.length; i += 100) {
+    let keys: Record<string, unknown>[] | undefined = wanted.slice(i, i + 100);
+    while (keys && keys.length > 0) {
+      const out: BatchGetCommandOutput = await deps.db.send(
+        new BatchGetCommand({
+          RequestItems: { [deps.table]: { Keys: keys, ProjectionExpression: 'PK, displayName, latestApproved.#n', ExpressionAttributeNames: { '#n': 'name' } } },
+        }),
+      );
+      for (const item of out.Responses?.[deps.table] ?? []) {
+        const name = item.displayName ?? (item.latestApproved as { name?: string } | undefined)?.name;
+        if (name) names.set(String(item.PK), String(name));
+      }
+      keys = out.UnprocessedKeys?.[deps.table]?.Keys;
+    }
+  }
+  return names;
 }
 
 /** The account as the API shows it; the identity check's record only to operators (API-001 C-17). */

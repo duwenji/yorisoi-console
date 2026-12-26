@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ifMatch } from '../api';
 import { useSession } from '../main';
 import { ReasonForm, Status, Time, useLoad } from './common';
+import { ENTRY_STATUS } from './labels';
 
 /** Looks up a channel by id, and takes it off the list (DM-001 M-9). */
 export function ChannelPage() {
@@ -17,6 +18,11 @@ export function ChannelPage() {
   const [severity, setSeverity] = useState<'high' | 'low'>('high');
   const [versions, setVersions] = useState('');
   const c = ch.data;
+  const publisherId = c?.publisherId;
+  const pub = useLoad(
+    async () => (publisherId ? (await api.GET('/api/admin/publishers/{publisherId}', { params: { path: { publisherId } } })).data : undefined),
+    [api, publisherId],
+  );
 
   const find = (e: FormEvent) => {
     e.preventDefault();
@@ -41,11 +47,11 @@ export function ChannelPage() {
           <dl className="facts">
             <dt>状態</dt>
             <dd>
-              <span className={`tag ${c.status}`}>{c.status}</span> {c.listed ? 'リストに載っている' : 'リストに載っていない'}
+              <span className={`tag ${c.status}`}>{ENTRY_STATUS[c.status] ?? c.status}</span> {c.listed ? 'リストに載っている' : 'リストに載っていない'}
             </dd>
             <dt>チャンネル提供者</dt>
             <dd>
-              <Link to={`/publishers/${c.publisherId}`}>{c.publisherId}</Link>
+              <Link to={`/publishers/${c.publisherId}`}>{pub.data?.displayName ?? c.publisherId}</Link>
             </dd>
             <dt>承認済みの版</dt>
             <dd>
