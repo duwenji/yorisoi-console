@@ -146,6 +146,7 @@ export class LocalMaterialsStack extends Stack {
         TABLE_NAME: table.tableName,
         RELAY_TABLE_NAME: relayTableName,
         AUDIO_BASE_URL: audioBaseUrl,
+        LIST_ID: config.listId,
         PARAM_TERMS_VERSION: termsVersion.parameterName,
         PARAM_TERMS_URL: termsUrl.parameterName,
         PARAM_TERMS_UPDATED_AT: termsUpdatedAt.parameterName,

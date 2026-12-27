@@ -435,11 +435,21 @@ describe('after things are up (K-17, K-18)', () => {
     const id = (await call(alice, 'POST', '/api/studio/studios', { body: STUDIO })).body.studio.studioId as string;
     await put({ PK: `STATS#${id}`, SK: 'DAY#2026-10-31', heard: 2, opened: 1 });
     await put({ PK: `STATS#${id}`, SK: 'DAY#2026-11-01', heard: 12, opened: 0 });
+    // The channels' part, under a key of its own so that the total stays 14 (REQ-STUDIO D-26).
+    await put({ PK: `CHSTATS#${id}`, SK: 'DAY#2026-10-31#tokyo-guide', heard: 2 });
+    await put({ PK: `CHSTATS#${id}`, SK: 'DAY#2026-11-01#tokyo-guide', heard: 1 });
+    await put({ PK: `CHSTATS#${id}`, SK: 'DAY#2026-11-01#builtin', heard: 11 });
+    await put({ PK: `CHSTATS#${id}`, SK: 'DAY#2026-11-01#asakusa-guide', heard: 2 });
+    await put({ PK: `CHSTATS#${id}`, SK: 'DAY#2026-11-01#made-up', heard: 30 });
+    for (const [channelId, name] of [['tokyo-guide', '東京めぐりガイド'], ['asakusa-guide', '浅草界隈ガイド']]) {
+      await deps.db.send(new PutCommand({ TableName: deps.table, Item: { PK: `CH#${channelId}`, SK: 'CH', latestApproved: { name } } }));
+    }
     const stats = await call(alice, 'GET', `/api/studio/studios/${id}/stats`);
     expect(stats.body).toEqual({
       studioId: id,
       total: { heard: { atLeast: 10 }, opened: null },
       days: [{ date: '2026-10-31', heard: null, opened: null }, { date: '2026-11-01', heard: { atLeast: 10 }, opened: null }],
+      channels: [{ heard: { atLeast: 10 } }, { channelId: 'tokyo-guide', name: '東京めぐりガイド', heard: { atLeast: 3 } }],
     });
     await account(bob, 'b');
     expect((await call(bob, 'GET', `/api/studio/studios/${id}/stats`)).status).toBe(404);

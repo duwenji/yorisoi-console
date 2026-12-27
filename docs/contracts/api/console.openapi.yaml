@@ -2247,13 +2247,23 @@ components:
 
     StudioStats:
       type: object
-      required: [studioId, total, days]
+      required: [studioId, total, days, channels]
       properties:
         studioId: { $ref: '#/components/schemas/Ulid' }
         total: { type: object, required: [heard, opened], properties: { heard: { $ref: '#/components/schemas/Approx' }, opened: { $ref: '#/components/schemas/Approx' } } }
         days:
           type: array
           items: { type: object, required: [date, heard, opened], properties: { date: { type: string, description: 日本時間の日付 }, heard: { $ref: '#/components/schemas/Approx' }, opened: { $ref: '#/components/schemas/Approx' } } }
+        channels:
+          type: array
+          description: 聞いた数の、チャンネルごとの合計。多い順。3 未満のチャンネルと、チャンネルが分からない分は入らない
+          items:
+            type: object
+            required: [heard]
+            properties:
+              channelId: { type: string, description: アプリに入っているチャンネルでは、ない }
+              name: { type: string, description: チャンネルの名前。channelId と一緒にある }
+              heard: { $ref: '#/components/schemas/Approx' }
 
     ReportedStudio:
       type: object
