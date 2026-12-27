@@ -57,6 +57,11 @@ describe('the publisher’s emails', () => {
     for (const event of ['submission.approved', 'submission.rejected', 'channel.revoked', 'transfer.approved', 'transfer.rejected'] as const) {
       expect(render(notice({ event }), CONSOLE).subject).toMatch(/^【SanpoGuide】.+/);
     }
+    for (const event of ['studio.reported', 'studio.renamed', 'studio.rename_declined'] as const) {
+      const studio = render(notice({ event, channelId: undefined, version: undefined, findings: undefined, message: undefined, studioId: 'S1' }), CONSOLE);
+      expect(studio.subject).toMatch(/^【SanpoGuide】.*スタジオ/);
+      expect(studio.body).toContain(`${CONSOLE}/studio`);
+    }
     expect(render(notice({ event: 'transfer.approved', channelId: undefined, returned: 2 }), CONSOLE).body).toContain('2 件を差し戻しました');
   });
 

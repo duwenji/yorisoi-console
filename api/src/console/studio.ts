@@ -41,7 +41,7 @@ export function studioAccountView(publisherId: string, item: Item | undefined, n
     publisherId,
     status: (lapsed ? 'approved' : item.status) as Schemas['StudioStatus'],
     ...pick('displayName'), ...pick('description'), ...pick('plans'), ...pick('agreedVersion'), ...pick('requestedAt'), ...pick('decidedAt'),
-    ...pick('reason'), ...pick('checks'), ...(lapsed ? {} : pick('suspendedUntil')), ...pick('reapplyAfter'),
+    ...pick('reason'), ...pick('checks'), ...(lapsed ? {} : pick('suspendedUntil')), ...pick('reapplyAfter'), ...pick('pending'),
     rev: Number(item.rev),
   } as Schemas['StudioAccount'];
 }
@@ -52,7 +52,11 @@ export async function getMyStudio(deps: Deps, req: Request): Promise<Response> {
   return withEtag(200, studioAccountView(publisherId, await get(deps, studioAccountKey(publisherId).PK, 'STUDIO'), deps.now()));
 }
 
-/** Applies, or applies again after a decline or once a revocation's year is over (スタジオの決まり 1.1・1.2). Only a producer may (REQ-STUDIO D-14). */
+/**
+ * Applies, or applies again after a decline or once a revocation's year is over (スタジオの決まり 1.1・1.2). Only a producer
+ * may (REQ-STUDIO D-14). An approved provider applies again to change the name (同 1.4): it waits in `pending`, and the
+ * approval and its name stand until the operator decides (DES-013 K-21).
+ */
 export async function applyForStudio(deps: Deps, req: Request): Promise<Response> {
   const account = await myPublisher(deps, req);
   if (account.status !== 'active') fail('publisher_not_active', `the account is ${String(account.status)}`);
@@ -68,6 +72,30 @@ export async function applyForStudio(deps: Deps, req: Request): Promise<Response
   const now = deps.now();
   const at = now.toISOString();
   const current = await get(deps, studioAccountKey(publisherId).PK, 'STUDIO');
+  if (current && studioAccountView(publisherId, current, now).status === 'approved') {
+    if (current.pending) fail('invalid_state', 'a change of the name is already waiting');
+    if (displayName === current.displayName) fail('invalid_request', 'the name is the one in use');
+    await transact(
+      deps,
+      [
+        {
+          Update: {
+            TableName: deps.table,
+            Key: studioAccountKey(publisherId),
+            UpdateExpression: 'SET pending = :pending, rev = rev + :one, GSI2PK = :queue, GSI2SK = :at REMOVE reason',
+            ConditionExpression: 'rev = :rev',
+            ExpressionAttributeValues: {
+              ':pending': { displayName, description, plans, agreedVersion, requestedAt: at },
+              ':one': 1, ':rev': current.rev, ':queue': 'QUEUE#STUDIO', ':at': `${at}#${publisherId}`,
+            },
+          },
+        },
+        auditItem(deps, req.caller, { action: 'studio.rename.apply', target: `PUB#${publisherId}` }),
+      ],
+      { 0: ['precondition_failed', 'changed by someone else; read it again'] },
+    );
+    return withEtag(200, studioAccountView(publisherId, await get(deps, studioAccountKey(publisherId).PK, 'STUDIO'), now));
+  }
   if (current) {
     const again = current.status === 'declined' || (current.status === 'revoked' && String(current.reapplyAfter) <= at);
     if (!again) fail('invalid_state', `the studio approval is ${String(current.status)}`);
@@ -132,16 +160,24 @@ export async function decideStudio(deps: Deps, req: Request): Promise<Response> 
   const current = (await get(deps, studioAccountKey(publisherId).PK, 'STUDIO')) ?? fail('not_found', 'no application');
   if (current.rev !== rev) fail('precondition_failed', `the approval is at rev ${String(current.rev)}`);
   const status = studioAccountView(publisherId, current, now).status;
-  if (!(rule.from as readonly string[]).includes(status)) fail('invalid_state', `the approval is ${status}`);
+  // On an approved provider, approve and decline are about the change of the name that waits (K-21).
+  const rename = status === 'approved' && current.pending !== undefined && (decision === 'approve' || decision === 'decline');
+  if (!rename && !(rule.from as readonly string[]).includes(status)) fail('invalid_state', `the approval is ${status}`);
 
-  const set: Record<string, unknown> = { status: rule.to, decidedAt: at };
-  const remove = ['GSI2PK', 'GSI2SK'];
+  // Declining the change leaves the approval as it was; suspending or revoking drops the change too.
+  const set: Record<string, unknown> = rename && decision === 'decline' ? {} : { status: rule.to, decidedAt: at };
+  const remove = ['GSI2PK', 'GSI2SK', 'pending'];
   if (decision === 'approve') {
     const checks = object(body.checks ?? {});
     const all = ['identity', 'name', 'content', 'history'].every((k) => checks[k] === true);
     if (!all) fail('invalid_request', 'all four checks of スタジオの決まり 1.3 are required to approve');
     set.checks = { identity: true, name: true, content: true, history: true };
     remove.push('reason');
+    if (rename) {
+      const { displayName, description, plans, agreedVersion, requestedAt } = current.pending as Item;
+      Object.assign(set, { displayName, description, plans, agreedVersion, requestedAt });
+      remove.push('suspendedUntil'); // one that has run out
+    }
   } else if (decision === 'resume') {
     remove.push('suspendedUntil', 'reason');
   } else {
@@ -182,12 +218,13 @@ export async function decideStudio(deps: Deps, req: Request): Promise<Response> 
           ExpressionAttributeValues: values,
         },
       },
-      auditItem(deps, req.caller, { action: `studio.${decision}`, target: `PUB#${publisherId}`, ...(set.reason ? { reason: String(set.reason) } : {}) }),
+      auditItem(deps, req.caller, { action: rename ? `studio.rename.${decision}` : `studio.${decision}`, target: `PUB#${publisherId}`, ...(set.reason ? { reason: String(set.reason) } : {}) }),
     ],
     { 0: ['precondition_failed', 'changed by someone else; read it again'] },
   );
   if (decision === 'suspend' || decision === 'revoke') await takeDown(deps, publisherId, decision === 'revoke' ? 'removed' : 'suspended');
-  if (rule.notice) await notifyAfter(deps, { event: rule.notice, publisherId, ...(set.reason || message ? { message: String(set.reason ?? message) } : {}) });
+  const event = rename ? (decision === 'approve' ? 'studio.renamed' : 'studio.rename_declined') : rule.notice;
+  if (event) await notifyAfter(deps, { event, publisherId, ...(set.reason || message ? { message: String(set.reason ?? message) } : {}) });
   return withEtag(200, studioAccountView(publisherId, await get(deps, studioAccountKey(publisherId).PK, 'STUDIO'), now));
 }
 

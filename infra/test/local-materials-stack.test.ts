@@ -55,6 +55,16 @@ describe('LocalMaterialsStack', () => {
     });
   });
 
+  it('puts only its own events on the bus, for the console to email a stopped studio’s provider (K-20)', () => {
+    prod.hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
+        Action: 'events:PutEvents',
+        Condition: { 'ForAllValues:StringEquals': { 'events:source': 'yorisoi.local-materials.prod' }, Null: { 'events:source': 'false' } },
+      })]) },
+    });
+    prod.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ EVENT_SOURCE: 'yorisoi.local-materials.prod' }) } });
+  });
+
   it('puts WAF and kept data on production only', () => {
     // The relay's web ACL (ARCH-001 A-28).
     prod.resourceCountIs('AWS::WAFv2::WebACL', 0);

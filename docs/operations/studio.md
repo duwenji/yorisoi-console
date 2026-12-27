@@ -14,7 +14,8 @@
 | S3（配信用）＋ CloudFront | `studios/{id}/audio.m4a`（確かめた音声、62 日）。アプリは認証なしで取る |
 | Parameter Store | `/yorisoi-local-materials/<env>/terms-version`・`terms-url`・`terms-updated-at`（一言の利用規約）・`paused`（止める）。管理システム向けに `table-name`・`intake-bucket`・`audio-bucket`・`check-function` |
 | 中継とのつながり | 中継の表（`/yorisoi-ai-relay/<env>/table-name`）のトークンを読み、中継のモデルと月の予算に従い、運営の AI の費用を中継の月の合計に足す。予算に達すると一言を置けない（`relay_paused`） |
-| CloudWatch の警報 → SNS（メール） | 一言の確認の失敗が 5 分で 10 回、設定の値が正しくない、通報で一言が隠れた、通報でスタジオが止まった |
+| CloudWatch の警報 → SNS（メール） | 一言の確認の失敗が 5 分で 10 回、設定の値が正しくない、通報で一言が隠れた、通報でスタジオが止まった、スタジオを止めたことを素材提供者に知らせられなかった |
+| EventBridge（既定のバス） | 通報でスタジオを止めたことを、管理システムのルール（`StudioReportedRule`）に渡す（DES-013 K-20） |
 
 設定は `infra/lib/local-materials-config.ts` にある。開発用は WAF がなく、スタックを消すとデータも消える。
 
@@ -34,7 +35,7 @@ npx cdk deploy -c env=dev -c rootPublicKey=YMe_dQimd3AaMZs5izjDlXjnAKdq7Vi9nfagF
 
 | 環境 | スタジオの URL | 音声の配信 |
 |---|---|---|
-| 開発用 | https://x568icz881.execute-api.ap-northeast-1.amazonaws.com/api/ | https://d3g41krlk5mgh0.cloudfront.net |
+| 開発用 | https://nngy8570o8.execute-api.ap-northeast-1.amazonaws.com/api/ | https://d12thrtnz6ttv.cloudfront.net |
 | 本番 | https://local.yorisoi-guide.com/ | https://audio.yorisoi-guide.com |
 
 初めて配備すると、警報の宛先に SNS の確認メールが届く。リンクを開くまで警報は届かない。
@@ -82,6 +83,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-local-materials/dev/pau
 | 設定の値が正しくない（`InvalidSetting`） | 上の利用規約の版、または中継のモデル・予算の値を直す |
 | 通報で一言が隠れた（`NotesHidden`） | 運営の画面の「一言」の「通報された一言」で、戻すか消す |
 | 通報でスタジオが止まった（`StudiosSuspended`） | 運営の画面の「通報されたスタジオ」で、戻すか消す。重いものは 24 時間、軽いものは 7 日を目安に決める（スタジオの決まり 4.1） |
+| 止めたことを素材提供者に知らせられなかった（`StudioNoticeFailed`） | スタジオは止まっている。「通報されたスタジオ」で素材提供者を確かめ、登録の連絡先に知らせる |
 
 ## 費用
 
@@ -89,7 +91,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-local-materials/dev/pau
 |---|---|
 | 運営の AI（スタジオと一言の確認） | 1 回あたり Qwen3 235B A22B 2507（中継の話し手のモデル）で約 0.0002 USD。中継の月の予算に含まれ、中継と一緒に止まる |
 | Amazon Transcribe | スタジオの音声の長さ（1 本 30 秒まで）に応じてかかる。単価は[料金のページ](https://aws.amazon.com/jp/transcribe/pricing/)を東京リージョンにして確かめる。月に文字に起こした秒数は CloudWatch のメトリクス `YorisoiLocalMaterials` / `TranscribeSeconds` で見る |
-| 警報 4 つ | 約 0.4 USD/月 |
+| 警報 5 つ | 約 0.5 USD/月 |
 | API Gateway・Lambda・DynamoDB・S3・CloudFront | 使った分だけ。開発用はほぼ 0 |
 
 費用はタグ `project=yorisoi-studio` で分けて見る。
@@ -97,7 +99,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-local-materials/dev/pau
 ## 確かめる
 
 ```sh
-S=https://x568icz881.execute-api.ap-northeast-1.amazonaws.com/api
+S=https://nngy8570o8.execute-api.ap-northeast-1.amazonaws.com/api
 curl -s $S/v1/local/terms
 ```
 

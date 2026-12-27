@@ -104,6 +104,8 @@ export interface LocalPorts {
   audioBase: string;
   /** A CloudWatch metric; never carries text, cells or installs. */
   metric: (name: string, value: number) => void;
+  /** Reports stopped a studio: hands it to the console, which emails its provider (studio-rules.md 4.1, DES-013 K-20). */
+  studioReported: (studio: { publisherId: string; studioId: string }) => Promise<void>;
 }
 
 /** API-LOCAL-MATERIALS's limits. */
@@ -658,8 +660,8 @@ export async function report(ports: LocalPorts, authorization: string | undefine
     await ports.db.send(new TransactWriteCommand({ TransactItems: [queued('REPORTED_STUDIO')] }));
     return;
   }
-  await ports.db
-    .send(
+  try {
+    await ports.db.send(
       new TransactWriteCommand({
         TransactItems: [
           {
@@ -676,11 +678,20 @@ export async function report(ports: LocalPorts, authorization: string | undefine
           queued('REPORTED_STUDIO'),
         ],
       }),
-    )
-    .catch((e) => {
-      if (!isCancelled(e)) throw e;
-    });
+    );
+  } catch (e) {
+    // It left `live` meanwhile: another report stopped it, or its provider or the operator took it down.
+    if (!isCancelled(e)) throw e;
+    return;
+  }
   ports.metric('StudiosSuspended', 1);
+  try {
+    await ports.studioReported({ publisherId: String(item.publisherId), studioId: id });
+  } catch (e) {
+    // The studio is stopped and queued all the same.
+    ports.metric('StudioNoticeFailed', 1);
+    console.error(JSON.stringify({ studioReported: 'failed', error: e instanceof Error ? e.name : 'error' }));
+  }
 }
 
 // ---- blocks ----

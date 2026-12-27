@@ -182,7 +182,10 @@ export interface Notice {
     // To the publishers of the channels that use the collection (API-001 C-20, D-18).
     | 'collection.updated' | 'collection.revoked_used' | 'collection.grants_narrowed'
     // The studio (DES-013 K-15, K-17).
-    | 'studio.approved' | 'studio.declined' | 'studio.suspended' | 'studio.revoked' | 'studio.published' | 'studio.rejected' | 'studio.removed' | 'studio.restored';
+    | 'studio.approved' | 'studio.declined' | 'studio.suspended' | 'studio.revoked' | 'studio.published' | 'studio.rejected' | 'studio.removed' | 'studio.restored'
+    | 'studio.renamed' | 'studio.rename_declined'
+    // Reports stopped it; the event comes from the local materials stack (DES-013 K-20).
+    | 'studio.reported';
   publisherId: string;
   channelId?: string;
   collectionId?: string;

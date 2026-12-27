@@ -37,6 +37,7 @@ const CHECK_ITEMS: Record<string, string> = {
   '2.2.10': '2.2.10 成人向け・暴力的なもの',
   '2.2.11': '2.2.11 違法なもの・権利を侵すもの',
   '2.2.12': '2.2.12 なりすまし',
+  '2.5': '2.5 分類が中身と合わない',
   audio_missing: '音声が届いていません。もう一度作り直してください',
   audio_format: '音声が M4A（AAC）でないか、512 KB を超えています',
   audio_length: '音声が 30 秒を超えています',
@@ -102,19 +103,32 @@ export function ProviderStudio() {
             {s.status === 'revoked' && <>（申し込み直せるのは <Time value={s.reapplyAfter} /> から）</>}
           </dd>
           {s.displayName && (<><dt>出す名前</dt><dd>{s.displayName}</dd></>)}
-          {s.reason && (<><dt>運営からの理由</dt><dd>{s.reason}</dd></>)}
+          {s.pending && (<><dt>変更の申し込み</dt><dd>「{s.pending.displayName}」に変える（<Time value={s.pending.requestedAt} />、審査待ち）</dd></>)}
+          {s.reason && (<><dt>{s.status === 'approved' ? '名前の変更を見送った理由' : '運営からの理由'}</dt><dd>{s.reason}</dd></>)}
         </dl>
       )}
       {s && producer && (s.status === 'none' || s.status === 'declined' || (s.status === 'revoked' && s.reapplyAfter !== undefined && s.reapplyAfter <= new Date().toISOString())) && (
         <Application previous={s} onDone={studio.reload} />
       )}
       {s?.status === 'requested' && <p>運営が申し込みを確かめています。結果はメールでお知らせします。</p>}
+      {s?.status === 'approved' && s.pending && <p>運営が出す名前の変更を確かめています。それまでは、今の名前で続けて出せます。結果はメールでお知らせします。</p>}
       {s && s.status !== 'none' && s.status !== 'requested' && <Studios approved={s.status === 'approved'} />}
+      {s?.status === 'approved' && producer && !s.pending && <Rename current={s} onDone={studio.reload} />}
     </section>
   );
 }
 
-function Application({ previous, onDone }: { previous: Schemas['StudioAccount']; onDone: () => void }) {
+/** An approved provider changes the name by applying again (スタジオの決まり 1.4); folded, as it is rare. */
+function Rename({ current, onDone }: { current: Schemas['StudioAccount']; onDone: () => void }) {
+  return (
+    <details>
+      <summary>出す名前を変える</summary>
+      <Application previous={current} onDone={onDone} rename />
+    </details>
+  );
+}
+
+function Application({ previous, onDone, rename = false }: { previous: Schemas['StudioAccount']; onDone: () => void; rename?: boolean }) {
   const { api } = useSession();
   const [displayName, setDisplayName] = useState(previous.displayName ?? '');
   const [description, setDescription] = useState(previous.description ?? '');
@@ -133,8 +147,12 @@ function Application({ previous, onDone }: { previous: Schemas['StudioAccount'];
   };
   return (
     <form className="action" onSubmit={(e) => void submit(e)}>
-      <h3>スタジオを出す承認を申し込む</h3>
-      <p className="muted small">運営が、本人であること・出す名前・載せたいものを確かめて承認します（目安 5 日。無料）。承認のあとは、スタジオごとの承認はなく、あなたの責任で載せます。</p>
+      <h3>{rename ? '出す名前の変更を申し込む' : 'スタジオを出す承認を申し込む'}</h3>
+      <p className="muted small">
+        {rename
+          ? '運営が、はじめの申し込みと同じことを確かめて承認します（目安 5 日。無料）。承認されるまでは、今の名前で続けて出せます。新しい名前は、承認のあとに作ったスタジオに付きます。載っているスタジオの名前は変わりません。'
+          : '運営が、本人であること・出す名前・載せたいものを確かめて承認します（目安 5 日。無料）。承認のあとは、スタジオごとの承認はなく、あなたの責任で載せます。'}
+      </p>
       <label>
         出す名前（読み上げに使います。40 文字まで。個人は屋号・活動名でもかまいません）
         <input required maxLength={40} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
@@ -151,7 +169,7 @@ function Application({ previous, onDone }: { previous: Schemas['StudioAccount'];
         <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
         <span><a href={RULES_URL} target="_blank" rel="noreferrer">スタジオの決まり</a>（版 {RULES_VERSION}）を読み、守ることに同意します。中身の責任は自分が持ちます。</span>
       </label>
-      <button disabled={!agreed}>申し込む</button>
+      <button disabled={!agreed || (rename && displayName.trim() === previous.displayName)}>申し込む</button>
       {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
@@ -328,7 +346,7 @@ export function OperatorStudio() {
       <h1>スタジオ</h1>
       <p className="muted">
         運営はスタジオごとには承認しません。スタジオを出す素材提供者を確かめて承認し（<a href={RULES_URL} target="_blank" rel="noreferrer">スタジオの決まり</a> 1）、
-        自動の確認の誤りの申し出に答えます（同 3）。素材提供者の承認を止める・取り消すのは、提供者の画面から行います。一言は「一言」、置けない区画は「置けない区画」の画面です。
+        自動の確認の誤りの申し出に答えます（同 3）。素材提供者の承認を止める・取り消すのは、提供者の画面から行います。一言は「一言」の画面です。
       </p>
       <h2>承認の審査待ち</h2>
       <Status error={apps.error} loading={apps.loading} />
@@ -355,6 +373,8 @@ function ApplicationReview({ account: a, onDone }: { account: Schemas['StudioAcc
   const [checks, setChecks] = useState<Schemas['StudioChecks']>({ identity: false, name: false, content: false, history: false });
   const [error, setError] = useState<string>();
   const path = { publisherId: a.publisherId };
+  // A change of the name by an approved provider (DES-013 K-21), or a first application.
+  const asked = a.pending ?? a;
   const approve = async (e: FormEvent) => {
     e.preventDefault();
     setError(undefined);
@@ -371,13 +391,13 @@ function ApplicationReview({ account: a, onDone }: { account: Schemas['StudioAcc
         <dt>素材提供者</dt>
         <dd><Link to={`/publishers/${a.publisherId}`}>{a.publisherId}</Link></dd>
         <dt>出す名前</dt>
-        <dd>{a.displayName}</dd>
+        <dd>{a.pending ? <>{a.displayName} → <strong>{a.pending.displayName}</strong>（名前の変更）</> : a.displayName}</dd>
         <dt>団体・人</dt>
-        <dd>{a.description}</dd>
+        <dd>{asked.description}</dd>
         <dt>載せたいもの</dt>
-        <dd>{a.plans}</dd>
+        <dd>{asked.plans}</dd>
         <dt>申し込み</dt>
-        <dd><Time value={a.requestedAt} />（スタジオの決まり 版 {a.agreedVersion} に同意）</dd>
+        <dd><Time value={asked.requestedAt} />（スタジオの決まり 版 {asked.agreedVersion} に同意）</dd>
       </dl>
       <form className="action" onSubmit={(e) => void approve(e)}>
         <h3>確かめて承認する</h3>
@@ -397,7 +417,7 @@ function ApplicationReview({ account: a, onDone }: { account: Schemas['StudioAcc
           onDone();
         }}
       >
-        <p className="muted">理由（スタジオの決まりの項目番号を付ける）は提供者にメールで伝わります。直せるものは、直して申し込み直せます。</p>
+        <p className="muted">理由（スタジオの決まりの項目番号を付ける）は提供者にメールで伝わります。直せるものは、直して申し込み直せます。{a.pending && '見送っても、今の名前での承認は続きます。'}</p>
       </ReasonForm>
     </article>
   );

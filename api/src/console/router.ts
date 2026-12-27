@@ -155,7 +155,7 @@ const ROUTES: [string, string, Handler][] = [
   // The ties of spots to articles the relay made by place (platform REQ-SPOT-REFERENCES F-37).
   ['GET', '/api/admin/refs-on-request', refs.listRefsOnRequest],
   ['DELETE', '/api/admin/refs-on-request/{tile}/{kind}/{osmId}', refs.removeRefOnRequest],
-  // Closed areas, for studios and notes alike (REQ-STUDIO・REQ-NOTES F-15).
+  // Closed areas, where no note may be put (REQ-NOTES F-15).
   ['GET', '/api/admin/local/areas', local.listAreas],
   ['POST', '/api/admin/local/areas', local.closeArea],
   ['DELETE', '/api/admin/local/areas/{cell}', local.openArea],

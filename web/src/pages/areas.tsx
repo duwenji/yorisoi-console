@@ -4,14 +4,14 @@ import { describe, ifMatch } from '../api';
 import { useSession } from '../main';
 import { Empty, ReasonForm, Status, Time, useLoad } from './common';
 
-// The operator's page of the closed areas (REQ-STUDIO・REQ-NOTES F-15): where neither studios nor notes may be
-// put, as both are fetched by area (platform MATERIALS D-44).
+// The operator's page of the closed areas (REQ-NOTES F-15): where no note may be put. Studios are not bound by
+// them: an approved provider puts them up under their own name.
 
 export function OperatorAreas() {
   return (
     <section>
       <h1>置けない区画</h1>
-      <p className="muted">学校・病院・私有地の周りなど、スタジオも一言も置けないようにする区画です。一言は置けないと出て、スタジオは作る時点で区画を選べません。</p>
+      <p className="muted">学校・病院・私有地の周りなど、一言を置けないようにする区画です。スタジオには効きません。</p>
       <ClosedAreas />
     </section>
   );

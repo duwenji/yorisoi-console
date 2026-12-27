@@ -2,7 +2,7 @@ import type { APIGatewayProxyEvent } from 'aws-lambda';
 import { createHash } from 'node:crypto';
 import { GetCommand, PutCommand, QueryCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { readLocalSettings } from '../src/local/aws.js';
+import { readLocalSettings, studioReporter } from '../src/local/aws.js';
 import { hasContact, readVerdict } from '../src/local/check.js';
 import { route } from '../src/local/handler.js';
 import { approx, forgetAreas, type CheckReply, type ModelChoice, type LocalPorts, type LocalSettings } from '../src/local/local.js';
@@ -19,6 +19,7 @@ let reply: CheckReply | Error;
 let checks: string[];
 let metrics: Record<string, number>;
 let settings: LocalSettings;
+let reported: { publisherId: string; studioId: string }[];
 let counter: number;
 
 beforeAll(async () => {
@@ -37,6 +38,7 @@ beforeEach(async () => {
   reply = { text: '{"ok": true}', inputTokens: 600, outputTokens: 8 };
   checks = [];
   metrics = {};
+  reported = [];
   settings = { termsVersion: 1, termsUrl: 'https://example.org/terms/1', termsUpdatedAt: '2026-11-01T00:00:00Z', paused: false, monthlyBudgetUsd: 5, model: DEEPSEEK };
   counter = 0;
   forgetAreas();
@@ -57,6 +59,7 @@ beforeEach(async () => {
     metric: (name, value) => {
       metrics[name] = (metrics[name] ?? 0) + value;
     },
+    studioReported: async (studio) => void reported.push(studio),
   };
   for (const name of ['a', 'b', 'c', 'd']) await token(name);
 });
@@ -286,16 +289,39 @@ describe('reports, blocks and my notes', () => {
   });
 
   it('stops a studio at the first report about safety, and queues every studio report', async () => {
-    const p = { PK: 'STUDIO#01JBX000000000000000000P01', SK: 'STUDIO', id: '01JBX000000000000000000P01', state: 'live', cells: ['xn76ur', 'xn76us'] };
+    const p = { PK: 'STUDIO#01JBX000000000000000000P01', SK: 'STUDIO', id: '01JBX000000000000000000P01', publisherId: 'PUB-1', state: 'live', cells: ['xn76ur', 'xn76us'] };
     await db.send(new PutCommand({ TableName: ports.table, Item: p }));
     for (const cell of p.cells) await db.send(new PutCommand({ TableName: ports.table, Item: { PK: `CELL#${cell}`, SK: `P#${p.id}`, id: p.id } }));
     await call('POST', '/v1/local/reports', { who: 'a', body: { type: 'studio', id: p.id, reason: 'other' } });
     expect((await db.send(new GetCommand({ TableName: ports.table, Key: { PK: p.PK, SK: 'STUDIO' } }))).Item?.state).toBe('live');
+    expect(reported).toEqual([]);
     await call('POST', '/v1/local/reports', { who: 'b', body: { type: 'studio', id: p.id, reason: 'danger' } });
     expect((await db.send(new GetCommand({ TableName: ports.table, Key: { PK: p.PK, SK: 'STUDIO' } }))).Item?.state).toBe('suspended');
     expect((await db.send(new GetCommand({ TableName: ports.table, Key: { PK: 'CELL#xn76us', SK: `P#${p.id}` } }))).Item).toBeUndefined();
     const queue = await db.send(new QueryCommand({ TableName: ports.table, KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': 'QUEUE#REPORTED_STUDIO' } }));
     expect(queue.Items).toEqual([expect.objectContaining({ SK: p.id, type: 'studio', reasons: new Set(['other', 'danger']) })]);
+    // Its provider is told once, when it stops (studio-rules.md 4.1).
+    await call('POST', '/v1/local/reports', { who: 'c', body: { type: 'studio', id: p.id, reason: 'danger' } });
+    expect(reported).toEqual([{ publisherId: 'PUB-1', studioId: p.id }]);
+    expect(metrics.StudiosSuspended).toBe(1);
+  });
+
+  it('stops a studio even when its provider can’t be told, and counts the failure', async () => {
+    const p = { PK: 'STUDIO#01JBX000000000000000000P02', SK: 'STUDIO', id: '01JBX000000000000000000P02', publisherId: 'PUB-1', state: 'live', cells: ['xn76ur'] };
+    await db.send(new PutCommand({ TableName: ports.table, Item: p }));
+    ports.studioReported = async () => { throw new Error('down'); };
+    expect((await call('POST', '/v1/local/reports', { who: 'a', body: { type: 'studio', id: p.id, reason: 'rights' } })).status).toBe(202);
+    expect((await db.send(new GetCommand({ TableName: ports.table, Key: { PK: p.PK, SK: 'STUDIO' } }))).Item?.state).toBe('suspended');
+    expect(metrics).toMatchObject({ StudiosSuspended: 1, StudioNoticeFailed: 1 });
+  });
+
+  it('puts the event on the bus, and fails when the bus refuses it (DES-013 K-20)', async () => {
+    process.env.EVENT_SOURCE = 'yorisoi.local-materials.dev';
+    const entries: unknown[] = [];
+    const bus = (failed: number) => ({ send: async (c: { input: { Entries: unknown[] } }) => { entries.push(...c.input.Entries); return { FailedEntryCount: failed, Entries: [{ ErrorCode: 'ThrottlingException' }] }; } }) as never;
+    await studioReporter(bus(0))({ publisherId: 'PUB-1', studioId: 'S1' });
+    expect(entries).toEqual([{ Source: 'yorisoi.local-materials.dev', DetailType: 'Studio Reported', Detail: '{"publisherId":"PUB-1","studioId":"S1"}' }]);
+    await expect(studioReporter(bus(1))({ publisherId: 'PUB-1', studioId: 'S1' })).rejects.toMatchObject({ name: 'ThrottlingException' });
   });
 
   it('blocks the author of a note for this device only, and unblocks (V-02)', async () => {

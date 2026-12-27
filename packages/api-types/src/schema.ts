@@ -1185,7 +1185,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** スタジオを出す承認を申し込む（REQ-STUDIO D-14・F-24、スタジオの決まり 1.1・1.2）。素材提供者の役割が要る（ないと role_required） */
+        /** スタジオを出す承認を申し込む（REQ-STUDIO D-14・F-24、スタジオの決まり 1.1・1.2）。素材提供者の役割が要る（ないと role_required）。承認されている間は、出す名前の変更の申し込みになる（同 1.4）。承認されるまで `pending` に置き、今の名前で続けて出せる */
         post: operations["applyForStudio"];
         delete?: never;
         options?: never;
@@ -1281,7 +1281,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 提供者の承認を決める（スタジオの決まり 1.4・4.3）。止める・取り消すと載っているスタジオも届けない */
+        /** 提供者の承認を決める（スタジオの決まり 1.4・4.3）。承認されている提供者の approve・decline は、待っている名前の変更（`pending`）を決める。止める・取り消すと載っているスタジオも届けない */
         post: operations["decideStudio"];
         delete?: never;
         options?: never;
@@ -1444,7 +1444,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 一言・スタジオを置けない区画（REQ-STUDIO・REQ-NOTES F-15） */
+        /** 一言を置けない区画（REQ-NOTES F-15）。スタジオには効かない */
         get: operations["listClosedAreas"];
         put?: never;
         /** 区画を置けないようにする（アプリには 5 分以内に効く） */
@@ -1851,7 +1851,7 @@ export interface components {
             requestedAt?: string;
             /** Format: date-time */
             decidedAt?: string;
-            /** @description 見送り・止めた・取り消した理由 */
+            /** @description 見送り（名前の変更の見送りを含む）・止めた・取り消した理由 */
             reason?: string;
             checks?: components["schemas"]["StudioChecks"];
             /** Format: date-time */
@@ -1861,6 +1861,7 @@ export interface components {
              * @description 取り消したあと、申し込み直せる時刻
              */
             reapplyAfter?: string;
+            pending?: components["schemas"]["StudioRename"];
             /** @description 申し込む前は 0 */
             rev: number;
         };
@@ -1871,6 +1872,15 @@ export interface components {
             /** @description どんなお知らせを、どの辺りで、どれくらいの頻度で */
             plans: string;
             agreedVersion: number;
+        };
+        /** @description 審査を待っている、出す名前の変更。承認されると、承認の項目に入れ替わる */
+        StudioRename: {
+            displayName: string;
+            description: string;
+            plans: string;
+            agreedVersion: number;
+            /** Format: date-time */
+            requestedAt: string;
         };
         /** @description スタジオの決まり 1.3 の 4 項目。承認にはすべて true が要る */
         StudioChecks: {
