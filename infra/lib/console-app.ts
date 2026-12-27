@@ -9,6 +9,7 @@ import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
+import { localEventSource } from './local-materials-stack.js';
 import type * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import type * as kms from 'aws-cdk-lib/aws-kms';
@@ -572,6 +573,23 @@ export class ConsoleApp extends Construct {
     });
     notices.grantSendMessages(consoleFn);
     this.notifyQueue = notices;
+    if (local) {
+      // Reports stopped a studio (DES-013 K-20): the local materials stack's event becomes a notice to its provider.
+      new events.Rule(this, 'StudioReportedRule', {
+        description: 'Emails the provider of a studio that reports stopped (DES-013 K-20)',
+        eventPattern: { source: [localEventSource(config.name)], detailType: ['Studio Reported'] },
+        targets: [
+          new targets.SqsQueue(notices, {
+            message: events.RuleTargetInput.fromObject({
+              noticeId: events.EventField.eventId,
+              event: 'studio.reported',
+              publisherId: events.EventField.fromPath('$.detail.publisherId'),
+              studioId: events.EventField.fromPath('$.detail.studioId'),
+            }),
+          }),
+        ],
+      });
+    }
     consoleFn.addEnvironment('NOTIFY_QUEUE_URL', notices.queueUrl);
     const notifier = new nodejs.NodejsFunction(this, 'Notify', {
       ...lambdaDefaults(repoRoot),

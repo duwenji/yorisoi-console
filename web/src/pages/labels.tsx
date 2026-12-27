@@ -31,6 +31,7 @@ const ACTIONS: Record<string, string> = {
   'transfer.approve': '鍵の移し替えの承認', 'transfer.reject': '鍵の移し替えを認めない',
   'signing-key.register': '署名鍵の登録', 'keyset.register': '鍵セットの登録', 'publication.request': '手動の公開',
   'studio.apply': 'スタジオの利用の申し込み', 'studio.approve': 'スタジオの利用を認める', 'studio.decline': 'スタジオの利用を認めない',
+  'studio.rename.apply': 'スタジオの出す名前の変更の申し込み', 'studio.rename.approve': 'スタジオの出す名前の変更を認める', 'studio.rename.decline': 'スタジオの出す名前の変更を認めない',
   'studio.suspend': 'スタジオの利用の停止', 'studio.resume': 'スタジオの利用の再開', 'studio.revoke': 'スタジオの利用の取り消し',
   'studio.create': 'スタジオの作成', 'studio.submit': 'スタジオの提出', 'studio.stop': 'スタジオの停止', 'studio.appeal': 'スタジオの異議の申し立て',
   'studio.publish': 'スタジオの公開', 'studio.reject': 'スタジオの公開を認めない', 'studio.restore': '報告されたスタジオを戻す', 'studio.remove': '報告されたスタジオを消す',

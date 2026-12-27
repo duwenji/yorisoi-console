@@ -48,7 +48,7 @@ tags:
   - name: admin-refs
     description: 中継が位置で結び付けたスポットと Wikipedia の記事（platform REQ-SPOT-REFERENCES F-37）。スポットのタイルのスタックを配備した環境だけ
   - name: admin-local
-    description: 区画ごとに運営から取る素材（スタジオ・一言）の置けない区画
+    description: 一言を置けない区画
 
 paths:
   /api/me:
@@ -1359,7 +1359,7 @@ paths:
     post:
       tags: [studio]
       operationId: applyForStudio
-      summary: スタジオを出す承認を申し込む（REQ-STUDIO D-14・F-24、スタジオの決まり 1.1・1.2）。素材提供者の役割が要る（ないと role_required）
+      summary: スタジオを出す承認を申し込む（REQ-STUDIO D-14・F-24、スタジオの決まり 1.1・1.2）。素材提供者の役割が要る（ないと role_required）。承認されている間は、出す名前の変更の申し込みになる（同 1.4）。承認されるまで `pending` に置き、今の名前で続けて出せる
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/StudioApplication' } } }
@@ -1440,7 +1440,7 @@ paths:
     post:
       tags: [admin-studio]
       operationId: decideStudio
-      summary: 提供者の承認を決める（スタジオの決まり 1.4・4.3）。止める・取り消すと載っているスタジオも届けない
+      summary: 提供者の承認を決める（スタジオの決まり 1.4・4.3）。承認されている提供者の approve・decline は、待っている名前の変更（`pending`）を決める。止める・取り消すと載っているスタジオも届けない
       parameters: [{ $ref: '#/components/parameters/IfMatch' }]
       requestBody:
         content: { application/json: { schema: { $ref: '#/components/schemas/StudioDecision' } } }
@@ -1560,7 +1560,7 @@ paths:
     get:
       tags: [admin-local]
       operationId: listClosedAreas
-      summary: 一言・スタジオを置けない区画（REQ-STUDIO・REQ-NOTES F-15）
+      summary: 一言を置けない区画（REQ-NOTES F-15）。スタジオには効かない
       responses:
         '200': { description: 置けない区画, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ClosedArea' } } } } } } }
         default: { $ref: '#/components/responses/Error' }
@@ -2115,10 +2115,11 @@ components:
         agreedVersion: { type: integer, description: 同意したスタジオの決まりの版 }
         requestedAt: { type: string, format: date-time }
         decidedAt: { type: string, format: date-time }
-        reason: { type: string, description: 見送り・止めた・取り消した理由 }
+        reason: { type: string, description: 見送り（名前の変更の見送りを含む）・止めた・取り消した理由 }
         checks: { $ref: '#/components/schemas/StudioChecks' }
         suspendedUntil: { type: string, format: date-time }
         reapplyAfter: { type: string, format: date-time, description: 取り消したあと、申し込み直せる時刻 }
+        pending: { $ref: '#/components/schemas/StudioRename' }
         rev: { type: integer, description: 申し込む前は 0 }
 
     StudioApplication:
@@ -2129,6 +2130,17 @@ components:
         description: { type: string, minLength: 1, maxLength: 1000, description: どんな団体・人か、どこで活動しているか、本人確認の手がかり }
         plans: { type: string, minLength: 1, maxLength: 1000, description: どんなお知らせを、どの辺りで、どれくらいの頻度で }
         agreedVersion: { type: integer, minimum: 1 }
+
+    StudioRename:
+      type: object
+      description: 審査を待っている、出す名前の変更。承認されると、承認の項目に入れ替わる
+      required: [displayName, description, plans, agreedVersion, requestedAt]
+      properties:
+        displayName: { type: string }
+        description: { type: string }
+        plans: { type: string }
+        agreedVersion: { type: integer }
+        requestedAt: { type: string, format: date-time }
 
     StudioChecks:
       type: object

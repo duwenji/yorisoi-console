@@ -294,6 +294,7 @@ flowchart LR
   APP["アプリ<br/>（散策者・走る人の端末）"] -->|中継のトークン| SAPI["スタジオの API<br/>一言を置く・区画の一覧・反応・通報・ブロック"]
   SAPI --> SDDB
   APP -->|音声| CDN
+  SAPI -->|通報で止めた| BUS["EventBridge<br/>Studio Reported"] --> MAIL["管理システムの通知のキュー<br/>素材提供者へのメール"]
   SAPI -->|一言の確認| AI["Bedrock（中継と同じモデル・予算）"]
   CHK --> AI
 ```

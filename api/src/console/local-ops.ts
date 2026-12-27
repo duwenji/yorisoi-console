@@ -7,7 +7,7 @@ import type { Item } from './shared.js';
 import { downItems, loadStudio, studioView, stateChange, localOf } from './studio.js';
 
 // The operator's side of what is fetched by area, studios and notes alike (platform MATERIALS D-44):
-// the closed areas, where neither may be put (REQ-STUDIO・REQ-NOTES F-15), and what the studio's and the notes'
+// the closed areas, where no note may be put (REQ-NOTES F-15), and what the studio's and the notes'
 // pages share.
 
 const BUCKETS = [1000, 300, 100, 30, 10, 3];
@@ -29,7 +29,7 @@ export async function queue(deps: Deps, local: LocalDeps, name: string): Promise
 
 export const reportOf = (q: Item) => ({ firstAt: String(q.firstAt), lastAt: String(q.lastAt ?? q.firstAt), reasons: [...((q.reasons as Set<string> | undefined) ?? [])].sort() });
 
-// ---- closed areas (REQ-STUDIO F-15) ----
+// ---- closed areas (REQ-NOTES F-15) ----
 
 export async function listAreas(deps: Deps, req: Request): Promise<Response> {
   requireOperator(req);

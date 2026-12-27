@@ -164,6 +164,61 @@ describe('the provider’s approval', () => {
   });
 });
 
+describe('changing the name (スタジオの決まり 1.4、DES-013 K-21)', () => {
+  const RENAME = { ...APPLICATION, displayName: '谷中銀座商店街振興組合', description: '組合になりました' };
+  const admin = (publisherId: string) => `/api/admin/publishers/${publisherId}/studio`;
+  const queued = async () => (await call(operator, 'GET', '/api/admin/studio/applications')).body.items;
+
+  it('waits for the operator while studios go on under the name in use, then applies to new ones', async () => {
+    const publisherId = await approved();
+    const before = (await call(alice, 'POST', '/api/studio/studios', { body: STUDIO })).body.studio.studioId as string;
+    expect((await call(alice, 'POST', '/api/studio/application', { body: APPLICATION })).body.code).toBe('invalid_request');
+    const applied = await call(alice, 'POST', '/api/studio/application', { body: RENAME });
+    expect(applied.body).toMatchObject({ status: 'approved', displayName: '谷中銀座商店会', pending: { displayName: '谷中銀座商店街振興組合' }, rev: 3 });
+    expect((await call(alice, 'POST', '/api/studio/application', { body: { ...RENAME, displayName: '別の名前' } })).body.code).toBe('invalid_state');
+    expect((await queued()).map((i: { publisherId: string }) => i.publisherId)).toEqual([publisherId]);
+    expect((await call(alice, 'POST', '/api/studio/studios', { body: STUDIO })).body.studio.providerName).toBe('谷中銀座商店会');
+
+    expect((await call(operator, 'POST', `${admin(publisherId)}/approve`, { ifMatch: 3, body: { checks: { ...CHECKS, name: false } } })).body.code).toBe('invalid_request');
+    const renamed = await call(operator, 'POST', `${admin(publisherId)}/approve`, { ifMatch: 3, body: { checks: CHECKS } });
+    expect(renamed.body).toMatchObject({ status: 'approved', displayName: '谷中銀座商店街振興組合', description: '組合になりました', rev: 4 });
+    expect(renamed.body.pending).toBeUndefined();
+    expect(await queued()).toEqual([]);
+    expect(notices.at(-1)).toMatchObject({ event: 'studio.renamed', publisherId });
+    expect((await call(alice, 'POST', '/api/studio/studios', { body: STUDIO })).body.studio.providerName).toBe('谷中銀座商店街振興組合');
+    expect((await cellCopy('xn77h2', before))?.providerName).toBe('谷中銀座商店会');
+    // Nothing waits any more.
+    expect((await call(operator, 'POST', `${admin(publisherId)}/approve`, { ifMatch: 4, body: { checks: CHECKS } })).body.code).toBe('invalid_state');
+  });
+
+  it('declined, leaves the approval as it was, with the reason until the next try', async () => {
+    const publisherId = await approved();
+    await call(alice, 'POST', '/api/studio/application', { body: RENAME });
+    const declined = await call(operator, 'POST', `${admin(publisherId)}/decline`, { ifMatch: 3, body: { reason: '1.3.2 紛らわしい' } });
+    expect(declined.body).toMatchObject({ status: 'approved', displayName: '谷中銀座商店会', reason: '1.3.2 紛らわしい' });
+    expect(declined.body.pending).toBeUndefined();
+    expect(await queued()).toEqual([]);
+    expect(notices.at(-1)).toMatchObject({ event: 'studio.rename_declined', message: '1.3.2 紛らわしい' });
+    expect((await call(alice, 'POST', '/api/studio/studios', { body: STUDIO })).status).toBe(201);
+    expect((await call(alice, 'POST', '/api/studio/application', { body: RENAME })).body.reason).toBeUndefined();
+  });
+
+  it('is dropped when the approval is suspended, and can be asked for once that has run out', async () => {
+    const publisherId = await approved();
+    await call(alice, 'POST', '/api/studio/application', { body: RENAME });
+    const suspended = await call(operator, 'POST', `${admin(publisherId)}/suspend`, { ifMatch: 3, body: { reason: 'r', until: '2026-12-01T03:00:00.000Z' } });
+    expect(suspended.body.pending).toBeUndefined();
+    expect(await queued()).toEqual([]);
+    expect((await call(alice, 'POST', '/api/studio/application', { body: RENAME })).body.code).toBe('invalid_state');
+    clock = Date.parse('2026-12-02T00:00:00.000Z');
+    const applied = await call(alice, 'POST', '/api/studio/application', { body: RENAME });
+    expect(applied.body).toMatchObject({ status: 'approved', pending: { displayName: '谷中銀座商店街振興組合' } });
+    const renamed = await call(operator, 'POST', `${admin(publisherId)}/approve`, { ifMatch: applied.body.rev, body: { checks: CHECKS } });
+    expect(renamed.body).toMatchObject({ status: 'approved', displayName: '谷中銀座商店街振興組合' });
+    expect(renamed.body.suspendedUntil).toBeUndefined();
+  });
+});
+
 describe('studios', () => {
   it('need the approval', async () => {
     await account(alice, 'x');

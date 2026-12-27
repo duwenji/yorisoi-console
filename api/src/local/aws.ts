@@ -1,5 +1,6 @@
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge';
 import { GetParametersCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { ulid } from '../console/util.js';
@@ -10,6 +11,9 @@ export const env = (name: string) => {
   if (!value) throw new Error(`${name} is not set`);
   return value;
 };
+
+/** The detail type of the event; the console's rule (infra console-app.ts) matches it. */
+export const STUDIO_REPORTED = 'Studio Reported';
 
 const SETTINGS_SECONDS = 300;
 /** The verdict is a few tokens of JSON. */
@@ -109,6 +113,17 @@ export function bedrockCheck(): LocalPorts['check'] {
   };
 }
 
+/** Puts a stopped studio on the default event bus; the console's rule makes it a notice (DES-013 K-20). */
+export function studioReporter(client = new EventBridgeClient({ region: region() })): LocalPorts['studioReported'] {
+  return async (studio) => {
+    const out = await client.send(
+      new PutEventsCommand({ Entries: [{ Source: env('EVENT_SOURCE'), DetailType: STUDIO_REPORTED, Detail: JSON.stringify(studio) }] }),
+    );
+    // PutEvents answers 200 even when an entry was refused.
+    if (out.FailedEntryCount) throw Object.assign(new Error('the event was refused'), { name: out.Entries?.[0]?.ErrorCode ?? 'PutEventsFailed' });
+  };
+}
+
 function build(): LocalPorts {
   return {
     db: documentClient(),
@@ -120,5 +135,6 @@ function build(): LocalPorts {
     check: bedrockCheck(),
     audioBase: env('AUDIO_BASE_URL').replace(/\/$/, ''),
     metric: emitMetric,
+    studioReported: studioReporter(),
   };
 }

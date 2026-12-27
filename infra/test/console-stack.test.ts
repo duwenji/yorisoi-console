@@ -255,6 +255,11 @@ describe('ConsoleStack', () => {
       EventPattern: Match.objectLike({ source: ['aws.ses'], 'detail-type': ['Email Bounced', 'Email Complaint Received'] }),
       Targets: Match.arrayWith([Match.objectLike({ RetryPolicy: { MaximumRetryAttempts: 8 } })]),
     });
+    // A studio stopped by reports: the local materials stack's event goes into the queue as a notice (DES-013 K-20).
+    prod.hasResourceProperties('AWS::Events::Rule', {
+      EventPattern: { source: ['yorisoi.local-materials.prod'], 'detail-type': ['Studio Reported'] },
+      Targets: [Match.objectLike({ InputTransformer: Match.objectLike({ InputTemplate: Match.stringLikeRegexp('"event":"studio.reported"') }) })],
+    });
     // Development only records the notices.
     const dev = template('dev');
     dev.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ NOTIFY_MODE: 'log' }) } });

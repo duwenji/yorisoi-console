@@ -23,6 +23,9 @@ import type { LocalMaterialsConfig } from './local-materials-config.js';
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 
+/** The source of this stack's events on the default bus, one per environment (DES-013 K-20). */
+export const localEventSource = (env: string) => `yorisoi.local-materials.${env}`;
+
 export interface LocalMaterialsStackProps extends StackProps {
   config: LocalMaterialsConfig;
 }
@@ -139,6 +142,7 @@ export class LocalMaterialsStack extends Stack {
       }),
       environment: {
         STUDIO_ENV: config.name,
+        EVENT_SOURCE: localEventSource(config.name),
         TABLE_NAME: table.tableName,
         RELAY_TABLE_NAME: relayTableName,
         AUDIO_BASE_URL: audioBaseUrl,
@@ -157,6 +161,16 @@ export class LocalMaterialsStack extends Stack {
       },
     });
     table.grantReadWriteData(fn);
+    // K-20: tells the console that reports stopped a studio. The console is deployed later (K-2), so its rule
+    // listens on the default bus and this stack needs none of its names.
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['events:PutEvents'],
+        resources: [`arn:${this.partition}:events:${this.region}:${this.account}:event-bus/default`],
+        // The key holds a list, so it takes a set operator, which an absent key would pass without the Null check.
+        conditions: { 'ForAllValues:StringEquals': { 'events:source': localEventSource(config.name) }, Null: { 'events:source': 'false' } },
+      }),
+    );
     for (const p of [termsVersion, termsUrl, termsUpdatedAt, paused]) p.grantRead(fn);
     // Both functions read the relay's settings, add to its month and call its models (K-3).
     const relayAccess: iam.PolicyStatement[] = [];
@@ -285,6 +299,7 @@ export class LocalMaterialsStack extends Stack {
     alarm('UpstreamErrors', 'UpstreamError', 'Sum', 10, 'The note check failed 10 times in 5 minutes (DES-013 K-10)');
     alarm('BadSetting', 'InvalidSetting', 'Maximum', 1, 'A studio or relay parameter is not valid; the studio uses the deployed value (DES-013 K-19)');
     alarm('NotesHidden', 'NotesHidden', 'Sum', 1, 'A note was hidden by reports and waits for the operator (REQ-NOTES F-13)');
+    alarm('StudioNoticeFailed', 'StudioNoticeFailed', 'Sum', 1, 'The provider of a studio stopped by reports was not told by email; tell them by hand (studio-rules.md 4.1)');
     alarm('StudiosSuspended', 'StudiosSuspended', 'Sum', 1, 'A studio was stopped by reports and waits for the operator (studio-rules.md 4.1)');
 
     // K-2: the console stack reads these when it is deployed.
