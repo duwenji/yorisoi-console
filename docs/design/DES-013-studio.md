@@ -61,7 +61,7 @@ platform のその場の素材（区画ごとに運営から取る素材。今�
 
 | No. | 判断 | 理由 |
 |---|---|---|
-| K-7 | **区画の一覧**: 一言と、載っているスタジオを、区画（geohash6）ごとの項目（`CELL#{geohash6}`）にも書いておき、取るときは区画ごとに 1 回の Query で読む（9 区画まで並べて読む）。期限・状態・ブロックで外し、API-LOCAL-MATERIALS の選び方で 50 件・3 MB まで絞る | 1 区画の件数は多くない。表の読みを区画の数で抑える |
+| K-7 | **区画の一覧**: 一言と、載っているスタジオを、区画（geohash6）ごとの項目（`CELL#{geohash6}`）にも書いておき、取るときは区画ごとに 1 回の Query で読む（9 区画まで並べて読む）。期限・状態・ブロックで外し、API-LOCAL-MATERIALS の選び方で 50 件・3 MB まで絞る。スタジオは、項目の `ad`・`publishers` から種類（`studio`・`studio-designated`・`studio-ad`）を決め、頼まれた種類だけを返す。どちらかの項目が付いたものは `studio` では返さない（REQ-STUDIO D-30）。写しは、どの経路で載せるときも `cellCopy` で作り、2 つの項目を必ず写す | 1 区画の件数は多くない。表の読みを区画の数で抑える |
 | K-8 | **取りすぎの制限**: 同じ端末が同じ区画の組を 4 分以内に取り直したら `too_many_requests`。区画の組が変わったときは取らせる | API-LOCAL-MATERIALS「5 分に 1 回まで（区画を移ったとき以外）」。少し余裕を持たせる |
 | K-9 | **聞いた・開いたの数**: `reactions` は、一言・スタジオごと・日ごとの合計にだけ足す。送った端末は残さない。スタジオの聞いた数は、チャンネルごとの合計にも足す。残すのは、組み込みのチャンネル（`builtin`）と運営のリスト（設定の `listId`）のチャンネルだけで、ほかは捨てる。いいねは、重複を防ぐ組（一言と端末）を一言の期限まで残す | API-LOCAL-MATERIALS ST-5、V-07 |
 
@@ -95,7 +95,7 @@ platform のその場の素材（区画ごとに運営から取る素材。今�
 |---|---|---|---|---|---|
 | 一言 | `NOTE#{id}` | `NOTE` | `AUTHOR#{install}` / `{expiresAt}` | `text`・`cell`（geohash7）・`spotName`・`expiresAt`・`author`・`state`（`active`・`hidden`・`removed`）・`likes`・`reports` | 期限から 7 日（ブロックのため） |
 | 区画の一言 | `CELL#{geohash6}` | `N#{id}` | — | 一覧に返す項目の写し・`author`・`state` | 期限 |
-| スタジオ | `STUDIO#{id}` | `STUDIO` | `PROVIDER#{publisherId}` / `{createdAt}` | スタジオの項目・`state`（`uploading`・`checking`・`returned`・`appealed`・`live`・`stopped`・`suspended`・`removed`・`rejected`）・`audio`（置き場所・秒数・大きさ・ハッシュ）・`jobName`（Transcribe）・`check`（当たった項目・文字起こし）・`appeal`・`decision`・`reports`・`rev` | 期間の終わりから 90 日 |
+| スタジオ | `STUDIO#{id}` | `STUDIO` | `PROVIDER#{publisherId}` / `{createdAt}` | スタジオの項目（出してよいチャンネル提供者 `publishers`、対価があるか `ad` を含む。管理システムではまだ入れられない）・`state`（`uploading`・`checking`・`returned`・`appealed`・`live`・`stopped`・`suspended`・`removed`・`rejected`）・`audio`（置き場所・秒数・大きさ・ハッシュ）・`jobName`（Transcribe）・`check`（当たった項目・文字起こし）・`appeal`・`decision`・`reports`・`rev` | 期間の終わりから 90 日 |
 | 区画のスタジオ | `CELL#{geohash6}` | `P#{id}` | — | 一覧に返す項目の写し（`live` の間だけ置く） | 期間の終わり |
 | 日ごとの数 | `STATS#{id}` | `DAY#{YYYY-MM-DD}` | — | `heard`・`opened` | 一言は期限、スタジオは期間の終わりから 90 日 |
 | チャンネルごとの聞いた数（スタジオだけ） | `CHSTATS#{id}` | `DAY#{YYYY-MM-DD}#{channelId か builtin}` | — | `heard` | 日ごとの数と同じ |

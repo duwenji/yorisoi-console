@@ -1,5 +1,6 @@
 import { GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { Schemas } from '@yorisoi-console/api-types';
+import { cellCopy } from '../local/local.js';
 import { auditItem, notifyAfter, type Deps, type LocalDeps } from './deps.js';
 import { fail, ifMatch, json, noContent, object, requireOperator, requiredText, text, withEtag, type Request, type Response } from './http.js';
 import { myPublisher, transact } from './publisher.js';
@@ -47,11 +48,7 @@ export async function decideReportedStudio(deps: Deps, req: Request, decision: '
     if (state === 'suspended') {
       // Its audio is already served: only the cells' copies come back (K-7).
       const audio = studio.audio as Record<string, unknown> | undefined;
-      const copy = {
-        id, providerName: studio.providerName, category: studio.category, text: studio.text, ...(audio ? { audio } : {}), cells: studio.cells,
-        startsAt: studio.startsAt, endsAt: studio.endsAt, ...(studio.hours ? { hours: studio.hours } : {}),
-        ttl: Math.floor(Date.parse(String(studio.endsAt)) / 1000),
-      };
+      const copy = cellCopy(studio, audio);
       await transact(
         deps,
         [
