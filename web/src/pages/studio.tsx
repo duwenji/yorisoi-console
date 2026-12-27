@@ -537,7 +537,7 @@ function Stats({ studioId }: { studioId: string }) {
       <Status error={stats.error} loading={stats.loading} />
       {s && (
         <>
-          <p>合計: 聞いた {count(s.total.heard)}、開いた {count(s.total.opened)}（少ない数は、聞いた人の居場所の手がかりになるので出しません）</p>
+          <p>合計: 聞いた 延べ {count(s.total.heard)}、開いた 延べ {count(s.total.opened)}（だれが聞いたかは残さないので、別の日に聞いた同じ人も数えます。少ない数は、聞いた人の居場所の手がかりになるので出しません）</p>
           {s.days.length > 0 && (
             <table>
               <thead><tr><th>日</th><th>聞いた</th><th>開いた</th></tr></thead>
