@@ -185,7 +185,7 @@ export class RelayStack extends Stack {
       }),
     );
 
-    // H-9 (platform value-proposition): the per-install counts last 7 days, so each day's
+    // H-9 (yorisoi-business docs/plan.md): the per-install counts last 7 days, so each day's
     // distribution, with no install in it, is kept for a year and a month (API-AI-RELAY R-13).
     const usage = new nodejs.NodejsFunction(this, 'DailyUsage', {
       projectRoot: repoRoot,
