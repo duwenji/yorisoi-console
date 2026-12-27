@@ -205,6 +205,37 @@ interface StudioCopy {
   startsAt: string;
   endsAt: string;
   hours?: { from: string; to: string };
+  /** The publishers (`sg1…`) whose channels alone may read it out (REQ-STUDIO D-27). */
+  publishers?: string[];
+  /** Paid for (REQ-STUDIO D-28). */
+  ad?: boolean;
+}
+
+const KINDS = ['note', 'studio', 'studio-designated', 'studio-ad'] as const;
+type Kind = (typeof KINDS)[number];
+
+/**
+ * The kind a studio is asked for by (API-LOCAL-MATERIALS「指定のあるスタジオ」). One with either mark is never a
+ * plain `studio`: an app that doesn't know the marks would read it in any channel, without saying it is paid for.
+ */
+const kindOf = (p: StudioCopy): Kind => (p.ad ? 'studio-ad' : p.publishers ? 'studio-designated' : 'studio');
+
+/** What a studio's cells hold of it while it is live (K-7): every way up goes through here, so its marks go along. */
+export function cellCopy(studio: Record<string, unknown>, audio: Record<string, unknown> | undefined): Record<string, unknown> {
+  return {
+    id: studio.id,
+    providerName: studio.providerName,
+    category: studio.category,
+    text: studio.text,
+    ...(audio ? { audio } : {}),
+    cells: studio.cells,
+    startsAt: studio.startsAt,
+    endsAt: studio.endsAt,
+    ...(studio.hours ? { hours: studio.hours } : {}),
+    ...(studio.publishers ? { publishers: studio.publishers } : {}),
+    ...(studio.ad ? { ad: true } : {}),
+    ttl: epoch(new Date(String(studio.endsAt))),
+  };
 }
 
 export async function cells(ports: LocalPorts, authorization: string | undefined, query: Record<string, string | undefined>) {
@@ -214,7 +245,7 @@ export async function cells(ports: LocalPorts, authorization: string | undefined
   if (asked.length === 0 || asked.length > 9 || !asked.every((c) => isCell(c, 6))) throw new LocalError('invalid_request', 'cells must be 1 to 9 geohash6, comma separated');
   const wanted = new Set(asked);
   const kinds = new Set((query.kinds ?? 'note,studio').split(','));
-  if (kinds.size === 0 || [...kinds].some((k) => k !== 'note' && k !== 'studio')) throw new LocalError('invalid_request', 'kinds must be note, studio or both');
+  if ([...kinds].some((k) => !(KINDS as readonly string[]).includes(k))) throw new LocalError('invalid_request', `kinds must be of ${KINDS.join(', ')}`);
 
   const now = ports.now();
   await limitRefetch(ports, install, [...wanted].sort().join(','), now);
@@ -230,9 +261,9 @@ export async function cells(ports: LocalPorts, authorization: string | undefined
         if (sk.startsWith('N#') && kinds.has('note')) {
           const note = item as unknown as NoteCopy;
           if (note.state === 'active' && note.expiresAt > nowIso && !blocked.has(note.author)) notes.push(note);
-        } else if (sk.startsWith('P#') && kinds.has('studio')) {
+        } else if (sk.startsWith('P#')) {
           const p = item as unknown as StudioCopy;
-          if (p.startsAt <= nowIso && p.endsAt > nowIso) studios.set(p.id, p);
+          if (kinds.has(kindOf(p)) && p.startsAt <= nowIso && p.endsAt > nowIso) studios.set(p.id, p);
         }
       }
     }),
@@ -244,6 +275,7 @@ export async function cells(ports: LocalPorts, authorization: string | undefined
   const keptNotes = [...byCell.values()]
     .flatMap((list) => list.sort((a, b) => b.expiresAt.localeCompare(a.expiresAt)).slice(0, NOTES_PER_CELL))
     .sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0) || b.id.localeCompare(a.id));
+  // Neither the money nor the publishers count in the order (REQ-STUDIO D-32).
   const sortedStudios = [...studios.values()].sort((a, b) => a.cells.length - b.cells.length || a.endsAt.localeCompare(b.endsAt));
 
   // Studios first, as long as their audio fits in 3 MB; notes fill the rest of the 50.
@@ -266,6 +298,8 @@ export async function cells(ports: LocalPorts, authorization: string | undefined
       startsAt: p.startsAt,
       endsAt: p.endsAt,
       ...(p.hours ? { hours: p.hours } : {}),
+      ...(kindOf(p) === 'studio' ? {} : { publishers: p.publishers ?? [] }),
+      ...(p.ad ? { ad: true } : {}),
     });
   }
   const outNotes = keptNotes.slice(0, LIST_MAX - outStudios.length).map((n) => ({

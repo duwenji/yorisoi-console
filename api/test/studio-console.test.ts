@@ -383,6 +383,14 @@ describe('after things are up (K-17, K-18)', () => {
     expect(notices.at(-1)).toMatchObject({ event: 'studio.restored', studioId: id });
   });
 
+  it('restores who may read a studio out, and that it is paid for (REQ-STUDIO D-30)', async () => {
+    const id = await reportedStudio();
+    await deps.db.send(new UpdateCommand({ TableName: studioTable, Key: { PK: `STUDIO#${id}`, SK: 'STUDIO' }, UpdateExpression: 'SET publishers = :p, ad = :ad', ExpressionAttributeValues: { ':p': ['sg1a'], ':ad': true } }));
+    const rev = (await call(operator, 'GET', '/api/admin/studio/reported')).body.items[0].studio.rev;
+    await call(operator, 'POST', `/api/admin/studio/studios/${id}/restore`, { ifMatch: rev, body: {} });
+    expect(await cellCopy('xn77h2', id)).toMatchObject({ publishers: ['sg1a'], ad: true });
+  });
+
   it('removes a reported studio, with a reason, and tells its provider', async () => {
     const id = await reportedStudio();
     const rev = (await call(operator, 'GET', '/api/admin/studio/reported')).body.items[0].studio.rev;

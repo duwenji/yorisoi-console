@@ -217,6 +217,36 @@ describe('GET /v1/local/cells', () => {
     expect(onlyStudios.body.studios).toHaveLength(1);
   });
 
+  it('gives a studio for some publishers, or a paid one, only to who asks for its kind (V-13, REQ-STUDIO D-30)', async () => {
+    const put = (id: string, more: Record<string, unknown>) =>
+      db.send(new PutCommand({ TableName: ports.table, Item: { PK: 'CELL#xn76ur', SK: `P#${id}`, id, providerName: 'x', category: 'event', text: 'x', cells: ['xn76ur'], startsAt: '2026-10-31T00:00:00.000Z', endsAt: '2026-11-02T00:00:00.000Z', ...more } }));
+    await put('OPEN', {});
+    await put('DESIGNATED', { publishers: ['sg1a'] });
+    await put('AD', { publishers: ['sg1a', 'sg1b'], ad: true });
+    await put('BROKEN', { ad: true }); // never let out as a plain one
+    const got = async (who: string, kinds?: string) => {
+      const res = await list(who, 'xn76ur', kinds);
+      pass(5);
+      return (res.body.studios as { id: string; publishers?: string[]; ad?: boolean }[]).map(({ id, publishers, ad }) => ({ id, publishers, ad })).sort((a, b) => a.id.localeCompare(b.id));
+    };
+    const open = [{ id: 'OPEN', publishers: undefined, ad: undefined }];
+    expect(await got('a')).toEqual(open);
+    expect(await got('a', 'note,studio')).toEqual(open);
+    expect(await got('a', 'studio-designated')).toEqual([{ id: 'DESIGNATED', publishers: ['sg1a'], ad: undefined }]);
+    expect(await got('a', 'studio-ad')).toEqual([{ id: 'AD', publishers: ['sg1a', 'sg1b'], ad: true }, { id: 'BROKEN', publishers: [], ad: true }]);
+    expect(await got('a', 'note,studio,studio-designated,studio-ad')).toHaveLength(4);
+    expect((await list('a', 'xn76ur', 'studio,other')).body.code).toBe('invalid_request');
+  });
+
+  it('orders studios without looking at the money (REQ-STUDIO D-32)', async () => {
+    const put = (id: string, day: number, more: Record<string, unknown>) =>
+      db.send(new PutCommand({ TableName: ports.table, Item: { PK: 'CELL#xn76ur', SK: `P#${id}`, id, providerName: 'x', category: 'event', text: 'x', cells: ['xn76ur'], startsAt: '2026-10-31T00:00:00.000Z', endsAt: `2026-11-0${day}T00:00:00.000Z`, ...more } }));
+    await put('PAID', 3, { publishers: ['sg1a'], ad: true });
+    await put('FREE', 2, {});
+    await put('LATER', 4, {});
+    expect((await list('a', 'xn76ur', 'studio,studio-ad')).body.studios.map((s: { id: string }) => s.id)).toEqual(['FREE', 'PAID', 'LATER']);
+  });
+
   it('keeps the list within 50 items and 3 MB (V-09)', async () => {
     for (let i = 0; i < 20; i++) {
       await db.send(

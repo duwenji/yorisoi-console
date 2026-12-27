@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { GetCommand, TransactWriteCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { hasContact, STUDIO_CHECK_SYSTEM, studioCheckUser, readStudioVerdict } from './check.js';
 import type { CheckReply, ModelChoice, LocalSettings } from './local.js';
+import { cellCopy } from './local.js';
 
 /**
  * The check before a studio goes up (platform REQ-STUDIO D-18, DES-013 K-11): its form, the
@@ -167,18 +168,7 @@ export async function goLive(ports: StudioPorts, id: string, from: 'checking' | 
   const served = audio ? { ...audio, key: servedKey(id) } : undefined;
   if (audio && served) await ports.serveAudio(audio.key, served.key);
   const cells = studio.cells as string[];
-  const copy = {
-    id,
-    providerName: studio.providerName,
-    category: studio.category,
-    text: studio.text,
-    ...(served ? { audio: served } : {}),
-    cells,
-    startsAt: studio.startsAt,
-    endsAt: studio.endsAt,
-    ...(studio.hours ? { hours: studio.hours } : {}),
-    ttl: epoch(new Date(String(studio.endsAt))),
-  };
+  const copy = cellCopy(studio, served);
   await ports.db.send(
     new TransactWriteCommand({
       TransactItems: [

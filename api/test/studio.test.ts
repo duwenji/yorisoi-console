@@ -192,6 +192,13 @@ describe('the studio check', () => {
     expect((await load()).state).toBe('checking');
   });
 
+  it('takes who may read it out, and that it is paid for, into its cells', async () => {
+    await studio({ state: 'appealed', publishers: ['sg1a'], ad: true });
+    await goLive(ports, ID, 'appealed');
+    const cells = await db.send(new QueryCommand({ TableName: ports.table, KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': 'CELL#xn77h3' } }));
+    expect(cells.Items).toEqual([expect.objectContaining({ SK: `P#${ID}`, publishers: ['sg1a'], ad: true })]);
+  });
+
   it('puts an appealed studio up when the operator accepts, and nothing else', async () => {
     await studio({ state: 'appealed', audio: { key: `held/${ID}.m4a`, durationSec: 12, bytes: 144, contentType: 'audio/mp4', sha256: 'x' } });
     await goLive(ports, ID, 'appealed');
