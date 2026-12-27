@@ -17,13 +17,13 @@ kotlin {
 }
 
 /** One version for every yorisoi library: the preparer's tools failed at run time when kit-agent-tools was older than the rest. */
-val yorisoi = "2.132.3"
+val yorisoi = "2.132.6"
 
 dependencies {
     implementation("io.github.duwenji.yorisoi:core-format:$yorisoi")
-    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.3.4")
-    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.25.4")
-    implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.5.4")
+    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.3.5")
+    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.25.5")
+    implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.5.5")
     // The preparer as the apps run it, for the review's samples (DES-016 G-4・G-7, platform AGENT A-54).
     implementation("io.github.duwenji.yorisoi:kit-agent:$yorisoi")
     implementation("io.github.duwenji.yorisoi:kit-agent-tools:$yorisoi")
