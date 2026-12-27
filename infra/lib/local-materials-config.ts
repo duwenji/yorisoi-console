@@ -15,6 +15,8 @@ export interface LocalMaterialsConfig {
   /** The first version and address of the note terms (K-19; the operator changes them in Parameter Store). */
   termsVersion: number;
   termsUrl: string;
+  /** The operator's list (operations/deploy.md): studios' counts are kept per channel only for its channels (K-9). */
+  listId: string;
   /** AWS WAF on the API, limiting requests per source address. */
   waf: boolean;
   /** Keep the table and the served audio when the stack is deleted. */
@@ -38,6 +40,7 @@ export const localMaterialsConfigs: Record<LocalMaterialsConfig['name'], LocalMa
     monthlyBudgetUsd: relayConfigs.dev.monthlyBudgetUsd,
     termsVersion: 1,
     termsUrl: TERMS_URL,
+    listId: 'sc1363urrzsrhjuxasgz5pnxkcf5mcieqhv',
     // Development keeps cost to the minimum, and starts over when it's torn down.
     waf: false,
     retainData: false,
@@ -53,6 +56,7 @@ export const localMaterialsConfigs: Record<LocalMaterialsConfig['name'], LocalMa
     monthlyBudgetUsd: relayConfigs.prod.monthlyBudgetUsd,
     termsVersion: 1,
     termsUrl: TERMS_URL,
+    listId: 'sc1zwmny5rm2d7avnqxvbktken5kbtlquxr',
     waf: true,
     retainData: true,
     // ARCH-001 A-27.

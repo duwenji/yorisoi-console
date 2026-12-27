@@ -134,6 +134,7 @@ function build(): LocalPorts {
     settings: settingsLoader(),
     check: bedrockCheck(),
     audioBase: env('AUDIO_BASE_URL').replace(/\/$/, ''),
+    listId: env('LIST_ID'),
     metric: emitMetric,
     studioReported: studioReporter(),
   };

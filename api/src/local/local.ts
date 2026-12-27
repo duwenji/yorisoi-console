@@ -102,6 +102,8 @@ export interface LocalPorts {
   check: (model: ModelChoice, system: string, user: string) => Promise<CheckReply>;
   /** Where studios' audio is served (CloudFront), without a trailing slash (K-5). */
   audioBase: string;
+  /** The operator's list (`sc1…`): counts are kept only for its channels (K-9). */
+  listId: string;
   /** A CloudWatch metric; never carries text, cells or installs. */
   metric: (name: string, value: number) => void;
   /** Reports stopped a studio: hands it to the console, which emails its provider (studio-rules.md 4.1, DES-013 K-20). */
@@ -488,13 +490,27 @@ type ItemType = 'note' | 'studio';
 const keyOf = (type: ItemType, id: string) => (type === 'note' ? { PK: `NOTE#${id}`, SK: 'NOTE' } : { PK: `STUDIO#${id}`, SK: 'STUDIO' });
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9A-Z]{26}$/.test(value);
 
-function refs(value: unknown, name: string): { type: ItemType; id: string }[] {
+interface Ref {
+  type: ItemType;
+  id: string;
+  channel?: unknown;
+}
+
+/** The channel a count is kept under: a built-in one, or one of the operator's list. Anything else isn't kept (K-9). */
+function channelOf(ports: LocalPorts, channel: unknown): string | undefined {
+  if (channel === 'builtin') return channel;
+  if (typeof channel !== 'string' || !channel.startsWith(`${ports.listId}/`)) return undefined;
+  const id = channel.slice(ports.listId.length + 1);
+  return /^[a-z0-9-]{3,40}$/.test(id) ? id : undefined;
+}
+
+function refs(value: unknown, name: string): Ref[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new LocalError('invalid_request', `${name} must be a list`);
   return value.map((r) => {
-    const { type, id } = (r ?? {}) as { type?: unknown; id?: unknown };
+    const { type, id, channel } = (r ?? {}) as { type?: unknown; id?: unknown; channel?: unknown };
     if ((type !== 'note' && type !== 'studio') || !isId(id)) throw new LocalError('invalid_request', `${name} holds { type, id }`);
-    return { type, id };
+    return { type, id, channel };
   });
 }
 
@@ -524,18 +540,23 @@ export async function reactions(ports: LocalPorts, authorization: string | undef
     return item && item.state !== 'deleted' ? item : undefined;
   };
   const day = dayOf(now);
-  const count = async (field: 'heard' | 'opened', list: { type: ItemType; id: string }[]) => {
-    for (const { type, id } of new Map(list.map((r) => [r.id, r])).values()) {
+  const add = (Key: { PK: string; SK: string }, field: 'heard' | 'opened') =>
+    ports.db.send(
+      new UpdateCommand({
+        TableName: ports.table,
+        Key,
+        UpdateExpression: 'ADD #f :one SET #ttl = :ttl',
+        ExpressionAttributeNames: { '#f': field, '#ttl': 'ttl' },
+        ExpressionAttributeValues: { ':one': 1, ':ttl': epoch(later(now, STATS_KEEP_SECONDS)) },
+      }),
+    );
+  const count = async (field: 'heard' | 'opened', list: Ref[]) => {
+    for (const { type, id, channel } of new Map(list.map((r) => [r.id, r])).values()) {
       if (!live(type, id)) continue;
-      await ports.db.send(
-        new UpdateCommand({
-          TableName: ports.table,
-          Key: { PK: `STATS#${id}`, SK: `DAY#${day}` },
-          UpdateExpression: 'ADD #f :one SET #ttl = :ttl',
-          ExpressionAttributeNames: { '#f': field, '#ttl': 'ttl' },
-          ExpressionAttributeValues: { ':one': 1, ':ttl': epoch(later(now, STATS_KEEP_SECONDS)) },
-        }),
-      );
+      await add({ PK: `STATS#${id}`, SK: `DAY#${day}` }, field);
+      // Under a key of its own: a studio's total is the sum of everything under STATS#.
+      const by = field === 'heard' && type === 'studio' ? channelOf(ports, channel) : undefined;
+      if (by) await add({ PK: `CHSTATS#${id}`, SK: `DAY#${day}#${by}` }, field);
     }
   };
   await count('heard', heard);

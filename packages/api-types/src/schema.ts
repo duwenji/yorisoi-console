@@ -2004,6 +2004,14 @@ export interface components {
                 heard: components["schemas"]["Approx"];
                 opened: components["schemas"]["Approx"];
             }[];
+            /** @description 聞いた数の、チャンネルごとの合計。多い順。3 未満のチャンネルと、チャンネルが分からない分は入らない */
+            channels: {
+                /** @description アプリに入っているチャンネルでは、ない */
+                channelId?: string;
+                /** @description チャンネルの名前。channelId と一緒にある */
+                name?: string;
+                heard: components["schemas"]["Approx"];
+            }[];
         };
         ReportedStudio: {
             studio: components["schemas"]["Studio"];

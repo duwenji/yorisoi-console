@@ -56,6 +56,7 @@ beforeEach(async () => {
       return reply;
     },
     audioBase: 'https://audio.example.org',
+    listId: 'sc1operator',
     metric: (name, value) => {
       metrics[name] = (metrics[name] ?? 0) + value;
     },
@@ -261,6 +262,28 @@ describe('reactions, likes and counts', () => {
     const stats = await db.send(new QueryCommand({ TableName: ports.table, KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': `STATS#${n.id}` } }));
     expect(stats.Items).toEqual([expect.objectContaining({ SK: 'DAY#2026-10-31', heard: 3, opened: 1 })]);
     expect(JSON.stringify(stats.Items)).not.toContain('install-');
+  });
+
+  it("counts a studio per channel too, only for the operator's list and the built-in ones (REQ-STUDIO D-26)", async () => {
+    const id = '01JBX000000000000000000P03';
+    await db.send(new PutCommand({ TableName: ports.table, Item: { PK: `STUDIO#${id}`, SK: 'STUDIO', id, state: 'live', cells: ['xn76ur'] } }));
+    const { body: n } = await place('a');
+    const channels = ['sc1operator/tokyo-guide', 'sc1operator/tokyo-guide', 'builtin', 'sc1other/secret-guide', 'sc1operator/Bad#Id', 7, undefined];
+    for (const channel of channels) {
+      const res = await call('POST', '/v1/local/reactions', { who: 'b', body: { heard: [{ type: 'studio', id, channel }, { type: 'note', id: n.id, channel: 'builtin' }], opened: [{ type: 'studio', id, channel: 'builtin' }] } });
+      expect(res.status).toBe(202);
+    }
+    const under = async (pk: string) => (await db.send(new QueryCommand({ TableName: ports.table, KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': pk } }))).Items!;
+    // The whole count is what it was; the channels are beside it.
+    expect(await under(`STATS#${id}`)).toEqual([expect.objectContaining({ heard: 7, opened: 7 })]);
+    const by = await under(`CHSTATS#${id}`);
+    expect(by.map(({ SK, heard, opened }) => ({ SK, heard, opened }))).toEqual([
+      { SK: 'DAY#2026-10-31#builtin', heard: 1, opened: undefined },
+      { SK: 'DAY#2026-10-31#tokyo-guide', heard: 2, opened: undefined },
+    ]);
+    expect(by.every((c) => Number(c.ttl) > 0)).toBe(true);
+    expect(JSON.stringify(by)).not.toMatch(/install-|secret-guide/);
+    expect(await under(`CHSTATS#${n.id}`)).toEqual([]);
   });
 
   it('ignores ids that are unknown and refuses too many at once', async () => {

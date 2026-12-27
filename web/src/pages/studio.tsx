@@ -544,6 +544,13 @@ function Stats({ studioId }: { studioId: string }) {
               <tbody>{s.days.map((d) => <tr key={d.date}><td>{d.date}</td><td>{count(d.heard)}</td><td>{count(d.opened)}</td></tr>)}</tbody>
             </table>
           )}
+          {s.channels.length > 0 && (
+            <table>
+              <thead><tr><th>チャンネル</th><th>聞いた（延べ）</th></tr></thead>
+              <tbody>{s.channels.map((c) => <tr key={c.channelId ?? ''}><td>{c.name ?? 'アプリに入っているチャンネル'}</td><td>{count(c.heard)}</td></tr>)}</tbody>
+            </table>
+          )}
+          <p className="muted">チャンネルごとの数に、3 人未満のチャンネルと、チャンネルを送らない古い版のアプリの分は入りません。</p>
         </>
       )}
     </div>
