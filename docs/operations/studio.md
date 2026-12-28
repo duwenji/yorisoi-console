@@ -85,6 +85,35 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-local-materials/dev/pau
 | 通報でスタジオが止まった（`StudiosSuspended`） | 運営の画面の「通報されたスタジオ」で、戻すか消す。重いものは 24 時間、軽いものは 7 日を目安に決める（スタジオの決まり 4.1） |
 | 止めたことを素材提供者に知らせられなかった（`StudioNoticeFailed`） | スタジオは止まっている。「通報されたスタジオ」で素材提供者を確かめ、登録の連絡先に知らせる |
 
+## メールで一言を消すように頼まれたとき
+
+アプリを削除した人は、自分の一言をアプリから消せない。プライバシーポリシー（「データの削除」の章）の案内で、一言の文・置いた場所・おおよその日時を書いたメールが届く。運営の画面に並ぶのは通報された一言だけなので、頼まれた一言を「通報された一言」の列に足してから、画面で消す。
+
+1. 文の一部で探す。`text`・`spotName`・`createdAt` がメールと合うものを選び、`id` を控える。何も出ないときは、期限が来て消えているか、本人がもう消している
+
+    ```sh
+    export AWS_PROFILE=sanpo-dev MSYS_NO_PATHCONV=1 PYTHONUTF8=1
+    T=$(aws ssm get-parameter --name /yorisoi-local-materials/prod/table-name --query Parameter.Value --output text)
+    aws dynamodb scan --table-name "$T" \
+      --filter-expression 'begins_with(PK, :n) AND contains(#t, :t)' \
+      --expression-attribute-names '{"#t":"text"}' \
+      --expression-attribute-values '{":n":{"S":"NOTE#"},":t":{"S":"夕日がきれい"}}' \
+      --query 'Items[].{id:id.S,text:text.S,spot:spotName.S,cell:cell.S,createdAt:createdAt.S,state:state.S}'
+    ```
+
+2. 列に足す（`ID` は 1 の `id`）
+
+    ```sh
+    ID=01J…
+    aws dynamodb put-item --table-name "$T" --item \
+      "{\"PK\":{\"S\":\"QUEUE#REPORTED_NOTE\"},\"SK\":{\"S\":\"$ID\"},\"type\":{\"S\":\"note\"},\"firstAt\":{\"S\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"}}"
+    ```
+
+3. 運営の画面の「一言」の「通報された一言」に出たら、理由に「本人の依頼」と書いて消す。**締め出しは選ばない**。本文と区画の写しが消え、監査ログに残る
+4. 消したことを返信する
+
+置いた人は運営にも分からないので、本人かどうかは確かめられない。文・場所・日時の 3 つが合うものだけを消し、合わないときは返信で聞く。
+
 ## 費用
 
 | 項目 | 目安 |
