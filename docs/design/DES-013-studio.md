@@ -93,7 +93,8 @@ platform のその場の素材（区画ごとに運営から取る素材。今�
 
 | 種類 | PK | SK | GSI1PK / GSI1SK | 主な項目 | 消える時期 |
 |---|---|---|---|---|---|
-| 一言 | `NOTE#{id}` | `NOTE` | `AUTHOR#{install}` / `{expiresAt}` | `text`・`cell`（geohash7）・`spotName`・`expiresAt`・`author`・`state`（`active`・`hidden`・`removed`）・`likes`・`reports` | 期限から 7 日（ブロックのため） |
+| 一言 | `NOTE#{id}` | `NOTE` | `AUTHOR#{install}` / `{expiresAt}` | `text`・`cell`（geohash7）・`spotName`・`expiresAt`・`author`・`state`（`active`・`hidden`・`removed`）・`likes`・`reports` | 期限 |
+| 一言を置いた人 | `NOTE#{id}` | `AUTHOR` | — | `author`・`expiresAt`・`createdAt`。本文も区画も持たない | 期限から 7 日（ブロックと締め出しのため） |
 | 区画の一言 | `CELL#{geohash6}` | `N#{id}` | — | 一覧に返す項目の写し・`author`・`state` | 期限 |
 | スタジオ | `STUDIO#{id}` | `STUDIO` | `PROVIDER#{publisherId}` / `{createdAt}` | スタジオの項目（出してよいチャンネル提供者 `publishers`、対価があるか `ad` を含む。管理システムではまだ入れられない）・`state`（`uploading`・`checking`・`returned`・`appealed`・`live`・`stopped`・`suspended`・`removed`・`rejected`）・`audio`（置き場所・秒数・大きさ・ハッシュ）・`jobName`（Transcribe）・`check`（当たった項目・文字起こし）・`appeal`・`decision`・`reports`・`rev` | 期間の終わりから 90 日 |
 | 区画のスタジオ | `CELL#{geohash6}` | `P#{id}` | — | 一覧に返す項目の写し（`live` の間だけ置く） | 期間の終わり |
@@ -106,7 +107,7 @@ platform のその場の素材（区画ごとに運営から取る素材。今�
 | 締め出しの一覧 | `BANS` | `{noteId}` | — | `author`・`reason`・`createdAt`・`until`。運営の画面には一言の ID だけを出し、`author` は解くときに使う | `until`（期間なしは消さない） |
 | 取り直しの制限 | `FETCH#{install}` | `LAST` | — | 区画の組のハッシュ・時刻 | 10 分 |
 | 置けない区画 | `AREA` | `{geohash5〜7}` | — | `reason`・`createdAt` | 消さない |
-| 運営の列 | `QUEUE#{APPEAL｜REPORTED_STUDIO｜REPORTED_NOTE}` | `{id}` | — | `type`・`firstAt`・`lastAt`・`reasons`（通報の理由の集合） | 対応したら消す |
+| 運営の列 | `QUEUE#{APPEAL｜REPORTED_STUDIO｜REPORTED_NOTE}` | `{id}` | — | `type`・`firstAt`・`lastAt`・`reasons`（通報の理由の集合） | 対応したら消す。一言は、対応しなくても期限から 7 日 |
 
 - 一言を消す・隠すときは、`NOTE#` と `CELL#` の両方を条件付きで書き換える（`TransactWrite`）
 - スタジオが `live` になるとき `CELL#…`/`P#…` を区画の数だけ書き、`live` を出るときに消す
@@ -125,7 +126,7 @@ API-LOCAL-MATERIALS のエンドポイントを、1 つの Lambda（`api/src/loc
 | `GET /v1/local/notes/mine` | GSI1 `AUTHOR#install` → `STATS#` で概数 |
 | `POST /v1/local/reactions` | `STATS#` に加算、スタジオの聞いた数はチャンネルごとに `CHSTATS#` にも加算、いいねは `SEEN#` に条件付きで書けたものだけ `likes` に加算 |
 | `POST /v1/local/reports` | `SEEN#` に条件付きで書けたら `reports` に加算。しきい値（一言 3、スタジオ 3 か `danger`・`rights`）で `hidden`・`suspended` にし、運営の列に足す |
-| `POST /v1/local/blocks` | `NOTE#` から `author` を引き（期限から 7 日まで）、`BLOCKS#install` に書く |
+| `POST /v1/local/blocks` | `NOTE#` の `AUTHOR` から `author` を引き（期限から 7 日まで）、`BLOCKS#install` に書く |
 
 ## 画面
 

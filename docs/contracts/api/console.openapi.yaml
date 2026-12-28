@@ -2277,16 +2277,16 @@ components:
 
     ReportedNote:
       type: object
-      required: [noteId, cell, state, expiresAt, createdAt, reports, firstAt, lastAt, reasons]
+      required: [noteId, state, expiresAt, createdAt, firstAt, lastAt, reasons]
       properties:
         noteId: { $ref: '#/components/schemas/Ulid' }
-        text: { type: string, description: 消した一言にはない }
-        cell: { type: string }
+        text: { type: string, description: 消した一言・期限が来た一言（expired）にはない }
+        cell: { type: string, description: 期限が来た一言にはない }
         spotName: { type: string }
-        state: { type: string, description: active・hidden（3 台の通報で隠した）・removed・deleted }
+        state: { type: string, description: active・hidden（3 台の通報で隠した）・removed・deleted・expired（期限が来て本文が消えた。置いた端末の締め出しだけできる） }
         expiresAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
-        reports: { type: integer }
+        reports: { type: integer, description: 期限が来た一言にはない }
         firstAt: { type: string, format: date-time }
         lastAt: { type: string, format: date-time }
         reasons: { type: array, items: { type: string } }

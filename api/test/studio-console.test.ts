@@ -429,6 +429,21 @@ describe('after things are up (K-17, K-18)', () => {
     expect((await call(operator, 'DELETE', `/api/admin/notes/bans/${id}`)).status).toBe(404);
   });
 
+  it('still bans the device of a reported note that expired, without its text', async () => {
+    const id = '01JBX0000000000000000000N2';
+    await put({ PK: `NOTE#${id}`, SK: 'AUTHOR', author: 'install-y', expiresAt: '2026-10-31T02:50:00.000Z', createdAt: '2026-10-31T01:50:00.000Z' });
+    await put({ PK: 'QUEUE#REPORTED_NOTE', SK: id, type: 'note', firstAt: '2026-10-31T02:30:00.000Z', reasons: new Set(['danger']) });
+    const list = await call(operator, 'GET', '/api/admin/notes/reported');
+    expect(list.body.items).toEqual([{ noteId: id, state: 'expired', expiresAt: '2026-10-31T02:50:00.000Z', createdAt: '2026-10-31T01:50:00.000Z', firstAt: '2026-10-31T02:30:00.000Z', lastAt: '2026-10-31T02:30:00.000Z', reasons: ['danger'] }]);
+    expect((await call(operator, 'POST', `/api/admin/notes/${id}/restore`, { body: {} })).body.code).toBe('invalid_state');
+    const removed = await call(operator, 'POST', `/api/admin/notes/${id}/remove`, { body: { reason: '利用規約 2-1', ban: { days: 7 } } });
+    expect(removed.body).toEqual({ noteId: id, state: 'removed', ban: { until: expect.any(String) } });
+    expect((await studioGet('BAN#install-y', 'BAN'))?.until).toBeDefined();
+    expect(await studioGet(`NOTE#${id}`, 'NOTE')).toBeUndefined();
+    expect((await call(operator, 'GET', '/api/admin/notes/reported')).body.items).toEqual([]);
+    expect((await call(operator, 'POST', `/api/admin/notes/${id}/remove`, { body: { reason: 'x' } })).body.code).toBe('invalid_state');
+  });
+
   it('closes and opens areas', async () => {
     expect((await call(operator, 'POST', '/api/admin/local/areas', { body: { cell: 'xn77h', reason: '小学校の周り' } })).status).toBe(201);
     expect((await call(operator, 'POST', '/api/admin/local/areas', { body: { cell: 'xn7', reason: '広すぎる' } })).body.code).toBe('invalid_request');

@@ -3,6 +3,7 @@ import type { Schemas } from '@yorisoi-console/api-types';
 import { auditItem, notifyAfter, type Deps, type LocalDeps } from './deps.js';
 import { fail, ifMatch, json, noContent, object, requireOperator, requiredText, text, withEtag, type Request, type Response } from './http.js';
 import { myPublisher, transact } from './publisher.js';
+import { authorKey } from '../local/local.js';
 import type { Item } from './shared.js';
 import { downItems, loadStudio, studioView, stateChange, localOf } from './studio.js';
 import { approx, DAY_MS, localItem, queue, reportOf } from './local-ops.js';
@@ -18,7 +19,11 @@ export async function listReportedNotes(deps: Deps, req: Request): Promise<Respo
   const items = await Promise.all(
     (await queue(deps, local, 'REPORTED_NOTE')).map(async (q) => {
       const n = await localItem(deps, local, `NOTE#${String(q.SK)}`, 'NOTE');
-      if (!n) return undefined;
+      if (!n) {
+        // It expired: its text is gone, but the device that placed it can still be banned.
+        const a = await localItem(deps, local, authorKey(String(q.SK)).PK, 'AUTHOR');
+        return a && { noteId: String(q.SK), state: 'expired', expiresAt: String(a.expiresAt), createdAt: String(a.createdAt), ...reportOf(q) };
+      }
       return {
         noteId: String(n.id),
         ...(n.text !== undefined ? { text: String(n.text) } : {}),
@@ -37,7 +42,8 @@ export async function listReportedNotes(deps: Deps, req: Request): Promise<Respo
 
 /**
  * `restore` brings a hidden note back while it lasts; `remove` takes it down and its text with it,
- * and may ban the device that placed it (`ban.days`, or no end).
+ * and may ban the device that placed it (`ban.days`, or no end). A note that expired in the queue is
+ * already gone: `remove` then only takes it off the queue, with the ban if any.
  */
 export async function decideReportedNote(deps: Deps, req: Request): Promise<Response> {
   requireOperator(req);
@@ -45,7 +51,8 @@ export async function decideReportedNote(deps: Deps, req: Request): Promise<Resp
   const noteId = req.params.noteId!;
   const decision = req.params.decision;
   if (decision !== 'restore' && decision !== 'remove') return fail('not_found', `no decision ${decision}`);
-  const note = (await localItem(deps, local, `NOTE#${noteId}`, 'NOTE')) ?? fail('not_found', `no note ${noteId}`);
+  const kept = await localItem(deps, local, `NOTE#${noteId}`, 'NOTE');
+  const note = kept ?? (await localItem(deps, local, authorKey(noteId).PK, 'AUTHOR')) ?? fail('not_found', `no note ${noteId}`);
   const body = object(req.body ?? {});
   const reason = decision === 'remove' ? requiredText(body, 'reason', { max: 1000 }) : text(body, 'reason', { max: 1000, optional: true, min: 0 });
   const now = deps.now();
@@ -55,7 +62,7 @@ export async function decideReportedNote(deps: Deps, req: Request): Promise<Resp
   const audit = auditItem(deps, req.caller, { action: `note.${decision}`, target: `NOTE#${noteId}`, ...(reason ? { reason } : {}) });
 
   if (decision === 'restore') {
-    if (note.state !== 'hidden') fail('invalid_state', `the note is ${String(note.state)}`);
+    if (note.state !== 'hidden') fail('invalid_state', `the note is ${String(note.state ?? 'expired')}`);
     const live = String(note.expiresAt) > at;
     await transact(
       deps,
@@ -94,15 +101,19 @@ export async function decideReportedNote(deps: Deps, req: Request): Promise<Resp
   await transact(
     deps,
     [
-      {
-        Update: {
-          TableName: local.table, Key: { PK: `NOTE#${noteId}`, SK: 'NOTE' },
-          UpdateExpression: 'SET #s = :removed REMOVE #t, spotName, GSI1PK, GSI1SK', ConditionExpression: '#s <> :removed',
-          ExpressionAttributeNames: { '#s': 'state', '#t': 'text' }, ExpressionAttributeValues: { ':removed': 'removed' },
-        },
-      },
-      { Delete: { TableName: local.table, Key: cellKey } },
-      dequeue,
+      ...(kept
+        ? [
+            {
+              Update: {
+                TableName: local.table, Key: { PK: `NOTE#${noteId}`, SK: 'NOTE' },
+                UpdateExpression: 'SET #s = :removed REMOVE #t, spotName, GSI1PK, GSI1SK', ConditionExpression: 'attribute_exists(PK) AND #s <> :removed',
+                ExpressionAttributeNames: { '#s': 'state', '#t': 'text' }, ExpressionAttributeValues: { ':removed': 'removed' },
+              },
+            },
+            { Delete: { TableName: local.table, Key: cellKey } },
+            dequeue,
+          ]
+        : [{ Delete: { ...dequeue.Delete, ConditionExpression: 'attribute_exists(PK)' } }]),
       ...(ban
         ? [
             { Put: { TableName: local.table, Item: { PK: `BAN#${author}`, SK: 'BAN', ...(ban.until ? { until: ban.until, ttl: Math.floor(Date.parse(ban.until) / 1000) } : {}) } } },
