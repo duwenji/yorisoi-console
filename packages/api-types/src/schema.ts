@@ -2026,17 +2026,19 @@ export interface components {
         };
         ReportedNote: {
             noteId: components["schemas"]["Ulid"];
-            /** @description 消した一言にはない */
+            /** @description 消した一言・期限が来た一言（expired）にはない */
             text?: string;
-            cell: string;
+            /** @description 期限が来た一言にはない */
+            cell?: string;
             spotName?: string;
-            /** @description active・hidden（3 台の通報で隠した）・removed・deleted */
+            /** @description active・hidden（3 台の通報で隠した）・removed・deleted・expired（期限が来て本文が消えた。置いた端末の締め出しだけできる） */
             state: string;
             /** Format: date-time */
             expiresAt: string;
             /** Format: date-time */
             createdAt: string;
-            reports: number;
+            /** @description 期限が来た一言にはない */
+            reports?: number;
             /** Format: date-time */
             firstAt: string;
             /** Format: date-time */

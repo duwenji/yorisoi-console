@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda';
 import { createHash } from 'node:crypto';
-import { GetCommand, PutCommand, QueryCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, GetCommand, PutCommand, QueryCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readLocalSettings, studioReporter } from '../src/local/aws.js';
 import { hasContact, readVerdict } from '../src/local/check.js';
@@ -339,6 +339,7 @@ describe('reports, blocks and my notes', () => {
     expect((await call('GET', '/v1/local/notes/mine', { who: 'a' })).body.notes[0].state).toBe('hidden');
     const queue = await db.send(new QueryCommand({ TableName: ports.table, KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': 'QUEUE#REPORTED_NOTE' } }));
     expect(queue.Items).toHaveLength(1);
+    expect(queue.Items![0]!.ttl).toBe(Date.parse(n.expiresAt) / 1000 + 7 * 24 * 3600);
   });
 
   it('stops a studio at the first report about safety, and queues every studio report', async () => {
@@ -406,6 +407,33 @@ describe('reports, blocks and my notes', () => {
     expect((await call('POST', '/v1/local/blocks', { who: 'c', body: { noteId: n.id } })).body.code).toBe('not_found');
   });
 
+  it('keeps a note and its counts until it expires, and after that only who placed it (notes-terms.md 5)', async () => {
+    const { body: n } = await place('a', { ttl: '1h' });
+    await call('POST', '/v1/local/reactions', { who: 'b', body: { heard: [{ type: 'note', id: n.id }] } });
+    const under = async (pk: string) => (await db.send(new QueryCommand({ TableName: ports.table, KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': pk } }))).Items ?? [];
+    const expiry = Date.parse(n.expiresAt) / 1000;
+    const [author, note] = await under(`NOTE#${n.id}`);
+    expect(note).toMatchObject({ SK: 'NOTE', text: NOTE.text, ttl: expiry });
+    expect(author).toEqual({ PK: `NOTE#${n.id}`, SK: 'AUTHOR', author: 'install-a', expiresAt: n.expiresAt, createdAt: now.toISOString(), ttl: expiry + 7 * 24 * 3600 });
+    expect(await under(`STATS#${n.id}`)).toEqual([expect.objectContaining({ heard: 1, ttl: expiry })]);
+    pass(61); // still there, as DynamoDB takes a while to delete it: nothing more is counted
+    await call('POST', '/v1/local/reactions', { who: 'c', body: { heard: [{ type: 'note', id: n.id }], liked: [n.id] } });
+    expect(await under(`STATS#${n.id}`)).toEqual([expect.objectContaining({ heard: 1 })]);
+    expect((await under(`NOTE#${n.id}`))[1]?.likes).toBe(0);
+  });
+
+  it('blocks the author after the note itself is gone', async () => {
+    const { body: n } = await place('a', { ttl: '1h' });
+    await token('b', '2026-12-01T00:00:00.000Z');
+    pass(3 * 24 * 60);
+    await db.send(new DeleteCommand({ TableName: ports.table, Key: { PK: `NOTE#${n.id}`, SK: 'NOTE' } }));
+    expect((await call('POST', '/v1/local/blocks', { who: 'b', body: { noteId: n.id } })).status).toBe(201);
+    // A late report or like doesn't bring the note back.
+    expect((await call('POST', '/v1/local/reports', { who: 'b', body: { type: 'note', id: n.id, reason: 'ad' } })).status).toBe(202);
+    expect((await call('POST', '/v1/local/reactions', { who: 'b', body: { liked: [n.id] } })).status).toBeLessThan(300);
+    expect((await db.send(new GetCommand({ TableName: ports.table, Key: { PK: `NOTE#${n.id}`, SK: 'NOTE' } }))).Item).toBeUndefined();
+  });
+
   it('lets the author delete a note, which leaves the list at once and keeps no text', async () => {
     const { body: n } = await place('a');
     expect((await call('DELETE', '/v1/local/notes/{id}', { who: 'b', id: n.id })).body.code).toBe('not_found');
@@ -414,7 +442,7 @@ describe('reports, blocks and my notes', () => {
     expect((await call('GET', '/v1/local/notes/mine', { who: 'a' })).body.notes).toEqual([]);
     const item = (await db.send(new GetCommand({ TableName: ports.table, Key: { PK: `NOTE#${n.id}`, SK: 'NOTE' } }))).Item;
     expect(item?.text).toBeUndefined();
-    expect(item?.author).toBe('install-a');
+    expect((await db.send(new GetCommand({ TableName: ports.table, Key: { PK: `NOTE#${n.id}`, SK: 'AUTHOR' } }))).Item?.author).toBe('install-a');
   });
 });
 

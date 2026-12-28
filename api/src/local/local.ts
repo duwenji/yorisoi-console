@@ -123,8 +123,10 @@ export const REPORTS_TO_HIDE = 3;
 export const REFETCH_SECONDS = 240;
 const REFETCH_AFTER = 300;
 const TTLS = { '1h': 3600, '24h': 24 * 3600, '7d': 7 * 24 * 3600 } as const;
-/** How long a note's author is kept after it expires, so it can still be blocked (MATERIALS D-43). */
+/** How long a note's author is kept after it expires, so it can still be blocked or banned (MATERIALS D-43). */
 const AUTHOR_KEEP_SECONDS = 7 * 24 * 3600;
+/** Where a note's author is kept, apart from the note, whose text goes when it expires. */
+export const authorKey = (id: string) => ({ PK: `NOTE#${id}`, SK: 'AUTHOR' });
 const BLOCK_SECONDS = 365 * 24 * 3600;
 const REPORT_KEEP_SECONDS = 30 * 24 * 3600;
 const STATS_KEEP_SECONDS = 120 * 24 * 3600;
@@ -453,9 +455,11 @@ export async function placeNote(ports: LocalPorts, authorization: string | undef
         {
           Put: {
             TableName: ports.table,
-            Item: { PK: `NOTE#${id}`, SK: 'NOTE', GSI1PK: `AUTHOR#${install}`, GSI1SK: expiresAt, ...copy, reports: 0, createdAt: now.toISOString(), ttl: epoch(later(expires, AUTHOR_KEEP_SECONDS)) },
+            Item: { PK: `NOTE#${id}`, SK: 'NOTE', GSI1PK: `AUTHOR#${install}`, GSI1SK: expiresAt, ...copy, reports: 0, createdAt: now.toISOString(), ttl: epoch(expires) },
           },
         },
+        // Only who placed it outlives the note (notes-terms.md 5).
+        { Put: { TableName: ports.table, Item: { ...authorKey(id), author: install, expiresAt, createdAt: now.toISOString(), ttl: epoch(later(expires, AUTHOR_KEEP_SECONDS)) } } },
         { Put: { TableName: ports.table, Item: { PK: `CELL#${cell.slice(0, 6)}`, SK: `N#${id}`, ...copy, ttl: epoch(expires) } } },
       ],
     }),
@@ -499,7 +503,7 @@ export async function deleteNote(ports: LocalPorts, authorization: string | unde
   const now = ports.now();
   const note = id ? (await ports.db.send(new GetCommand({ TableName: ports.table, Key: { PK: `NOTE#${id}`, SK: 'NOTE' } }))).Item : undefined;
   if (!note || note.author !== install || String(note.expiresAt) <= now.toISOString() || note.state === 'deleted') throw new LocalError('not_found', 'No such note of yours');
-  // The text goes; the author stays until the note's own time is up, so it can still be blocked.
+  // The text goes; the author stays in a row of its own, so it can still be blocked.
   await ports.db.send(
     new TransactWriteCommand({
       TransactItems: [
@@ -508,6 +512,7 @@ export async function deleteNote(ports: LocalPorts, authorization: string | unde
             TableName: ports.table,
             Key: { PK: `NOTE#${id}`, SK: 'NOTE' },
             UpdateExpression: 'SET #s = :deleted REMOVE #t, spotName, GSI1PK, GSI1SK',
+            ConditionExpression: 'attribute_exists(PK)',
             ExpressionAttributeNames: { '#s': 'state', '#t': 'text' },
             ExpressionAttributeValues: { ':deleted': 'deleted' },
           },
@@ -515,7 +520,11 @@ export async function deleteNote(ports: LocalPorts, authorization: string | unde
         { Delete: { TableName: ports.table, Key: { PK: `CELL#${String(note.cell).slice(0, 6)}`, SK: `N#${id}` } } },
       ],
     }),
-  );
+  ).catch((e) => {
+    // It expired and went meanwhile.
+    if (isCancelled(e)) throw new LocalError('not_found', 'No such note of yours');
+    throw e;
+  });
 }
 
 // ---- POST /v1/local/reactions ----
@@ -571,26 +580,30 @@ export async function reactions(ports: LocalPorts, authorization: string | undef
   const items = await existing(ports, [...heard, ...opened, ...liked.map((id) => ({ type: 'note' as const, id }))]);
   const live = (type: ItemType, id: string) => {
     const item = items.get(keyOf(type, id).PK);
-    return item && item.state !== 'deleted' ? item : undefined;
+    if (!item || item.state === 'deleted') return undefined;
+    // A note's counts go with it: nothing is counted once it has expired.
+    return type === 'note' && String(item.expiresAt) <= now.toISOString() ? undefined : item;
   };
   const day = dayOf(now);
-  const add = (Key: { PK: string; SK: string }, field: 'heard' | 'opened') =>
+  const add = (Key: { PK: string; SK: string }, field: 'heard' | 'opened', until: Date) =>
     ports.db.send(
       new UpdateCommand({
         TableName: ports.table,
         Key,
         UpdateExpression: 'ADD #f :one SET #ttl = :ttl',
         ExpressionAttributeNames: { '#f': field, '#ttl': 'ttl' },
-        ExpressionAttributeValues: { ':one': 1, ':ttl': epoch(later(now, STATS_KEEP_SECONDS)) },
+        ExpressionAttributeValues: { ':one': 1, ':ttl': epoch(until) },
       }),
     );
   const count = async (field: 'heard' | 'opened', list: Ref[]) => {
     for (const { type, id, channel } of new Map(list.map((r) => [r.id, r])).values()) {
-      if (!live(type, id)) continue;
-      await add({ PK: `STATS#${id}`, SK: `DAY#${day}` }, field);
+      const item = live(type, id);
+      if (!item) continue;
+      const until = type === 'note' ? new Date(String(item.expiresAt)) : later(now, STATS_KEEP_SECONDS);
+      await add({ PK: `STATS#${id}`, SK: `DAY#${day}` }, field, until);
       // Under a key of its own: a studio's total is the sum of everything under STATS#.
       const by = field === 'heard' && type === 'studio' ? channelOf(ports, channel) : undefined;
-      if (by) await add({ PK: `CHSTATS#${id}`, SK: `DAY#${day}#${by}` }, field);
+      if (by) await add({ PK: `CHSTATS#${id}`, SK: `DAY#${day}#${by}` }, field, until);
     }
   };
   await count('heard', heard);
@@ -656,17 +669,26 @@ export async function report(ports: LocalPorts, authorization: string | undefine
     if (isConditionFailure(e)) return;
     throw e;
   }
-  const out = await ports.db.send(new UpdateCommand({ TableName: ports.table, Key: keyOf(type, id), UpdateExpression: 'ADD reports :one', ExpressionAttributeValues: { ':one': 1 }, ReturnValues: 'UPDATED_NEW' }));
+  const out = await ports.db
+    .send(new UpdateCommand({ TableName: ports.table, Key: keyOf(type, id), UpdateExpression: 'ADD reports :one', ConditionExpression: 'attribute_exists(PK)', ExpressionAttributeValues: { ':one': 1 }, ReturnValues: 'UPDATED_NEW' }))
+    .catch((e) => {
+      if (!isConditionFailure(e)) throw e;
+    });
+  if (!out) return; // it expired and went meanwhile
   const reports = Number(out.Attributes?.reports ?? 1);
   ports.metric('Reports', 1);
   // One entry per note or studio in the operator's queue: the first report's time, and every reason given.
+  // A note's goes with its author: after that there is nothing left to decide.
   const queued = (queue: string) => ({
     Update: {
       TableName: ports.table,
       Key: { PK: `QUEUE#${queue}`, SK: id },
-      UpdateExpression: 'SET #t = :type, firstAt = if_not_exists(firstAt, :now), lastAt = :now ADD reasons :reason',
-      ExpressionAttributeNames: { '#t': 'type' },
-      ExpressionAttributeValues: { ':type': type, ':now': now.toISOString(), ':reason': new Set([reason]) },
+      UpdateExpression: `SET #t = :type, firstAt = if_not_exists(firstAt, :now), lastAt = :now${type === 'note' ? ', #ttl = :ttl' : ''} ADD reasons :reason`,
+      ExpressionAttributeNames: { '#t': 'type', ...(type === 'note' ? { '#ttl': 'ttl' } : {}) },
+      ExpressionAttributeValues: {
+        ':type': type, ':now': now.toISOString(), ':reason': new Set([reason]),
+        ...(type === 'note' ? { ':ttl': epoch(later(new Date(String(item.expiresAt)), AUTHOR_KEEP_SECONDS)) } : {}),
+      },
     },
   });
 
@@ -756,7 +778,9 @@ export async function block(ports: LocalPorts, authorization: string | undefined
   const { noteId } = object(body);
   if (!isId(noteId)) throw new LocalError('invalid_request', 'noteId is required');
   const now = ports.now();
-  const note = (await ports.db.send(new GetCommand({ TableName: ports.table, Key: keyOf('note', noteId) }))).Item;
+  const get = async (Key: { PK: string; SK: string }) => (await ports.db.send(new GetCommand({ TableName: ports.table, Key }))).Item;
+  // The note names its author too: one placed before the author had a row of its own is found there.
+  const note = (await get(authorKey(noteId))) ?? (await get(keyOf('note', noteId)));
   if (!note || later(new Date(String(note.expiresAt)), AUTHOR_KEEP_SECONDS) <= now) throw new LocalError('not_found', 'No such note');
   if (note.author === install) throw new LocalError('invalid_request', 'Your own note cannot be blocked');
   const id = `blk_${ports.id()}`;

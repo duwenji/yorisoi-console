@@ -44,17 +44,16 @@ function ReportedNotes() {
   return (
     <>
       <h2>通報された一言</h2>
-      <p className="muted small">3 台以上から通報された一言は、だれにも届けていません（隠している）。置いた端末は運営にも分かりません。消すと本文も消え、置いた端末を締め出せます。</p>
+      <p className="muted small">3 台以上から通報された一言は、だれにも届けていません（隠している）。置いた端末は運営にも分かりません。消すと本文も消え、置いた端末を締め出せます。期限が来ると本文は自動で消え、そのあと 7 日は締め出しだけできます。</p>
       <Status error={list.error} loading={list.loading} />
       {list.data?.items.length === 0 && <Empty>ありません。</Empty>}
       {list.data?.items.map((n) => (
         <article key={n.noteId} className="card">
-          <p><span className={`tag ${n.state === 'hidden' ? 'suspended' : n.state}`}>{n.state === 'hidden' ? '隠している' : n.state}</span> {n.text ?? <span className="muted">（本文なし）</span>}</p>
+          <p><span className={`tag ${n.state === 'hidden' ? 'suspended' : n.state}`}>{n.state === 'hidden' ? '隠している' : n.state === 'expired' ? '期限切れ' : n.state}</span> {n.text ?? <span className="muted">{n.state === 'expired' ? '（期限が来て、本文は消えました。置いた端末の締め出しだけできます）' : '（本文なし）'}</span>}</p>
           <dl className="facts">
-            <dt>場所</dt>
-            <dd><code>{n.cell}</code> {n.spotName}</dd>
+            {n.cell && (<><dt>場所</dt><dd><code>{n.cell}</code> {n.spotName}</dd></>)}
             <dt>通報</dt>
-            <dd>{n.reports} 台（{reasons(n.reasons)}）、最初の通報 <Time value={n.firstAt} /></dd>
+            <dd>{n.reports !== undefined && `${n.reports} 台`}（{reasons(n.reasons)}）、最初の通報 <Time value={n.firstAt} /></dd>
             <dt>置いた・期限</dt>
             <dd><Time value={n.createdAt} /> 〜 <Time value={n.expiresAt} /></dd>
           </dl>
