@@ -50,6 +50,8 @@ export interface Deps {
   drafts: DraftDeps;
   /** The spot tiles' bucket, where the ledger and the exclusion list are delivered (DES-015 W-12); absent where it isn't deployed. */
   webSources?: WebSourcesDeps;
+  /** The operator's songs in the spot tiles' bucket (platform API-SONGS); absent where the tiles aren't deployed. */
+  songs?: SongsDeps;
   /** The preparer's samples for the review (DES-016); absent where the AgentSamples Lambda isn't deployed. */
   agentSamples?: AgentSamplesDeps;
   /** The ties of spots to articles the relay made by place (platform REQ-SPOT-REFERENCES F-37); absent without the spot tiles. */
@@ -80,6 +82,14 @@ export interface WebSourcesDeps {
   put: (key: string, body: string) => Promise<void>;
   /** Invalidates the delivered paths in the spot tiles' CloudFront. */
   invalidate: (paths: string[]) => Promise<void>;
+}
+
+/** What the choice of a cue's song uses: the catalog delivered now, and its sounds. */
+export interface SongsDeps {
+  /** `songs/v1/catalog.json`, or undefined before one was delivered. */
+  readCatalog: () => Promise<string | undefined>;
+  /** A short-lived URL of a sound under `songs/v1/audio/` (an hour: the editor stays open). */
+  presign: (file: string) => Promise<string>;
 }
 
 /** What the drafts use (DES-014 R-4・R-12・R-18): the intake bucket's `drafts/`, and the machine review. */

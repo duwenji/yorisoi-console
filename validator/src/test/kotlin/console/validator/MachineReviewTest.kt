@@ -229,6 +229,18 @@ class MachineReviewTest {
         assertTrue(scenarioIds(outcome).none { it.startsWith("local-event-") })
     }
 
+    /** platform API-CHANNEL-PACKAGE「場所と結んだ歌」: the song must be one the operator delivers; without the catalog it isn't checked. */
+    @Test
+    fun `a cue's song must be in the operator's catalog`() {
+        val m = manifest().put("cues", JSONArray("""[{ "id": "hananohi", "trigger": { "type": "spot", "osm": "node/1" }, "narration": "add", "present": [{ "as": "song", "song": "hana" }] }]"""))
+        val bad = MachineReview.review(upload, pkg(m), png(), songs = setOf("yuki"))
+        assertEquals(listOf("unresolved_reference"), codes(bad))
+        assertTrue((bad as Outcome.Failed).findings.single().detail.contains("hananohi"))
+        assertTrue(MachineReview.review(upload, pkg(m), png(), songs = setOf("hana")) is Outcome.Passed)
+        assertTrue(MachineReview.review(upload, pkg(m), png()) is Outcome.Passed)
+        assertEquals(setOf("hana", "yuki"), TilesData.songIdsIn("""{"songs":[{"id":"hana"},{"id":"yuki"}]}"""))
+    }
+
     /** platform AGENT A-9: a source on the exclusion list is turned away; scenes A-7 turns off are warned of, and pass. */
     @Test
     fun `agent sources on the exclusion list fail, and scenes that do nothing are warned of`() {

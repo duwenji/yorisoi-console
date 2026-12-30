@@ -132,11 +132,17 @@ class TilesData(private val s3: S3Client, private val bucket: String) : SampleDa
 
     override fun exclusion(): ExclusionList? = text("web-exclusion.json")?.let { runCatching { ExclusionList.parse(it) }.getOrNull() }
 
+    /** The ids in the operator's song catalog (platform API-SONGS), or null when there is none to read. */
+    fun songIds(): Set<String>? = text("songs/v1/catalog.json")?.let { runCatching { songIdsIn(it) }.getOrNull() }
+
     override fun seasonObs(season: Int): SeasonObsFile? = text("season-obs/$season.json")?.let { runCatching { SeasonObsFile.parse(it) }.getOrNull() }
 
     companion object {
         /** The name of [code] in a points' table (`code,name,lat,lon` rows, platform municipality-points.md). */
         fun placeIn(csv: String, code: String): String? = csv.lineSequence().map { it.split(',') }.firstOrNull { it.size >= 2 && it[0] == code }?.get(1)
+
+        fun songIdsIn(catalog: String): Set<String> =
+            org.json.JSONObject(catalog).getJSONArray("songs").let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("id") }.toSet() }
 
         fun gunzipped(bytes: ByteArray): ByteArray =
             if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) GZIPInputStream(ByteArrayInputStream(bytes)).readBytes() else bytes

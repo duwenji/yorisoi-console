@@ -8,6 +8,7 @@ import * as web from './web-sources.js';
 import * as refs from './refs-on-request.js';
 import * as pub from './publisher.js';
 import * as review from './review.js';
+import * as songs from './songs.js';
 import * as studio from './studio.js';
 import * as local from './local-ops.js';
 import * as notes from './notes-ops.js';
@@ -78,6 +79,7 @@ const ROUTES: [string, string, Handler][] = [
   ['DELETE', '/api/channels/{channelId}/draft', drafts.deleteChannelDraft],
   ['POST', '/api/channels/{channelId}/draft/check', drafts.checkChannelDraft],
   ['GET', '/api/channels/{channelId}/submissions/{submissionId}/package', drafts.getOwnSubmissionPackage],
+  ['GET', '/api/songs', songs.listSongs],
   // The operator.
   ['POST', '/api/admin/channels/{channelId}/revoke', op.revokeChannel],
   // Review (implementation stage 3c).

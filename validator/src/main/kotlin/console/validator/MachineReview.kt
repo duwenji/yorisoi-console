@@ -26,6 +26,7 @@ import io.github.duwenji.yorisoi.core.format.MediaStage
 import io.github.duwenji.yorisoi.core.format.PackageRef
 import io.github.duwenji.yorisoi.core.format.PublisherChange
 import io.github.duwenji.yorisoi.core.format.StationCheck
+import io.github.duwenji.yorisoi.core.format.StationMedia
 import io.github.duwenji.yorisoi.core.format.StationValidator
 import io.github.duwenji.yorisoi.core.format.agentWarnings
 import io.github.duwenji.yorisoi.core.web.ExclusionList
@@ -172,7 +173,7 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.145.0, sanpoguide prompts 6.4.0, cycleguide prompts 0.26.0, tabiguide prompts 0.6.0"
+    const val VALIDATOR = "core-format 2.148.0, sanpoguide prompts 6.4.1, cycleguide prompts 0.26.1, tabiguide prompts 0.6.1"
     const val MAX_PACKAGE = 2 * 1024 * 1024
     /** A collection's package (platform MATERIALS D-56). */
     const val MAX_COLLECTION_PACKAGE = 20 * 1024 * 1024
@@ -189,6 +190,7 @@ object MachineReview {
      * [verifier] reads the publisher's signature: a draft's review takes any (DES-014 R-17); the collections it uses are always verified.
      * [exclusion] is the operator's list of pages not to read (AGENT A-25): a channel's own `agent.sources` on it are turned away (A-9);
      * null when it can't be read, and then they aren't checked against it.
+     * [songs] are the ids of the operator's songs delivered now (platform API-SONGS): a cue naming another is turned away; null the same way.
      */
     fun review(
         upload: Upload,
@@ -197,6 +199,7 @@ object MachineReview {
         catalog: Catalog = Catalog.NONE,
         verifier: Ed25519Verifier = JcaEd25519,
         exclusion: ExclusionList? = null,
+        songs: Set<String>? = null,
     ): Outcome {
         val findings = mutableListOf<Finding>()
         var warnings = emptyList<Finding>()
@@ -221,6 +224,7 @@ object MachineReview {
                         if (manifest.version <= latest) findings += Finding("version_not_newer", "version ${manifest.version} is not after the approved $latest")
                     }
                     findings += excludedSources(manifest.agent.sources.map { it.urls }, exclusion)
+                    findings += unknownSongs(result.station.media, songs)
                     warnings = manifest.agentWarnings().map { Finding(AGENT_UNUSED, it) }
                     val resolved = resolveCollections(upload, result, catalog)
                     collections = resolved.results
@@ -244,6 +248,11 @@ object MachineReview {
             }
         }
     }
+
+    /** platform API-CHANNEL-PACKAGE「場所と結んだ歌」: a cue's song must be one the operator delivers. */
+    internal fun unknownSongs(media: StationMedia, songs: Set<String>?): List<Finding> =
+        if (songs == null) emptyList()
+        else media.cues.filter { it.song != null && it.song !in songs }.map { Finding("unresolved_reference", "${it.id}: no song \"${it.song}\" in the operator's catalog") }
 
     private class Resolved(val results: List<CollectionResult>, val rejection: Pair<String, String>?, val listing: ChannelListing)
 

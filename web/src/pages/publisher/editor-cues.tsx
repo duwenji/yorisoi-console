@@ -2,6 +2,8 @@ import { BUILTIN_PRODUCERS, VOCABULARY as V } from '@yorisoi-console/protocol/vo
 import { useState } from 'react';
 import { collectionsOf, cuesOf, resourcesOf, withList, type Draft, type Json } from '../../editor/draft';
 import { eventOf } from '../../editor/check';
+import { useSession } from '../../main';
+import { useLoad } from '../common';
 import { PointMap } from '../point-map';
 import { Choices, NumberField, Select, TextField, type Edit } from './editor-fields';
 
@@ -9,7 +11,7 @@ import { Choices, NumberField, Select, TextField, type Edit } from './editor-fie
 // 「素材集の宣言」). A cue keeps any field the form doesn't show (`params` is edited as JSON).
 
 const PRESENT_LABEL: Record<string, string> = {
-  speak: '読み上げ', card: 'カード', notify: '通知', sheet: '解説の画面', play: '録音の再生', ambient: '背景音として流す', fullscreen: '全画面',
+  speak: '読み上げ', card: 'カード', notify: '通知', sheet: '解説の画面', play: '録音の再生', ambient: '背景音として流す', fullscreen: '全画面', song: '歌を流す（話のあと）',
 };
 const EVENT_LABEL: Record<string, string> = { select: 'このチャンネルを選んだ', start: '散歩の開始', finish: '散歩の終了', tick: '語りの合間' };
 const REPEAT_LABEL: Record<string, string> = { oncePerWalk: '散歩ごとに 1 度（既定）', oncePerDay: '1 日に 1 度', once: 'その端末で 1 度だけ' };
@@ -142,6 +144,32 @@ function suggestions(d: Draft): string[] {
   return [...aliases, ...selectors, ...Object.keys(BUILTIN_PRODUCERS), ...own];
 }
 
+const SEASON_LABEL: Record<string, string> = { spring: '春', summer: '夏', autumn: '秋', winter: '冬', all: '通年' };
+
+/** The operator's song a cue plays after its talk, chosen from those delivered now and listened to here. */
+function SongChoice({ p, onChange }: { p: Json; onChange: (p: Json) => void }) {
+  const { api } = useSession();
+  const { data, error } = useLoad(async () => (await api.GET('/api/songs')).data?.items, [api]);
+  const chosen = str(p.song);
+  const song = data?.find((s) => s.songId === chosen);
+  const ids = (data ?? []).map((s) => s.songId);
+  return (
+    <>
+      <Select label="流す歌" value={chosen} options={chosen && !ids.includes(chosen) ? [chosen, ...ids] : ids} blank="選ぶ"
+        labels={Object.fromEntries((data ?? []).map((s) => [s.songId, `${s.title}（${s.seasons.map((x) => SEASON_LABEL[x] ?? x).join('・')}）`]))}
+        onChange={(v) => onChange({ as: 'song', song: v })} />
+      {error && <span className="error small">歌の一覧を読めませんでした: {error}</span>}
+      {data && chosen && !song && <span className="error small">{chosen} は、いま配信している歌にありません（審査で拒まれます）</span>}
+      {song && <audio key={song.songId} controls preload="none" src={song.audioUrl} />}
+      {song?.note && <span className="small muted">{song.note}</span>}
+      <p className="small muted">
+        歌碑など、歌とつながりのある場所で、話のあとに運営の歌を流します。季節が合わなくても流れます。利用者が歌を切っているときや通話中は、話だけで終わります。
+        その場所と歌のつながりを、資料で示せるものにしてください（審査で確かめます）。
+      </p>
+    </>
+  );
+}
+
 function PresentRow({ d, p, onChange, onRemove }: { d: Draft; p: Json; onChange: (p: Json) => void; onRemove: () => void }) {
   const as = str(p.as);
   const types = (V.presentAs as Record<string, string[]>)[as] ?? [];
@@ -168,10 +196,21 @@ function PresentRow({ d, p, onChange, onRemove }: { d: Draft; p: Json; onChange:
       setParamsError('JSON のオブジェクトにしてください（例 {"categories": ["event"], "prelude": "by-the-way"}）');
     }
   };
+  const options = [...Object.keys(V.presentAs), 'song'];
+  if (as === 'song') {
+    return (
+      <div className="present-row">
+        <Select label="見せ方" value={as} options={options} labels={PRESENT_LABEL}
+          onChange={(v) => { if (v !== 'song') onChange({ as: v, ...(v === 'sheet' ? { resources: [] } : { resource: '' }) }); }} />
+        <SongChoice p={p} onChange={onChange} />
+        <button type="button" className="link" onClick={onRemove}>この見せ方を外す</button>
+      </div>
+    );
+  }
   return (
     <div className="present-row">
-      <Select label="見せ方" value={as} options={Object.keys(V.presentAs)} labels={PRESENT_LABEL}
-        onChange={(v) => onChange(v === 'sheet' || as === 'sheet' ? { as: v, ...(p.params ? { params: p.params } : {}), ...(byReference ? (v === 'sheet' ? { sources: [] } : { source: [] }) : (v === 'sheet' ? { resources: [] } : { resource: '' })) } : { ...p, as: v })} />
+      <Select label="見せ方" value={as} options={options} labels={PRESENT_LABEL}
+        onChange={(v) => onChange(v === 'song' ? { as: 'song', song: '' } : v === 'sheet' || as === 'sheet' ? { as: v, ...(p.params ? { params: p.params } : {}), ...(byReference ? (v === 'sheet' ? { sources: [] } : { source: [] }) : (v === 'sheet' ? { resources: [] } : { resource: '' })) } : { ...p, as: v })} />
       <span className="small muted">出せる素材: {types.join('・')}</span>
       <Select label="素材の指し方" value={byReference ? 'ref' : 'own'} options={['own', 'ref']}
         labels={{ own: 'このチャンネルの素材', ref: '素材提供者への参照（素材集・組み込み）' }} onChange={(v) => setMode(v === 'ref')} />

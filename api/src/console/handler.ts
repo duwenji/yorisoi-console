@@ -15,7 +15,7 @@ import type { SigningKeyRecord } from '../publish/ports.js';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
-import { appsWith, DEFAULT_STAGE_VERSIONS, type AppEntry, type Deps, type LocalDeps, type RefsOnRequestDeps, type WebSourcesDeps } from './deps.js';
+import { appsWith, DEFAULT_STAGE_VERSIONS, type AppEntry, type Deps, type LocalDeps, type RefsOnRequestDeps, type SongsDeps, type WebSourcesDeps } from './deps.js';
 import { ApiError, problem } from './http.js';
 import { callerFrom, route } from './router.js';
 import { CursorCodec } from './util.js';
@@ -172,7 +172,7 @@ async function load(): Promise<Deps> {
       },
     },
     ...(process.env.LOCAL_TABLE ? { local: local() } : {}),
-    ...(process.env.TILES_BUCKET ? { webSources: webSources() } : {}),
+    ...(process.env.TILES_BUCKET ? { webSources: webSources(), songs: songs() } : {}),
     ...(process.env.TILES_BUCKET && process.env.REFS_FUNCTION ? { refsOnRequest: refsOnRequest() } : {}),
     // The preparer's samples (DES-016 G-1・G-8).
     ...(process.env.AGENT_SAMPLES_FUNCTION
@@ -228,6 +228,23 @@ function webSources(): WebSourcesDeps {
         InvalidationBatch: { Paths: { Quantity: paths.length, Items: paths }, CallerReference: `${Date.now()}-${paths.join(',')}`.slice(0, 128) },
       }));
     },
+  };
+}
+
+/** The operator's songs beside the tiles (platform API-SONGS S-1). */
+function songs(): SongsDeps {
+  return {
+    readCatalog: async () => {
+      try {
+        const out = await s3.send(new GetObjectCommand({ Bucket: env('TILES_BUCKET'), Key: 'songs/v1/catalog.json' }));
+        const raw = Buffer.from(await out.Body!.transformToByteArray());
+        return (raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw).toString('utf-8');
+      } catch (e) {
+        if (e instanceof NoSuchKey) return undefined;
+        throw e;
+      }
+    },
+    presign: (file) => getSignedUrl(s3, new GetObjectCommand({ Bucket: env('TILES_BUCKET'), Key: `songs/v1/audio/${file}` }), { expiresIn: 3600 }),
   };
 }
 

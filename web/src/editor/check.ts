@@ -207,6 +207,8 @@ function cues(out: Problem[], d: Draft) {
   const used = new Set<string>();
   if (items.length > 500) out.push({ where: 'きっかけ', message: '500 個までです' });
   if (items.filter((c) => getIn(c, ['trigger', 'any']) === true).length > 5) out.push({ where: 'きっかけ', message: '題材を問わないきっかけは 5 個までです' });
+  const songs = new Set(items.flatMap((c) => (Array.isArray(c.present) ? (c.present as Json[]) : [])).filter((p) => p.as === 'song' && isString(p.song) && p.song).map((p) => p.song));
+  if (songs.size > 10) out.push({ where: 'きっかけ', message: '場所と結んだ歌は、チャンネル全体で 10 曲までです' });
   const ids = new Set<string>();
   for (const cue of items) {
     const where = `きっかけ ${String(cue.id ?? '（ID なし）')}`;
@@ -243,8 +245,9 @@ function cues(out: Problem[], d: Draft) {
     present.forEach((p, i) => {
       const at = `${where}: 見せ方 ${i + 1}`;
       const as = String(p.as);
+      if (as === 'song') return void song(out, at, cue, present, i);
       const types = (V.presentAs as Record<string, string[]>)[as];
-      if (!types) return void out.push({ where: at, message: `見せ方を選んでください: ${Object.keys(V.presentAs).join('・')}` });
+      if (!types) return void out.push({ where: at, message: `見せ方を選んでください: ${[...Object.keys(V.presentAs), 'song'].join('・')}` });
       const own = [...(isString(p.resource) ? [p.resource] : []), ...strings(p.resources)];
       const sources = [...(isString(p.source) ? [[p.source]] : Array.isArray(p.source) ? [strings(p.source)] : []), ...(Array.isArray(p.sources) ? (p.sources as unknown[]).map((s) => (isString(s) ? [s] : strings(s))) : [])];
       if (own.length === 0 && sources.length === 0) out.push({ where: at, message: '素材か素材提供者を選んでください' });
@@ -273,6 +276,17 @@ function cues(out: Problem[], d: Draft) {
     });
   }
   for (const alias of declared) if (!used.has(alias)) out.push({ where: `素材集 ${alias}`, message: 'どのきっかけでも使っていません（使わない宣言は拒まれます）' });
+}
+
+/** The operator's song after what a cue says (platform API-CHANNEL-PACKAGE「場所と結んだ歌」); whether it is delivered is the review's to check. */
+function song(out: Problem[], where: string, cue: Json, present: Json[], i: number) {
+  const trigger = (cue.trigger ?? {}) as Json;
+  const p = present[i]!;
+  if (!/^[a-z0-9-]{2,40}$/.test(String(p.song ?? ''))) out.push({ where, message: '流す歌を選んでください' });
+  if (!(trigger.type === 'point' || (trigger.type === 'spot' && trigger.any !== true))) out.push({ where, message: '歌は、1 つのスポットか地点のきっかけだけで流せます' });
+  if (i !== present.length - 1) out.push({ where, message: '歌は見せ方の最後に 1 つだけ置いてください' });
+  if (present.length === 1 && cue.narration !== 'add') out.push({ where, message: '歌の前に話すものが要ります。「AI の解説の後に出す」を選ぶか、ほかの見せ方を前に足してください' });
+  if (['resource', 'resources', 'source', 'sources', 'params'].some((k) => p[k] !== undefined)) out.push({ where, message: '歌には素材と指示（params）を書けません' });
 }
 
 /** `idle` is read as `tick` (platform API-CHANNEL-PACKAGE「きっかけ」). */

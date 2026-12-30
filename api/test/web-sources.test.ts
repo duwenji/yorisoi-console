@@ -84,6 +84,19 @@ async function call(caller: Caller, method: string, path: string, options: { bod
 
 const rowOf = async (id: string) => (await call(operator, 'GET', '/api/admin/ledger/18')).body.items.find((r: { id: string }) => r.id === id);
 
+describe('the songs a cue may play', () => {
+  it('are those delivered now, with a URL to listen to each', async () => {
+    expect((await call(publisher, 'GET', '/api/songs')).status).toBe(404);
+    const catalog = { songs: [{ id: 'hana', title: '花', romaji: 'Hana', seasons: ['spring'], note: '隅田川の春', file: 'hana-1.m4a', bytes: 1 }] };
+    deps.songs = { readCatalog: async () => JSON.stringify(catalog), presign: async (file) => `https://signed/${file}` };
+    expect((await call(publisher, 'GET', '/api/songs')).body).toEqual({
+      items: [{ songId: 'hana', title: '花', romaji: 'Hana', seasons: ['spring'], note: '隅田川の春', audioUrl: 'https://signed/hana-1.m4a' }],
+    });
+    deps.songs.readCatalog = async () => undefined;
+    expect((await call(publisher, 'GET', '/api/songs')).body).toEqual({ items: [] });
+  });
+});
+
 describe('the ledger (DES-015 W-1〜W-7・W-13〜W-16)', () => {
   it('is for operators only, and needs the spot tiles', async () => {
     expect((await call(publisher, 'GET', '/api/admin/ledger')).status).toBe(403);

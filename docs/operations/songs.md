@@ -42,8 +42,11 @@ docker build -t yorisoi-songs .
 docker run --rm -v "$PWD/out:/out" yorisoi-songs python make_songs.py /out
 docker run --rm -v "$PWD/out:/out" -v "$HOME/.aws:/root/.aws:ro" -e AWS_PROFILE \
   -e BUCKET="$(out BucketName)" -e DISTRIBUTION_ID="$(out DistributionId)" \
+  -e CHANNEL_LIST="<YorisoiConsole の出力 ProviderUrl>/v1/channels.json" \
   yorisoi-songs python publish_songs.py /out
 ```
+
+曲を一覧から外すときは、`CHANNEL_LIST` のチャンネルのきっかけがその曲を流していないかを確かめ、流していれば止まります（場所の歌が気づかないうちに流れなくなるのを防ぐため）。外す曲があるのに `CHANNEL_LIST` を渡さないときも止まります。先にチャンネルから外してもらってください。
 
 確かめる:
 
