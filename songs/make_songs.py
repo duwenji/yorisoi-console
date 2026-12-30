@@ -34,6 +34,7 @@ FORMAT = "yorisoi-songs"
 VERSION = 1
 
 ID = re.compile(r"^[a-z0-9-]{2,40}$")
+ROMAJI = re.compile(r"^[A-Za-z][A-Za-z '-]{0,59}$")
 SEASONS = {"spring", "summer", "autumn", "winter", "all"}
 TIMES = {"morning", "day", "evening", "night"}
 WEATHER = {"clear", "cloudy", "rain", "snow"}
@@ -62,6 +63,9 @@ def check_song(s: dict, draft: bool) -> list[str]:
         errors.append(f"id {sid!r}")
     if not s.get("title"):
         errors.append(f"{sid}: no title")
+    romaji = s.get("romaji")
+    if romaji is not None and not (isinstance(romaji, str) and ROMAJI.match(romaji)):
+        errors.append(f"{sid}: romaji {romaji!r}")
     note = s.get("note")
     if note is not None and (not isinstance(note, str) or not note.strip() or "\n" in note or len(note) > MAX_NOTE_CHARS):
         errors.append(f"{sid}: note must be one line of {MAX_NOTE_CHARS} characters at most")
@@ -274,7 +278,7 @@ def make(catalog_path: Path, scores: Path, out: Path, draft: bool = False) -> di
             rights = dict(s["rights"])
             rights["notesFrom"] = notes_from(score, rights)
             entries.append({
-                "id": s["id"], "title": s["title"], **({"note": s["note"]} if s.get("note") else {}), "seasons": s["seasons"],
+                "id": s["id"], "title": s["title"], **{k: s[k] for k in ("romaji", "note") if s.get(k)}, "seasons": s["seasons"],
                 "timesOfDay": s.get("timesOfDay") or [], "weather": s.get("weather") or [],
                 "durationSec": round(len(y) / RATE), "file": name, "bytes": len(body), "sha256": sha,
                 "rights": rights,
