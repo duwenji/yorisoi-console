@@ -87,6 +87,9 @@ describe('ConsoleStack', () => {
     expect(json).toContain('/yorisoi-spot-tiles/prod/bucket');
     expect(json).toContain('/web-sources/*');
     expect(json).toContain('/web-exclusion.json');
+    // The songs a cue may play: checked by both reviews, and listened to in the editor.
+    expect(json).toContain('/songs/v1/catalog.json');
+    expect(json).toContain("media-src 'self' blob: https://");
     expect(JSON.stringify(template('prod', { spotTiles: false }).toJSON())).not.toContain('yorisoi-spot-tiles');
   });
 

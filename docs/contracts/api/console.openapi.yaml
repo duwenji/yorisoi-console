@@ -422,6 +422,34 @@ paths:
               schema: { $ref: '#/components/schemas/Draft' }
         default: { $ref: '#/components/responses/Error' }
 
+  /api/songs:
+    get:
+      tags: [channels]
+      operationId: listSongs
+      summary: いま配信している運営の歌（きっかけの「歌を流す」で選ぶ。platform API-SONGS）
+      responses:
+        '200':
+          description: 一覧の順。スポットのタイルを配備していない環境では 404
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [songId, title, seasons, audioUrl]
+                      properties:
+                        songId: { type: string }
+                        title: { type: string }
+                        romaji: { type: string }
+                        seasons: { type: array, items: { type: string, enum: [spring, summer, autumn, winter, all] } }
+                        note: { type: string, description: 曲の紹介の事実 }
+                        audioUrl: { type: string, description: 試し聴きの署名付き URL（1 時間） }
+        default: { $ref: '#/components/responses/Error' }
+
   /api/channels/{channelId}/submissions/{submissionId}/package:
     parameters:
       - { $ref: '#/components/parameters/ChannelId' }

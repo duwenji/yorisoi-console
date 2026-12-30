@@ -114,3 +114,25 @@ def test_a_draft_or_a_sound_not_as_the_catalog_says_is_not_published(tmp_path):
 def test_only_new_sounds_go_up_and_only_unnamed_ones_go():
     catalog = {"songs": [{"file": "a-1.m4a"}, {"file": "b-2.m4a"}]}
     assert publish_songs.changes(catalog, {"a-1.m4a", "old-9.m4a"}) == (["b-2.m4a"], ["old-9.m4a"])
+
+
+def test_a_song_a_listed_channel_plays_is_not_removed():
+    import base64
+    import io
+    import zipfile
+
+    def package(*songs):
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("channel.json", json.dumps({"cues": [{"id": "c", "present": [{"as": "speak", "resource": "x"}, {"as": "song", "song": s}]} for s in songs]}))
+        return z.getvalue()
+
+    listed = {"channels": [{"id": "asakusa", "package": {"url": "https://x/a.zip"}}, {"id": "plain", "package": {"url": "https://x/b.zip"}}]}
+    payload = base64.urlsafe_b64encode(json.dumps(listed).encode()).decode().rstrip("=")
+    files = {"https://x/list": json.dumps({"payload": payload}).encode(), "https://x/a.zip": package("hana"), "https://x/b.zip": package()}
+    with pytest.raises(publish_songs.Refused, match="asakusa: hana"):
+        publish_songs.refuse_removing_used({"hana", "yuki"}, "https://x/list", files.__getitem__)
+    publish_songs.refuse_removing_used({"yuki"}, "https://x/list", files.__getitem__)
+    with pytest.raises(publish_songs.Refused, match="CHANNEL_LIST"):
+        publish_songs.refuse_removing_used({"yuki"}, None, files.__getitem__)
+    publish_songs.refuse_removing_used(set(), None, files.__getitem__)

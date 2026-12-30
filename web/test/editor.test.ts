@@ -123,6 +123,21 @@ describe('the screen’s checks (R-9)', () => {
     expect(forbiddenText('a\r\nb')).toMatch('CR');
   });
 
+  it('check a song at a place: last, one, after something said, at one spot or point', () => {
+    const base = good();
+    const problems = (cue: Json) => check(withList(base, 'cues', [cue]), ctx).filter((p) => p.where.startsWith('きっかけ')).map((p) => p.message);
+    const spot = { type: 'spot', osm: 'node/1' };
+    const song = { as: 'song', song: 'hana' };
+    const speak = { as: 'speak', source: 'builtin:ai-guide' };
+    expect(problems({ id: 'a', trigger: spot, narration: 'add', present: [song] })).toEqual([]);
+    expect(problems({ id: 'a', trigger: { type: 'point', lat: 35.3, lon: 139.5, radiusM: 40 }, present: [speak, song] })).toEqual([]);
+    expect(problems({ id: 'a', trigger: spot, present: [song] })).toHaveLength(1);
+    expect(problems({ id: 'a', trigger: spot, present: [song, speak] })).toHaveLength(1);
+    expect(problems({ id: 'a', trigger: { type: 'event', event: 'start' }, present: [speak, song] })).toHaveLength(1);
+    expect(problems({ id: 'a', trigger: spot, present: [speak, { as: 'song', song: '' }] })).toHaveLength(1);
+    expect(problems({ id: 'a', trigger: spot, present: [speak, { ...song, source: 'builtin:ai-guide' }] })).toHaveLength(1);
+  });
+
   it('check resources, cues and declared collections together', () => {
     let d = withResources(good(), [
       { id: 'intro', type: 'text', file: 'resources/text/intro.md' },

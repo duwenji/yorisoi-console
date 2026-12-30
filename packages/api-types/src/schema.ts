@@ -305,6 +305,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** いま配信している運営の歌（きっかけの「歌を流す」で選ぶ。platform API-SONGS） */
+        get: operations["listSongs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/channels/{channelId}/submissions/{submissionId}/package": {
         parameters: {
             query?: never;
@@ -3543,6 +3560,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Draft"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSongs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 一覧の順。スポットのタイルを配備していない環境では 404 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            songId: string;
+                            title: string;
+                            romaji?: string;
+                            seasons: ("spring" | "summer" | "autumn" | "winter" | "all")[];
+                            /** @description 曲の紹介の事実 */
+                            note?: string;
+                            /** @description 試し聴きの署名付き URL（1 時間） */
+                            audioUrl: string;
+                        }[];
+                    };
                 };
             };
             default: components["responses"]["Error"];

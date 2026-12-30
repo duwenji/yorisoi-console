@@ -63,6 +63,9 @@ class Handler(
     /** Read for each review: a warm function would otherwise keep a list the operator has since changed. */
     private val exclusion: ExclusionList? get() = tilesBucket?.let { TilesData(s3, it).exclusion() }
 
+    /** The ids of the songs delivered now, for a cue's song; read for each review too. */
+    private val songs: Set<String>? get() = tilesBucket?.let { TilesData(s3, it).songIds() }
+
     override fun handleRequest(event: S3Event, context: Context?): String {
         val results = event.records.map { record ->
             val key = URLDecoder.decode(record.s3.`object`.key, Charsets.UTF_8)
@@ -102,7 +105,7 @@ class Handler(
                 val zip = Draft.forReview(contents.files, Draft.Kind.CHANNEL, accountId, publicKey)
                 val upload = Upload(id, "draft", accountId, latest, accountIdsOf(publisherId) - accountId)
                 val noIcon = if (contents.icon == null) listOf(Finding("icon_missing", "the draft has no icon; it was not checked")) else emptyList()
-                when (val outcome = MachineReview.review(upload, zip, contents.icon ?: Draft.PLACEHOLDER_ICON, DynamoCatalog(), Draft.ACCEPT_ANY, exclusion)) {
+                when (val outcome = MachineReview.review(upload, zip, contents.icon ?: Draft.PLACEHOLDER_ICON, DynamoCatalog(), Draft.ACCEPT_ANY, exclusion, songs)) {
                     is Outcome.Passed -> validation(true, emptyList(), now, outcome.listing.appStage, mapOf("collections" to collectionResults(outcome.collections), "warnings" to findings(noIcon + outcome.warnings)))
                     is Outcome.Failed -> validation(false, outcome.findings, now, null, mapOf("collections" to collectionResults(outcome.collections), "warnings" to findings(noIcon + outcome.warnings)))
                 }
@@ -159,7 +162,7 @@ class Handler(
         val accountId = sub.str("accountId").orEmpty()
         val former = channel?.str("publisherId")?.let(::accountIdsOf)?.minus(accountId).orEmpty()
         val upload = Upload(channelId, submissionId, accountId, latest, former)
-        val outcome = MachineReview.review(upload, zip, icon, DynamoCatalog(), exclusion = exclusion)
+        val outcome = MachineReview.review(upload, zip, icon, DynamoCatalog(), exclusion = exclusion, songs = songs)
         return recordOnce(submissionId, stillUploading = { getItem("CH#$channelId", "SUB#$submissionId")?.str("state") == "uploading" }) {
             when (outcome) {
                 is Outcome.Passed -> channelPassed(upload, outcome, iso(clock()))

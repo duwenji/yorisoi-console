@@ -209,6 +209,8 @@ export class ConsoleApp extends Construct {
             // The icon of a submission under review comes from a presigned URL on the intake bucket, an approved one's
             // from the public bucket (DES-014). The maps show GSI tiles (the studio's cells DES-013 K-16, places in a draft).
             `img-src 'self' data: blob: https://${intakeBucket.bucketRegionalDomainName} https://${props.publicBucket.bucketRegionalDomainName} https://cyberjapandata.gsi.go.jp`,
+            // A song to listen to in the editor comes from a presigned URL on the spot tiles' bucket (DES-014).
+            ...(tiles ? [`media-src 'self' blob: https://${tiles.bucket}.s3.${stack.region}.${stack.urlSuffix}`] : []),
             // The review samples call the AI from the browser with the operator's key (ARCH-001 D-4, DES-005).
             `connect-src 'self' https://${authDomain} https://cognito-idp.${stack.region}.${stack.urlSuffix} https://${intakeBucket.bucketRegionalDomainName} https://${props.publicBucket.bucketRegionalDomainName}${localIntake} https://api.openai.com https://api.deepseek.com`,
             `form-action 'self' https://${authDomain}`,
@@ -363,11 +365,11 @@ export class ConsoleApp extends Construct {
       consoleFn.addEnvironment('TILES_BUCKET', tiles.bucket);
       consoleFn.addEnvironment('TILES_DISTRIBUTION_ID', tiles.distribution);
       const object = (key: string) => `arn:${stack.partition}:s3:::${tiles.bucket}/${key}`;
-      consoleFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [object('_state/ledger-candidates/*'), object('_state/refs-on-request/*')] }));
+      consoleFn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [object('_state/ledger-candidates/*'), object('_state/refs-on-request/*'), object('songs/v1/*')] }));
       // With ListBucket on the prefix, a missing file is NoSuchKey rather than AccessDenied.
       consoleFn.addToRolePolicy(new iam.PolicyStatement({
         actions: ['s3:ListBucket'], resources: [`arn:${stack.partition}:s3:::${tiles.bucket}`],
-        conditions: { StringLike: { 's3:prefix': ['_state/ledger-candidates/*', '_state/refs-on-request/*', '_state/refs-on-request/'] } },
+        conditions: { StringLike: { 's3:prefix': ['_state/ledger-candidates/*', '_state/refs-on-request/*', '_state/refs-on-request/', 'songs/v1/catalog.json'] } },
       }));
       // The ties made by place are taken out with the tiles stack's function (platform REQ-SPOT-REFERENCES F-37).
       consoleFn.addEnvironment('REFS_FUNCTION', tiles.refsFunction);
@@ -476,14 +478,15 @@ export class ConsoleApp extends Construct {
     draftCheck.grantInvoke(consoleFn);
 
     // Both reviews turn away a channel's own agent.sources on the operator's exclusion list (platform AGENT A-9).
-    // Where there are no spot tiles there is no list, and the sources aren't checked against it.
+    // and a cue's song the operator's catalog doesn't have (platform API-CHANNEL-PACKAGE「場所と結んだ歌」).
+    // Where there are no spot tiles there is neither, and they aren't checked.
     if (tiles) {
       for (const fn of [validator, draftCheck]) {
         fn.addEnvironment('TILES_BUCKET', tiles.bucket);
-        fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [`arn:${stack.partition}:s3:::${tiles.bucket}/web-exclusion.json`] }));
+        fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: ['web-exclusion.json', 'songs/v1/catalog.json'].map((key) => `arn:${stack.partition}:s3:::${tiles.bucket}/${key}`) }));
         // With ListBucket on the key, a list not delivered yet is NoSuchKey rather than AccessDenied.
         fn.addToRolePolicy(new iam.PolicyStatement({
-          actions: ['s3:ListBucket'], resources: [`arn:${stack.partition}:s3:::${tiles.bucket}`], conditions: { StringLike: { 's3:prefix': ['web-exclusion.json'] } },
+          actions: ['s3:ListBucket'], resources: [`arn:${stack.partition}:s3:::${tiles.bucket}`], conditions: { StringLike: { 's3:prefix': ['web-exclusion.json', 'songs/v1/catalog.json'] } },
         }));
       }
     }
