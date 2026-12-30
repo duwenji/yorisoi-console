@@ -2,6 +2,8 @@
 #
 # rights: the lyricist and the composer with the year each died (null when not known: a 文部省唱歌),
 # the first songbook, where the notes were taken from, and who checked it all and when (D-14).
+# note: what is known of the song, 80 characters at most (platform API-SONGS), told to the AI for the
+# word before it; the line above it says where it is from. Sayings are told as such (といわれる).
 # tempo (quarter notes a minute), when given, replaces the score's own: some have none.
 # A song is made only when checkedAt and checkedBy are filled in: fill them in after listening to it
 # against the first songbook and confirming the people and the years.
@@ -11,6 +13,8 @@ credit: "演奏: yorisoi 運営（CC BY-SA 4.0）。楽譜: Wikipedia 日本語�
 songs:
   - id: haru-ga-kita
     title: 春が来た
+    # note: Wikipedia「春が来た」oldid=107067662
+    note: 明治の終わりに、小学校の唱歌として発表された歌。作詞は高野辰之（たかのたつゆき）、作曲は岡野貞一（おかのていいち）。
     seasons: [spring]
     timesOfDay: [morning, day]
     weather: [clear]
@@ -23,6 +27,8 @@ songs:
 
   - id: haru-no-ogawa
     title: 春の小川
+    # note: Wikipedia「春の小川」oldid=112286407、https://www.mlit.go.jp/river/kankyo/main/kankyou/machizukuri/map/kanto/shibuyagawa_furukawa.html
+    note: 1912年の小学校の唱歌。作詞の高野辰之（たかのたつゆき）は、当時、今の渋谷区代々木に住み、近くを流れていた小川がもとになったといわれる。
     seasons: [spring]
     timesOfDay: [morning, day]
     weather: []
@@ -36,6 +42,8 @@ songs:
 
   - id: hana
     title: 花
+    # note: Wikipedia「花 (瀧廉太郎)」oldid=110688119、yorisoi-channels docs/sources/asakusa-guide-materials.md
+    note: 明治33年（1900）の組歌「四季」の1曲目。春の隅田川を描く。作詞は武島羽衣（たけしまはごろも）、作曲は滝廉太郎。
     seasons: [spring]
     timesOfDay: [day]
     weather: [clear]
@@ -49,6 +57,8 @@ songs:
 
   - id: natsu-wa-kinu
     title: 夏は来ぬ
+    # note: Wikipedia「夏は来ぬ」oldid=111531731
+    note: 卯の花、ホトトギス、田植えなど、初夏の風物を詠み込んだ明治の唱歌。作詞は歌人の佐佐木信綱。題名は「夏が来た」という意味。
     seasons: [summer]
     timesOfDay: [morning, day]
     weather: []
@@ -62,6 +72,8 @@ songs:
 
   - id: chatsumi
     title: 茶摘
+    # note: Wikipedia「茶摘み」oldid=111978530
+    note: 初夏の茶摘みの様子を歌った、明治45年（1912）の小学校の唱歌。二人で向き合う手遊び歌としても親しまれている。
     seasons: [summer]
     timesOfDay: [day]
     weather: [clear]
@@ -74,6 +86,8 @@ songs:
 
   - id: ware-wa-umi-no-ko
     title: 我は海の子
+    # note: Wikipedia「われは海の子」oldid=112134663
+    note: 明治43年（1910）の小学校の唱歌。海辺の村に生まれた少年の、たくましい姿を歌う。
     seasons: [summer]
     timesOfDay: [day]
     weather: [clear]
@@ -87,6 +101,8 @@ songs:
 
   - id: momiji
     title: 紅葉
+    # note: Wikipedia「もみじ (曲)」oldid=112094725、https://koyo.walkerplus.com/detail/ar0310e373078/ （碓氷峠鉄道文化むら）
+    note: 明治44年（1911）の小学校の唱歌。作詞の高野辰之（たかのたつゆき）が見た、碓氷峠の紅葉から生まれたと伝えられる。
     seasons: [autumn]
     timesOfDay: [day, evening]
     weather: []
@@ -100,6 +116,8 @@ songs:
 
   - id: akatombo
     title: 赤とんぼ
+    # note: Wikipedia「赤とんぼ (童謡)」oldid=112279293、https://tabi-mag.jp/hg0534/ 。曲の年は 1926・1927 の両説があるので書かない
+    note: 三木露風が、ふるさとの兵庫県龍野で過ごした子どもの頃をしのんで書いた詩に、山田耕筰が曲を付けた。
     seasons: [autumn]
     timesOfDay: [evening]
     weather: [clear]
@@ -112,6 +130,8 @@ songs:
 
   - id: mushi-no-koe
     title: 虫のこえ
+    # note: Wikipedia「蟲のこゑ」oldid=111910324
+    note: 明治43年（1910）の小学校の唱歌。松虫、鈴虫、くつわ虫など、秋の夜に鳴く虫の声を歌う。
     seasons: [autumn]
     timesOfDay: [evening, night]
     weather: []
@@ -124,6 +144,8 @@ songs:
 
   - id: usagi
     title: うさぎ
+    # note: Wikipedia「うさぎ (童謡)」oldid=97226851
+    note: 十五夜の月を見て跳ねるうさぎを歌った、作者の分からないわらべうた。江戸時代から歌い継がれてきたとされる。
     seasons: [autumn]
     timesOfDay: [evening, night]
     weather: [clear]
@@ -136,6 +158,8 @@ songs:
 
   - id: yuki
     title: 雪
+    # note: Wikipedia「雪 (童謡)」oldid=110688450
+    note: 明治44年（1911）の小学校の唱歌。雪の積もる景色と、喜ぶ犬やこたつの猫を描く。作者は分かっていない。
     seasons: [winter]
     timesOfDay: []
     weather: [snow, cloudy]
@@ -148,6 +172,8 @@ songs:
 
   - id: fuyugeshiki
     title: 冬景色
+    # note: Wikipedia「冬景色」oldid=107536898
+    note: 大正2年（1913）の小学校の唱歌。冬の朝、昼、晩の景色を、1番から3番まで順に描く。作者は分かっていない。
     seasons: [winter]
     timesOfDay: [morning, day]
     weather: []
@@ -161,6 +187,8 @@ songs:
 
   - id: fuyu-no-yoru
     title: 冬の夜
+    # note: Wikipedia「冬の夜」oldid=105079499
+    note: 明治45年（1912）の小学校の唱歌。吹雪の夜、囲炉裏を囲んで親の話を聞く子どもたちを歌う。作者は分かっていない。
     seasons: [winter]
     timesOfDay: [evening, night]
     weather: []
@@ -174,6 +202,8 @@ songs:
 
   - id: furusato
     title: 故郷
+    # note: Wikipedia「故郷 (唱歌)」oldid=111920304
+    note: 大正3年（1914）の小学校の唱歌。作詞は長野生まれの高野辰之（たかのたつゆき）、作曲は鳥取生まれの岡野貞一（おかのていいち）。
     seasons: [all]
     timesOfDay: [evening]
     weather: []
@@ -186,6 +216,8 @@ songs:
 
   - id: nanatsu-no-ko
     title: 七つの子
+    # note: Wikipedia「七つの子」oldid=111077032
+    note: 大正10年（1921）に雑誌「金の船」で発表。作詞は野口雨情、作曲は本居長世（もとおりながよ）。「七つ」が7羽か7歳かは説が分かれる。
     seasons: [all]
     timesOfDay: [evening]
     weather: []
@@ -199,6 +231,8 @@ songs:
 
   - id: oborozukiyo
     title: 朧月夜
+    # note: Wikipedia「朧月夜 (歌曲)」oldid=110801294、https://www.env.go.jp/nature/satoyama/satonavi/wildlife/pdf/2-2-4.pdf
+    note: 大正3年（1914）の小学校の唱歌。作詞の高野辰之（たかのたつゆき）が、長野の飯山で教師をしていた頃に見た菜の花畑がもとといわれる。
     seasons: [spring]
     timesOfDay: [evening, night]
     weather: [clear]
@@ -211,6 +245,8 @@ songs:
 
   - id: koinobori
     title: 鯉のぼり
+    # note: Wikipedia「鯉のぼり (弘田龍太郎)」oldid=110621739
+    note: 大正2年（1913）の小学校の唱歌。鯉が滝を登って竜になるという言い伝えになぞらえ、子どもの成長を願う。
     seasons: [spring]
     timesOfDay: [morning, day]
     weather: [clear]
@@ -223,6 +259,8 @@ songs:
 
   - id: seikurabe
     title: 背くらべ
+    # note: Wikipedia「背くらべ」oldid=109444654、https://www.asahi-net.or.jp/~cp7t-mrt/music/syouka01/seikurabe.html （静岡の生まれ）
+    note: 大正12年（1923）に発表された、端午の節句の歌。作詞の海野厚（うんのあつし）は静岡の生まれ。弟の目線で書いたといわれる。
     seasons: [spring]
     timesOfDay: [day]
     weather: []
@@ -235,6 +273,8 @@ songs:
 
   - id: shabondama
     title: シャボン玉
+    # note: Wikipedia「シャボン玉 (唱歌)」oldid=111787961、子の死を悼む歌という説は、裏付けがないので書かない
+    note: 大正12年（1923）に曲が発表された童謡。シャボン玉を飛ばして遊ぶ子どもたちを描く。作詞は野口雨情、作曲は中山晋平。
     seasons: [spring, summer]
     timesOfDay: [day]
     weather: [clear]
@@ -248,6 +288,8 @@ songs:
 
   - id: kutsu-ga-naru
     title: 靴が鳴る
+    # note: Wikipedia「靴が鳴る」oldid=111036233
+    note: 大正8年（1919）に雑誌「少女号」で発表。手をつないで野道を歩く子どもたちを、小鳥やうさぎになぞらえる。
     seasons: [spring, autumn]
     timesOfDay: [day]
     weather: [clear]
@@ -260,6 +302,8 @@ songs:
 
   - id: hamabe-no-uta
     title: 浜辺の歌
+    # note: Wikipedia「浜辺の歌」oldid=107774466、https://www.city.kitaakita.akita.jp/archive/contents-4118
+    note: 大正2年（1913）に発表された林古溪（はやしこけい）の詩に、東京音楽学校の学生だった成田為三（なりたためぞう）が曲を付けた。
     seasons: [summer]
     timesOfDay: [morning, evening]
     weather: []
@@ -273,6 +317,8 @@ songs:
 
   - id: sunayama
     title: 砂山
+    # note: Wikipedia「砂山 (童謡)」oldid=106499088、https://tabi-mag.jp/ng0007/
+    note: 大正11年（1922）、北原白秋が新潟の子どもたちに頼まれ、寄居浜（よりいはま）の夕暮れの景色から書いた。作曲は中山晋平。
     seasons: [summer, autumn]
     timesOfDay: [evening]
     weather: []
@@ -286,6 +332,8 @@ songs:
 
   - id: ryoshu
     title: 旅愁
+    # note: Wikipedia「旅愁 (唱歌)」oldid=105903318、https://www.asahi-net.or.jp/~cp7t-mrt/music/syouka03/ryosyu.html
+    note: 明治40年（1907）の唱歌。もとはアメリカの歌。熊本生まれの犬童球渓（いんどうきゅうけい）が、遠いふるさとを思って訳したといわれる。
     seasons: [autumn]
     timesOfDay: [evening, night]
     weather: []
@@ -298,6 +346,8 @@ songs:
 
   - id: kokyo-no-sora
     title: 故郷の空
+    # note: Wikipedia「故郷の空」oldid=109817517
+    note: スコットランド民謡のメロディーに、「鉄道唱歌」の作詞者でもある大和田たけきが詞を付けた、明治21年（1888）の唱歌。
     seasons: [autumn]
     timesOfDay: [evening]
     weather: [clear]
@@ -310,6 +360,8 @@ songs:
 
   - id: pechika
     title: ペチカ
+    # note: Wikipedia「ペチカ (曲)」oldid=111811417
+    note: ペチカは、ロシアの暖炉のこと。大正13年（1924）の歌集に載った。作詞は北原白秋、作曲は山田耕筰。
     seasons: [winter]
     timesOfDay: [evening, night]
     weather: []
@@ -322,6 +374,8 @@ songs:
 
   - id: amefuri
     title: あめふり
+    # note: Wikipedia「あめふり」oldid=110688352
+    note: 大正14年（1925）に雑誌「コドモノクニ」で発表。歌に出てくる「じゃのめ」は、蛇の目傘という和傘のこと。作詞は北原白秋。
     seasons: [all]
     timesOfDay: []
     weather: [rain]
@@ -335,6 +389,8 @@ songs:
 
   - id: amefuri-otsukisan
     title: 雨降りお月さん
+    # note: Wikipedia「雨降りお月さん」oldid=102478051
+    note: 大正14年（1925）に雑誌「コドモノクニ」で発表。作詞は野口雨情。作曲の中山晋平のすすめで、題名が「お月」から「お月さん」になった。
     seasons: [all]
     timesOfDay: [evening, night]
     weather: [rain, cloudy]
@@ -347,6 +403,8 @@ songs:
 
   - id: kono-michi
     title: この道
+    # note: Wikipedia「この道」oldid=109202185、https://www.ragnet.co.jp/road-songs
+    note: 北原白秋の詩に、山田耕筰が曲を付けた。白秋が旅した北海道の景色と、ふるさとの九州の景色を重ねたといわれる。
     seasons: [all]
     timesOfDay: [day]
     weather: []
@@ -359,6 +417,8 @@ songs:
 
   - id: ano-machi-kono-machi
     title: あの町この町
+    # note: Wikipedia「あの町この町」oldid=109350637
+    note: 大正13年（1924）に雑誌「コドモノクニ」で発表。夕暮れまで遊ぶ子どもに、早くお帰りと呼びかける。作詞は野口雨情。
     seasons: [all]
     timesOfDay: [evening]
     weather: []
@@ -371,6 +431,8 @@ songs:
 
   - id: yurikago-no-uta
     title: 揺籃のうた
+    # note: Wikipedia「揺籃のうた」oldid=109749450
+    note: 大正10年（1921）に雑誌「小学女生」で発表された子守唄。作詞は北原白秋、作曲は草川信（くさかわしん）。
     seasons: [all]
     timesOfDay: [night]
     weather: []
@@ -383,6 +445,8 @@ songs:
 
   - id: tetsudo-shoka
     title: 鉄道唱歌
+    # note: Wikipedia「鉄道唱歌」oldid=111997224、yorisoi-channels docs/sources/ginza-guide-materials.md
+    note: 明治33年（1900）、新橋を出た汽車から見る沿線の名所を歌って大流行した。作詞は大和田たけき、作曲は多梅稚（おおのうめわか）。
     seasons: [all]
     timesOfDay: [morning, day]
     weather: []
@@ -396,6 +460,8 @@ songs:
 
   - id: hanyu-no-yado
     title: 埴生の宿
+    # note: Wikipedia「埴生の宿」oldid=111437002
+    note: もとは、1823年のオペラで歌われたイギリスの「ホーム・スイート・ホーム」。明治22年（1889）に日本語の唱歌になった。
     seasons: [all]
     timesOfDay: [evening, night]
     weather: []

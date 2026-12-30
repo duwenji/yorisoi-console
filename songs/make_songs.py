@@ -42,6 +42,7 @@ WEATHER = {"clear", "cloudy", "rain", "snow"}
 LAST_YEAR_DIED = 1967
 MIN_SEC, MAX_SEC = 30, 60
 MAX_BYTES = 1_000_000
+MAX_NOTE_CHARS = 80
 FADE_SEC = 0.5
 TARGET_DBFS = -20.0
 
@@ -61,6 +62,9 @@ def check_song(s: dict, draft: bool) -> list[str]:
         errors.append(f"id {sid!r}")
     if not s.get("title"):
         errors.append(f"{sid}: no title")
+    note = s.get("note")
+    if note is not None and (not isinstance(note, str) or not note.strip() or "\n" in note or len(note) > MAX_NOTE_CHARS):
+        errors.append(f"{sid}: note must be one line of {MAX_NOTE_CHARS} characters at most")
     seasons = set(s.get("seasons") or [])
     if not seasons or not seasons <= SEASONS:
         errors.append(f"{sid}: seasons {sorted(seasons)}")
@@ -270,7 +274,7 @@ def make(catalog_path: Path, scores: Path, out: Path, draft: bool = False) -> di
             rights = dict(s["rights"])
             rights["notesFrom"] = notes_from(score, rights)
             entries.append({
-                "id": s["id"], "title": s["title"], "seasons": s["seasons"],
+                "id": s["id"], "title": s["title"], **({"note": s["note"]} if s.get("note") else {}), "seasons": s["seasons"],
                 "timesOfDay": s.get("timesOfDay") or [], "weather": s.get("weather") or [],
                 "durationSec": round(len(y) / RATE), "file": name, "bytes": len(body), "sha256": sha,
                 "rights": rights,
