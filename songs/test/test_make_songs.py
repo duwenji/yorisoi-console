@@ -56,11 +56,18 @@ def test_values_outside_the_lists_are_refused():
     assert make_songs.check_song(song(id="Momiji!"), draft=True)
 
 
+def test_a_note_is_one_short_line():
+    assert make_songs.check_song(song(note="明治44年（1911）の小学校の唱歌。"), draft=False) == []
+    for bad in ("", "紅" * 81, "一行目\n二行目", 1911):
+        assert any("note" in e for e in make_songs.check_song(song(note=bad), draft=True)), bad
+
+
 def test_every_song_in_the_catalog_has_a_melody_and_follows_the_rules():
     catalog = yaml.safe_load((HERE / "catalog.yaml").read_text(encoding="utf-8"))
     for s in catalog["songs"]:
         assert (HERE / "scores" / f"{s['id']}.ly").exists(), s["id"]
         assert make_songs.check_song(s, draft=True) == [], s["id"]
+        assert s.get("note"), s["id"]
         make_songs.notes_from(HERE / "scores" / f"{s['id']}.ly", s["rights"])
     seasons = [x for s in catalog["songs"] for x in s["seasons"]]
     for season in ("spring", "summer", "autumn", "winter"):
