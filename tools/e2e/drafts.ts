@@ -16,6 +16,8 @@ import { createKey, sha256 } from '../../web/src/publisher-crypto.js';
  *  3. a collection's draft with an outside audio file passes, its hash read over HTTPS,
  *  4. the owner's own returned submission is handed out from the intake bucket,
  *  5. the drafts are deleted with their files.
+ * The channel's draft plays a song at a place: /api/songs lists it with a URL that plays, and a draft naming a
+ * song not delivered fails with unresolved_reference.
  * Then everything this run made is removed.
  */
 const region = 'ap-northeast-1';
@@ -68,16 +70,16 @@ const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
 const audio = utf8.encode(`OggS e2e draft narration ${stamp} `.repeat(200));
 const audioKey = `e2e/${stamp}.ogg`;
 
-const channelJson = (publisher: string) => ({
+const channelJson = (publisher: string, song = 'hana') => ({
   format: 1, id: channelId, version: 1, publisher, name: '下書きの確認', summary: '画面で作ったチャンネル', lang: 'ja', activities: ['walk'], genres: [], greeting: '確認です。',
   talk: { level: 'quiet', events: { spot: true, revisit: false, milestone: false, rest: false, start: true, finish: true } },
   spots: { prefer: ['shrine'], skip: [] }, guide: { length: 'short' }, mood: { tone: false, sound: 'auto' },
   resources: [{ id: 'intro', type: 'text', file: 'resources/text/intro.md' }],
-  cues: [{ id: 'hachimangu', trigger: { type: 'spot', osm: 'way/123456', name: '鶴岡八幡宮' }, present: [{ as: 'speak', resource: 'intro' }] }],
+  cues: [{ id: 'hachimangu', trigger: { type: 'spot', osm: 'way/123456', name: '鶴岡八幡宮' }, present: [{ as: 'speak', resource: 'intro' }, { as: 'song', song }] }],
 });
 /** A draft as the screen packs it (DES-014 R-3). */
-const channelDraft = (publisher: string, icon = true) => zipSync({
-  'package/channel.json': strToU8(JSON.stringify(channelJson(publisher), null, 2)),
+const channelDraft = (publisher: string, icon = true, song = 'hana') => zipSync({
+  'package/channel.json': strToU8(JSON.stringify(channelJson(publisher, song), null, 2)),
   'package/prompts/guide/focus.md': strToU8('- 由来と、関わった人物を中心に話す\n'),
   'package/resources/text/intro.md': strToU8('鶴岡八幡宮の由来の話です。\n'),
   'draft.json': strToU8(JSON.stringify({ description: '通しの確認' })),
@@ -152,6 +154,15 @@ try {
   expectStatus(await invoke(sub, 'PUT', `${ch}/draft`, { zip: channelDraft(key.accountId), headers: { 'if-match': '"9"' } }), 412, 'stale save');
   console.log('channel view draft:', JSON.stringify(json(await invoke(sub, 'GET', ch)).draft));
 
+  const listed = await invoke(sub, 'GET', '/api/songs');
+  expectStatus(listed, 200, 'songs');
+  const songs = json(listed).items as { songId: string; title: string; audioUrl: string }[];
+  const hana = songs.find((s) => s.songId === 'hana');
+  if (!hana) throw new Error('/api/songs has no hana');
+  const sound = await fetch(hana.audioUrl);
+  console.log('songs:', songs.length, hana.title, sound.status, sound.headers.get('content-type'), (await sound.arrayBuffer()).byteLength, 'bytes');
+  if (!sound.ok) throw new Error('the song could not be fetched');
+
   step('2. the machine review of the channel draft');
   let v = await checked(ch, `CH#${channelId}`, 1);
   if (!v.ok) throw new Error('the good draft did not pass');
@@ -159,6 +170,10 @@ try {
   expectStatus(saved, 200, 'second save');
   v = await checked(ch, `CH#${channelId}`, 2);
   if (v.ok || !v.errors.some((e) => e.code === 'publisher_mismatch') || !v.warnings?.some((w) => w.code === 'icon_missing')) throw new Error('the bad draft was not found out');
+  saved = await invoke(sub, 'PUT', `${ch}/draft`, { zip: channelDraft(key.accountId, true, 'no-such-song'), headers: { 'if-match': '"2"' } });
+  expectStatus(saved, 200, 'third save');
+  v = await checked(ch, `CH#${channelId}`, 3);
+  if (v.ok || !v.errors.some((e) => e.code === 'unresolved_reference')) throw new Error('the song not delivered was not found out');
 
   step('3. a collection draft with an outside audio file');
   expectStatus(await invoke(sub, 'PUT', `${col}/draft`, { zip: await collectionDraft(), headers: { 'if-none-match': '*' } }), 200, 'collection save');
