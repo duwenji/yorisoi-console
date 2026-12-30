@@ -172,7 +172,7 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.142.1, sanpoguide prompts 6.3.7, cycleguide prompts 0.25.7, tabiguide prompts 0.5.7"
+    const val VALIDATOR = "core-format 2.145.0, sanpoguide prompts 6.4.0, cycleguide prompts 0.26.0, tabiguide prompts 0.6.0"
     const val MAX_PACKAGE = 2 * 1024 * 1024
     /** A collection's package (platform MATERIALS D-56). */
     const val MAX_COLLECTION_PACKAGE = 20 * 1024 * 1024
