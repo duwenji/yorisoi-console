@@ -196,3 +196,213 @@ songs:
       score: 「金の船」1921年7月号
       checkedAt: "2026-11-10"
       checkedBy: duwenji
+
+  - id: oborozukiyo
+    title: 朧月夜
+    seasons: [spring]
+    timesOfDay: [evening, night]
+    weather: [clear]
+    rights:
+      lyricist: { name: 高野辰之, died: 1947 }
+      composer: { name: 岡野貞一, died: 1941 }
+      score: 尋常小学唱歌 第六学年用（1914）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: koinobori
+    title: 鯉のぼり
+    seasons: [spring]
+    timesOfDay: [morning, day]
+    weather: [clear]
+    rights:
+      lyricist: { name: 不詳（文部省唱歌）, died: null }
+      composer: { name: 不詳（文部省唱歌。弘田龍太郎とする説がある）, died: null }
+      score: 尋常小学唱歌 第五学年用（1913）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: seikurabe
+    title: 背くらべ
+    seasons: [spring]
+    timesOfDay: [day]
+    weather: []
+    rights:
+      lyricist: { name: 海野厚, died: 1925 }
+      composer: { name: 中山晋平, died: 1952 }
+      score: 『子供達の歌 第三集』（1923）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: shabondama
+    title: シャボン玉
+    seasons: [spring, summer]
+    timesOfDay: [day]
+    weather: [clear]
+    tempo: 84
+    rights:
+      lyricist: { name: 野口雨情, died: 1945 }
+      composer: { name: 中山晋平, died: 1952 }
+      score: 『童謡小曲』（1923）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: kutsu-ga-naru
+    title: 靴が鳴る
+    seasons: [spring, autumn]
+    timesOfDay: [day]
+    weather: [clear]
+    rights:
+      lyricist: { name: 清水かつら, died: 1951 }
+      composer: { name: 弘田龍太郎, died: 1952 }
+      score: 「少女号」1919年11月号
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: hamabe-no-uta
+    title: 浜辺の歌
+    seasons: [summer]
+    timesOfDay: [morning, evening]
+    weather: []
+    tempo: 50
+    rights:
+      lyricist: { name: 林古溪, died: 1947 }
+      composer: { name: 成田為三, died: 1945 }
+      score: 「はまべ」（詩は「音楽」1913年8月号。楽譜はセノオ楽譜）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: sunayama
+    title: 砂山
+    seasons: [summer, autumn]
+    timesOfDay: [evening]
+    weather: []
+    tempo: 84
+    rights:
+      lyricist: { name: 北原白秋, died: 1942 }
+      composer: { name: 中山晋平, died: 1952 }
+      score: 「小学女生」1922年9月号
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: ryoshu
+    title: 旅愁
+    seasons: [autumn]
+    timesOfDay: [evening, night]
+    weather: []
+    rights:
+      lyricist: { name: 犬童球渓, died: 1943 }
+      composer: { name: ジョン・P・オードウェイ, died: 1880 }
+      score: 中等教育唱歌集（1907）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: kokyo-no-sora
+    title: 故郷の空
+    seasons: [autumn]
+    timesOfDay: [evening]
+    weather: [clear]
+    rights:
+      lyricist: { name: 大和田建樹, died: 1910 }
+      composer: { name: 不詳（スコットランド民謡）, died: null }
+      score: 明治唱歌 第一集（1888）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: pechika
+    title: ペチカ
+    seasons: [winter]
+    timesOfDay: [evening, night]
+    weather: []
+    rights:
+      lyricist: { name: 北原白秋, died: 1942 }
+      composer: { name: 山田耕筰, died: 1965 }
+      score: 満州唱歌集（1924）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: amefuri
+    title: あめふり
+    seasons: [all]
+    timesOfDay: []
+    weather: [rain]
+    tempo: 100
+    rights:
+      lyricist: { name: 北原白秋, died: 1942 }
+      composer: { name: 中山晋平, died: 1952 }
+      score: 「コドモノクニ」1925年11月号
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: amefuri-otsukisan
+    title: 雨降りお月さん
+    seasons: [all]
+    timesOfDay: [evening, night]
+    weather: [rain, cloudy]
+    rights:
+      lyricist: { name: 野口雨情, died: 1945 }
+      composer: { name: 中山晋平, died: 1952 }
+      score: 「コドモノクニ」1925年正月臨時増刊号
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: kono-michi
+    title: この道
+    seasons: [all]
+    timesOfDay: [day]
+    weather: []
+    rights:
+      lyricist: { name: 北原白秋, died: 1942 }
+      composer: { name: 山田耕筰, died: 1965 }
+      score: 『山田耕筰童謡百曲集』（1927）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: ano-machi-kono-machi
+    title: あの町この町
+    seasons: [all]
+    timesOfDay: [evening]
+    weather: []
+    rights:
+      lyricist: { name: 野口雨情, died: 1945 }
+      composer: { name: 中山晋平, died: 1952 }
+      score: 「コドモノクニ」1924年1月号
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: yurikago-no-uta
+    title: 揺籃のうた
+    seasons: [all]
+    timesOfDay: [night]
+    weather: []
+    rights:
+      lyricist: { name: 北原白秋, died: 1942 }
+      composer: { name: 草川信, died: 1948 }
+      score: 「小学女生」1921年8月号
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: tetsudo-shoka
+    title: 鉄道唱歌
+    seasons: [all]
+    timesOfDay: [morning, day]
+    weather: []
+    tempo: 100
+    rights:
+      lyricist: { name: 大和田建樹, died: 1910 }
+      composer: { name: 多梅稚, died: 1920 }
+      score: 地理教育 鉄道唱歌 第一集（1900）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
+
+  - id: hanyu-no-yado
+    title: 埴生の宿
+    seasons: [all]
+    timesOfDay: [evening, night]
+    weather: []
+    tempo: 96
+    rights:
+      lyricist: { name: 里見義, died: 1886 }
+      composer: { name: ヘンリー・ビショップ, died: 1855 }
+      score: 中等唱歌集（1889）
+      checkedAt: "2026-12-30"
+      checkedBy: duwenji
