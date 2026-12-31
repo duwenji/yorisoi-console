@@ -188,6 +188,7 @@ class Handler(
             "genres" to l.genres,
             "requires" to l.requires,
             "controls" to l.controls,
+            "longFocus" to l.longFocus,
         )
         transact(
             update(

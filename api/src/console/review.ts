@@ -282,6 +282,8 @@ interface ChannelListing {
   requires: string[];
   /** What it uses that older apps don't read (platform REQ-CHANNEL-CONTROLS D-13); none in a listing from before. */
   controls?: string[];
+  /** Whether its guide/focus is longer than older apps take (platform API-CHANNEL-PACKAGE); none in a listing from before. */
+  longFocus?: boolean;
 }
 
 /**
@@ -376,7 +378,7 @@ export async function approveSubmission(deps: Deps, req: Request): Promise<Respo
   // platform REQ-AREA-MATERIALS D-14: more than 10 collections, or one about a town, river or road, needs the app that reads them.
   const area = listing.collections.length > LIMITS.oldCollectionCount ||
     used.some((col) => (col.latestApproved as { area?: boolean } | undefined)?.area === true);
-  const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires, large, (listing.controls ?? []).length > 0, area);
+  const minAppVersions = channelMinVersions(deps, listing.appStage, activities, requires, large, (listing.controls ?? []).length > 0, area, listing.longFocus === true);
   const { packageUrl, iconUrl } = await deps.publishApproved({
     packageKey: String(sub.intakeKey), packageSha256: String(sub.sha256), iconKey: String(sub.iconIntakeKey), iconSha256: String(sub.iconSha256),
   });

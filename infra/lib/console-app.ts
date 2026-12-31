@@ -311,6 +311,7 @@ export class ConsoleApp extends Construct {
     consoleFn.addEnvironment('APP_LARGE_COLLECTION_VERSIONS', JSON.stringify(config.appLargeCollectionVersions));
     consoleFn.addEnvironment('APP_CONTROLS_VERSIONS', JSON.stringify(config.appControlsVersions));
     consoleFn.addEnvironment('APP_AREA_MATERIAL_VERSIONS', JSON.stringify(config.appAreaMaterialVersions));
+    consoleFn.addEnvironment('APP_LONG_FOCUS_VERSIONS', JSON.stringify(config.appLongFocusVersions));
     // Review (stage 3c): read the samples' prompts, keep the samples, publish approved files.
     props.recordsBucket.grantRead(consoleFn, 'samples/*');
     // The history of publications shows what each one changed, from the lists as published.

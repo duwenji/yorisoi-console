@@ -126,6 +126,8 @@ export interface AppEntry extends KnownApp {
   controlsVersion: number;
   /** The first version that reads material about an area and more than 10 collections (platform REQ-AREA-MATERIALS D-14). */
   areaVersion: number;
+  /** The first version that takes a `guide/focus` over 1,000 characters (platform API-CHANNEL-PACKAGE). */
+  longFocusVersion: number;
 }
 
 /** The versions until configured: SanpoGuide shows stage 0 and 1 (text and images) from versionCode 1. */
@@ -138,11 +140,12 @@ export const DEFAULT_STAGE_VERSIONS: Record<string, Record<number, number>> = {
 /** The known apps with their configured versions; an app without them shows no material yet. */
 export function appsWith(
   stageVersions: Record<string, Record<number, number>>, largeCollectionsVersions: Record<string, number> = {},
-  controlsVersions: Record<string, number> = {}, areaVersions: Record<string, number> = {},
+  controlsVersions: Record<string, number> = {}, areaVersions: Record<string, number> = {}, longFocusVersions: Record<string, number> = {},
 ): Record<string, AppEntry> {
   return Object.fromEntries(Object.entries(KNOWN_APPS).map(([id, app]) => [id, {
     ...app, stageVersions: stageVersions[id] ?? { 0: 1 }, largeCollectionsVersion: largeCollectionsVersions[id] ?? NO_APP_VERSION,
     controlsVersion: controlsVersions[id] ?? NO_APP_VERSION, areaVersion: areaVersions[id] ?? NO_APP_VERSION,
+    longFocusVersion: longFocusVersions[id] ?? NO_APP_VERSION,
   }]));
 }
 
@@ -150,11 +153,15 @@ export const DEFAULT_APPS: Record<string, AppEntry> = appsWith(DEFAULT_STAGE_VER
 
 /**
  * The version [app] needs for a stage, for large collections when [large] (platform MATERIALS D-60), for what
- * older apps don't read when [controls] (platform REQ-CHANNEL-CONTROLS D-13), and for material about an area or more
- * than 10 collections when [area] (platform REQ-AREA-MATERIALS D-14).
+ * older apps don't read when [controls] (platform REQ-CHANNEL-CONTROLS D-13), for material about an area or more
+ * than 10 collections when [area] (platform REQ-AREA-MATERIALS D-14), and for a `guide/focus` longer than older apps
+ * take when [longFocus] (platform API-CHANNEL-PACKAGE).
  */
-function neededVersion(app: AppEntry, stage: number, large: boolean, controls = false, area = false): number {
-  return Math.max(stageVersion(app, stage), large ? app.largeCollectionsVersion : 0, controls ? app.controlsVersion : 0, area ? app.areaVersion : 0);
+function neededVersion(app: AppEntry, stage: number, large: boolean, controls = false, area = false, longFocus = false): number {
+  return Math.max(
+    stageVersion(app, stage), large ? app.largeCollectionsVersion : 0, controls ? app.controlsVersion : 0, area ? app.areaVersion : 0,
+    longFocus ? app.longFocusVersion : 0,
+  );
 }
 
 /** The version [app] needs for an app stage; a stage it doesn't show yet needs a version no app has. */
@@ -168,8 +175,9 @@ function stageVersion(app: AppEntry, stage: number): number {
  */
 export function channelMinVersions(
   deps: Pick<Deps, 'apps'>, stage: number, activities: string[], requires: string[], large = false, controls = false, area = false,
+  longFocus = false,
 ): Record<string, number> {
-  return Object.fromEntries(appsFor(activities, requires, deps.apps).map((id) => [id, neededVersion(deps.apps[id]!, stage, large, controls, area)]));
+  return Object.fromEntries(appsFor(activities, requires, deps.apps).map((id) => [id, neededVersion(deps.apps[id]!, stage, large, controls, area, longFocus)]));
 }
 
 /** `minAppVersions` of a collection (DES-011 N-5): the apps its `grants.apps` names, or every app. */

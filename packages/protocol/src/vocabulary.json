@@ -31,7 +31,7 @@
   "sounds": ["auto", "rain", "waves", "wind", "birds", "insects", "temple"],
   "slots": {
     "prompts/guide/persona.md": 600,
-    "prompts/guide/focus.md": 1000,
+    "prompts/guide/focus.md": 2000,
     "prompts/companion/persona.md": 600,
     "prompts/companion/topics.md": 1000,
     "prompts/companion/events/start.md": 300,
