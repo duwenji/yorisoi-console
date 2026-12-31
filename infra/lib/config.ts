@@ -52,6 +52,12 @@ export interface EnvConfig {
    */
   appAreaMaterialVersions: Record<string, number>;
   /**
+   * By app id: the first version (versionCode) that takes a `guide/focus` over 1,000 characters (platform
+   * API-CHANNEL-PACKAGE, yorisoi 2.149.0). An app left out gets such channels only with a version no app has.
+   * Changed here as app versions ship.
+   */
+  appLongFocusVersions: Record<string, number>;
+  /**
    * Whether the studio stack (`YorisoiLocalMaterials-<env>`, DES-013) is deployed in this account: the console
    * then reads its table, intake bucket and check function from Parameter Store (K-2), and must be
    * deployed after it.
@@ -104,6 +110,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     appControlsVersions: { sanpoguide: 35, cycleguide: 35, tabiguide: 3 },
     // The next versions (platform REQ-AREA-MATERIALS): older apps see channels using it as needing an update.
     appAreaMaterialVersions: { sanpoguide: 39, cycleguide: 38, tabiguide: 7 },
+    // No app takes a long guide/focus yet.
+    appLongFocusVersions: {},
     localMaterials: true,
     spotTiles: true,
     // Development keeps cost to the minimum.
@@ -141,6 +149,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     appControlsVersions: { sanpoguide: 36, cycleguide: 35, tabiguide: 4 },
     // The next versions (platform REQ-AREA-MATERIALS): older apps see channels using it as needing an update.
     appAreaMaterialVersions: { sanpoguide: 39, cycleguide: 38, tabiguide: 7 },
+    // No app takes a long guide/focus yet.
+    appLongFocusVersions: {},
     localMaterials: true,
     spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },

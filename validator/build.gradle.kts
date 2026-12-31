@@ -17,7 +17,7 @@ kotlin {
 }
 
 /** One version for every yorisoi library: the preparer's tools failed at run time when kit-agent-tools was older than the rest. */
-val yorisoi = "2.148.1"
+val yorisoi = "2.149.0"
 
 dependencies {
     implementation("io.github.duwenji.yorisoi:core-format:$yorisoi")

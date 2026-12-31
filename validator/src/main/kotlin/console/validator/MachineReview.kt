@@ -3,6 +3,7 @@ package console.validator
 import io.github.duwenji.yorisoi.core.format.Activity
 import io.github.duwenji.yorisoi.core.format.AreaMaterials
 import io.github.duwenji.yorisoi.core.format.ChannelControls
+import io.github.duwenji.yorisoi.core.format.LongFocus
 import io.github.duwenji.yorisoi.core.format.material.CollectionCheck
 import io.github.duwenji.yorisoi.core.format.material.CollectionListedAs
 import io.github.duwenji.yorisoi.core.format.material.CollectionPackage
@@ -85,6 +86,8 @@ data class ChannelListing(
     val requires: List<String> = emptyList(),
     /** What it uses that older apps don't read (core-format `ChannelControls.used`, platform REQ-CHANNEL-CONTROLS D-13). */
     val controls: List<String> = emptyList(),
+    /** Whether its guide/focus is longer than older apps take (core-format `LongFocus.used`, platform API-CHANNEL-PACKAGE). */
+    val longFocus: Boolean = false,
 )
 
 sealed interface Outcome {
@@ -173,7 +176,7 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.148.1, sanpoguide prompts 6.4.3, cycleguide prompts 0.26.4, tabiguide prompts 0.6.3"
+    const val VALIDATOR = "core-format 2.149.0, sanpoguide prompts 6.4.3, cycleguide prompts 0.26.4, tabiguide prompts 0.6.3"
     const val MAX_PACKAGE = 2 * 1024 * 1024
     /** A collection's package (platform MATERIALS D-56). */
     const val MAX_COLLECTION_PACKAGE = 20 * 1024 * 1024
@@ -299,6 +302,7 @@ object MachineReview {
             genres = manifest.genres.map { it.json },
             requires = manifest.requires.map { it.json },
             controls = ChannelControls.used(ok.station),
+            longFocus = LongFocus.used(ok.station),
         )
         return Resolved(results, rejection, listing)
     }

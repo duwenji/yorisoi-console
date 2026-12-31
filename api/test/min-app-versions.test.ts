@@ -52,3 +52,17 @@ describe('minAppVersions for material about areas', () => {
     expect(channelMinVersions(deps, 1, ['walk'], [], false, true, false)).toEqual({ sanpoguide: 36 });
   });
 });
+
+/** platform API-CHANNEL-PACKAGE: a guide/focus over 1,000 characters needs the app that takes it. */
+describe('minAppVersions for a long guide/focus', () => {
+  it('needs a version no app has until the apps that read it are configured', () => {
+    const deps = { apps: appsWith(DEFAULT_STAGE_VERSIONS) };
+    expect(channelMinVersions(deps, 0, ['walk'], [], false, false, false, true)).toEqual({ sanpoguide: NO_APP_VERSION });
+    expect(channelMinVersions(deps, 0, ['walk'], [])).toEqual({ sanpoguide: 1 });
+  });
+
+  it('takes the later of it and the version for areas', () => {
+    const deps = { apps: appsWith(DEFAULT_STAGE_VERSIONS, {}, {}, { sanpoguide: 39, tabiguide: 90 }, { sanpoguide: 80, tabiguide: 20 }) };
+    expect(channelMinVersions(deps, 1, ['walk', 'travel'], [], false, false, true, true)).toEqual({ sanpoguide: 80, tabiguide: 90 });
+  });
+});

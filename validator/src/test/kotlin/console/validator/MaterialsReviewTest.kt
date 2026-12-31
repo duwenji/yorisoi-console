@@ -84,6 +84,7 @@ class MaterialsReviewTest {
         cues: JSONArray,
         collections: JSONArray = JSONArray().put(JSONObject().put("as", "kamakura").put("id", "kamakura-audio-guide").put("minVersion", 2)),
         skip: JSONArray = JSONArray(),
+        focus: String? = null,
     ): ByteArray {
         val manifest = JSONObject(
             """
@@ -96,7 +97,8 @@ class MaterialsReviewTest {
             """.trimIndent(),
         ).put("collections", collections).put("cues", cues)
         manifest.getJSONObject("spots").put("skip", skip)
-        return signedZip(mapOf("channel.json" to manifest.toString().toByteArray()), publisher, "channel-package", "channel", "publisher", "kamakura-history", 3)
+        val files = mapOf("channel.json" to manifest.toString().toByteArray()) + listOfNotNull(focus?.let { "prompts/guide/focus.md" to it.toByteArray() })
+        return signedZip(files, publisher, "channel-package", "channel", "publisher", "kamakura-history", 3)
     }
 
     private fun cue(asWhat: String, source: Any) = JSONObject().put("id", "hachimangu")
@@ -148,6 +150,19 @@ class MaterialsReviewTest {
         assertTrue(hachimangu.findings.single().detail.contains("kamakura:intro"))
         // Without the controls, the listing has none.
         assertEquals(emptyList<String>(), (MachineReview.review(upload, channelZip(JSONArray().put(elsewhere)), png(), catalog()) as Outcome.Passed).listing.controls)
+    }
+
+    /** platform API-CHANNEL-PACKAGE: a guide/focus over 1,000 characters is for the apps that take it only. */
+    @Test
+    fun `the listing says whether the guide's focus is longer than older apps take`() {
+        fun longFocus(chars: Int?): Boolean {
+            val outcome = MachineReview.review(upload, channelZip(JSONArray().put(cue("play", "kamakura#narration")), focus = chars?.let { "あ".repeat(it) }), png(), catalog())
+            assertTrue("$outcome", outcome is Outcome.Passed)
+            return (outcome as Outcome.Passed).listing.longFocus
+        }
+        assertEquals(false, longFocus(null))
+        assertEquals(false, longFocus(1000))
+        assertEquals(true, longFocus(1001))
     }
 
     @Test

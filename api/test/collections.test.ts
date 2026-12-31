@@ -365,6 +365,15 @@ describe('channels using collections', () => {
     expect((await call(bob, 'GET', '/api/channels/kamakura-history')).body.latestApproved.minAppVersions).toEqual({ sanpoguide: 9999 });
   });
 
+  it('need the app version that takes a long guide/focus (platform API-CHANNEL-PACKAGE)', async () => {
+    const plain = { ...CHANNEL_LISTING, appStage: 0, collections: [], uses: {} };
+    const versions = async () => (await call(bob, 'GET', '/api/channels/kamakura-history')).body.latestApproved.minAppVersions;
+    expect((await approveChannel(await channelAwaiting(1, { ...plain, longFocus: true }))).status).toBe(200);
+    expect(await versions()).toEqual({ sanpoguide: 9999 });
+    expect((await approveChannel(await channelAwaiting(2, { ...plain, longFocus: false }))).status).toBe(200);
+    expect(await versions()).toEqual({ sanpoguide: 1 });
+  });
+
   it('record what they use at approval, and need the app stage their material needs', async () => {
     await approvedCollection();
     expect((await approveChannel(await channelAwaiting(1))).status).toBe(200);
