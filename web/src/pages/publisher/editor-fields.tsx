@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { KNOWN_APPS_FOR_SCREEN, VOCABULARY as V } from './editor-vocabulary';
-import { chars, forbiddenText } from '../../editor/check';
+import { chars, forbiddenText, slotNote } from '../../editor/check';
 import { fileText, getIn, withFileText, withManifest, type Draft, type Json } from '../../editor/draft';
 
 // DES-014: the fields of channel.json and collection.json the screens edit. Each edit returns a
@@ -233,9 +233,10 @@ export function ChannelPrompts({ d, edit }: { d: Draft; edit: Edit }) {
       {Object.entries(V.slots).map(([path, max]) => {
         const value = fileText(d, path);
         const why = value ? forbiddenText(value) : undefined;
+        const note = slotNote(path, value);
         return (
           <TextField key={path} label={<>{SLOT_LABEL[path]} <code className="small">{path}</code></>} rows={path.includes('/events/') ? 2 : 4} max={max} value={value}
-            hint={why && <span className="error">{why}</span>} onChange={(v) => edit(withFileText(d, path, v.replace(/\r\n?/g, '\n')))} />
+            hint={why ? <span className="error">{why}</span> : note} onChange={(v) => edit(withFileText(d, path, v.replace(/\r\n?/g, '\n')))} />
         );
       })}
     </div>

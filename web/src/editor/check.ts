@@ -50,6 +50,15 @@ export function forbiddenText(value: string): string | undefined {
   return undefined;
 }
 
+/** The focus older apps can read (core-format `LongFocus.OLD_MAX_CHARS`). */
+const OLD_FOCUS_MAX = 1000;
+
+/** What a slot's length means for who can use the channel; not a mistake. Counted trimmed, like the validator. */
+export function slotNote(path: string, value: string): string | undefined {
+  if (path !== 'prompts/guide/focus.md' || chars(value.trim()) <= OLD_FOCUS_MAX) return undefined;
+  return '1,000 字を超えると、対応した版のアプリでだけ使えます（それより古い版では「アプリの更新が必要」と出ます）';
+}
+
 function textLength(out: Problem[], where: string, value: unknown, min: number, max: number) {
   if (!isString(value) || chars(value) < min || chars(value) > max) out.push({ where, message: `${min}〜${max} 文字にしてください` });
 }

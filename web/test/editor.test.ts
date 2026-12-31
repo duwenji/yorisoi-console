@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { check, forbiddenText } from '../src/editor/check';
+import { check, forbiddenText, slotNote } from '../src/editor/check';
 import {
   CHANNEL_FORM_KEYS, blankChannel, blankCollection, fileText, fromPackage, getIn, packageZip, packDraft, resourcesOf, setIn, unpackDraft, withFileText, withList, withManifest, withResources,
   type Draft,
@@ -121,6 +121,15 @@ describe('the screen’s checks (R-9)', () => {
     expect(forbiddenText('# 見出し')).toMatch('見出し');
     expect(forbiddenText('{{name}}')).toMatch('{{');
     expect(forbiddenText('a\r\nb')).toMatch('CR');
+  });
+
+  it('tell that a focus over 1,000 characters needs a newer app, without refusing it', () => {
+    const focus = 'prompts/guide/focus.md';
+    expect(slotNote(focus, 'あ'.repeat(1000))).toBeUndefined();
+    expect(slotNote(focus, `${'あ'.repeat(1000)}\n`)).toBeUndefined();
+    expect(slotNote(focus, 'あ'.repeat(1001))).toMatch('対応した版のアプリでだけ');
+    expect(slotNote('prompts/companion/topics.md', 'あ'.repeat(1001))).toBeUndefined();
+    expect(where(withFileText(good(), focus, 'あ'.repeat(1001)))).toEqual([]);
   });
 
   it('check a song at a place: last, one, after something said, at one spot or point', () => {
