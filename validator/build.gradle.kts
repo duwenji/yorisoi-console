@@ -21,9 +21,9 @@ val yorisoi = "2.149.0"
 
 dependencies {
     implementation("io.github.duwenji.yorisoi:core-format:$yorisoi")
-    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.4.3")
-    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.26.4")
-    implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.6.3")
+    implementation("io.github.duwenji.yorisoi.sanpoguide:prompts:6.4.4")
+    implementation("io.github.duwenji.yorisoi.cycleguide:prompts:0.26.5")
+    implementation("io.github.duwenji.yorisoi.tabiguide:prompts:0.6.4")
     // The preparer as the apps run it, for the review's samples (DES-016 G-4・G-7, platform AGENT A-54).
     implementation("io.github.duwenji.yorisoi:kit-agent:$yorisoi")
     implementation("io.github.duwenji.yorisoi:kit-agent-tools:$yorisoi")
