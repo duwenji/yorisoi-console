@@ -110,8 +110,8 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     appControlsVersions: { sanpoguide: 35, cycleguide: 35, tabiguide: 3 },
     // The next versions (platform REQ-AREA-MATERIALS): older apps see channels using it as needing an update.
     appAreaMaterialVersions: { sanpoguide: 39, cycleguide: 38, tabiguide: 7 },
-    // No app takes a long guide/focus yet.
-    appLongFocusVersions: {},
+    // The next versions, with yorisoi 2.149.0 (platform API-CHANNEL-PACKAGE): tried in development before they ship.
+    appLongFocusVersions: { sanpoguide: 54, cycleguide: 52, tabiguide: 22 },
     localMaterials: true,
     spotTiles: true,
     // Development keeps cost to the minimum.
