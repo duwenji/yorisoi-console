@@ -114,7 +114,7 @@ td.files{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
   <header>
     <div class="eyebrow">SANPO-CHANNEL-CONSOLE · AWS / TYPESCRIPT / KOTLIN</div>
     <h1>チャンネル管理システムの構成図</h1>
-    <p>SanpoGuide のアプリに第三者のチャンネルと素材集を届けるため、チャンネル提供者・素材提供者の申請を審査し、承認したものだけを署名したリストで公開するシステムです。5 枚の図で説明します。図 1 で「誰が何を使い、どこに何があるか」をつかみ、図 2〜5 で申請の一生・信頼の鎖・公開の処理・メールと警報を追います。</p>
+    <p>SanpoGuide・TabiGuide に第三者のチャンネルと素材集を届けるため、チャンネル提供者・素材提供者の申請を審査し、承認したものだけを署名したリストで公開するシステムです。5 枚の図で説明します。図 1 で「誰が何を使い、どこに何があるか」をつかみ、図 2〜5 で申請の一生・信頼の鎖・公開の処理・メールと警報を追います。</p>
     <div class="facts">
       <span>ソース <b>71 ファイル / 約 10,440 行</b>（TypeScript と Kotlin。テスト・生成した型を除く）</span>
       <span>テスト <b>16 ファイル / 約 2,920 行</b></span>
@@ -135,7 +135,7 @@ td.files{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
     </div>
     <figure>
       <div class="scroll">
-      <svg viewBox="0 0 1000 466" role="img" aria-label="4 層の構成図。利用者（チャンネル提供者・素材提供者のブラウザ、運営のブラウザ、SanpoGuide アプリ）、入口（受付用 S3、管理の CloudFront、Cognito、公開の CloudFront と S3）、処理（機械審査、管理 API、公開の Lambda）、データと鍵（記録用 S3、DynamoDB、KMS の署名鍵）。公開の面へ書くのは公開の Lambda だけ。">
+      <svg viewBox="0 0 1000 466" role="img" aria-label="4 層の構成図。利用者（チャンネル提供者・素材提供者のブラウザ、運営のブラウザ、SanpoGuide・TabiGuide）、入口（受付用 S3、管理の CloudFront、Cognito、公開の CloudFront と S3）、処理（機械審査、管理 API、公開の Lambda）、データと鍵（記録用 S3、DynamoDB、KMS の署名鍵）。公開の面へ書くのは公開の Lambda だけ。">
         <defs>
           <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
           <marker id="a1h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--hot)"/></marker>
@@ -173,7 +173,7 @@ td.files{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
         <line class="ar-ext" x1="536" y1="70" x2="570" y2="70" marker-end="url(#a1e)"/>
 
         <rect class="bx" x="790" y="38" width="174" height="64" rx="8"/>
-        <text class="t" x="877" y="60">SanpoGuide アプリ</text>
+        <text class="t" x="877" y="60">SanpoGuide・TabiGuide</text>
         <text class="s" x="877" y="77">1 日ごとにリストを取得</text>
         <text class="s" x="877" y="93" style="fill:var(--accent)">署名とハッシュを自分で確認</text>
 
@@ -654,7 +654,7 @@ td.files{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
           <tr><td>リスト</td><td><code>channels[]</code>・<code>revoked[]</code></td><td><code>collections[]</code>・<code>revokedCollections[]</code>（API-CHANNEL-LIST 1.2）</td></tr>
           <tr><td>つながり</td><td colspan="2">チャンネルの承認のときに、使う素材集の版・素材を <b>利用の記録</b>（<code>COL#{id}</code> / <code>USEDBY#{channelId}</code>）に書く。素材集の新しい版・利用許諾の縮小・取り下げは、使っているチャンネル提供者にメールで知らせる。素材提供者は自分の素材集を使っているチャンネルを画面で見られる</td></tr>
           <tr><td>毎日の確認</td><td>—</td><td>公開の Lambda が、毎日の公開のあとで外部の素材の URL に HEAD を送り、新しい不具合を素材提供者に知らせる（公開は失敗にしない。DES-009 M-7）</td></tr>
-          <tr><td>アプリの段</td><td colspan="2">素材の種類ごとに出せるアプリの版を <code>infra/lib/config.ts</code> の <code>appStageVersions</code> で決める。SanpoGuide は段 0・1（文字・画像）が versionCode 1。段 2（音声）・段 3（映像）は仮の大きな値で、そうした素材を使うものは、対応したアプリが出るまでどのアプリにも出ない</td></tr>
+          <tr><td>アプリの段</td><td colspan="2">素材の種類ごとに出せるアプリの版を <code>infra/lib/config.ts</code> の <code>appStageVersions</code> で決める。SanpoGuide・TabiGuide は段 0・1（文字・画像）が versionCode 1。段 2（音声）・段 3（映像）は仮の大きな値で、そうした素材を使うものは、対応したアプリが出るまでどのアプリにも出ない</td></tr>
           <tr><td>上限</td><td>アカウントごとに 5</td><td>アカウントごとに 5（チャンネルとは別に数える）</td></tr>
         </tbody>
       </table>
@@ -666,7 +666,7 @@ td.files{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
     <div class="sec-head">
       <div class="eyebrow">スタジオ（DES-013、別のスタック YorisoiLocalMaterials）</div>
       <h2>その場の素材（スタジオ・一言）は別のスタックに置き、管理システムは素材提供者と運営の操作だけを受け持つ</h2>
-      <p>スタジオ（運営が承認した素材提供者が出すお知らせ）と一言（散策者・走る人がその場所に置く投稿）は、どちらも素材の種類で、近くを通る人に読み上げます（platform の REQ-STUDIO・REQ-NOTES・API-LOCAL-MATERIALS）。アプリは運営の配信の API を中継のトークンで直接呼び、管理システムは通りません。管理システムは配備のときに Parameter Store からスタジオの表・バケット・確認の Lambda の名前を読み、次を受け持ちます。資源の図は <code>docs/design/aws-diagrams.md</code>、手順は <code>docs/operations/studio.md</code> にあります。</p>
+      <p>スタジオ（運営が承認した素材提供者が出すお知らせ）と一言（アプリ利用者がその場所に置く投稿）は、どちらも素材の種類で、近くを通る人に読み上げます（platform の REQ-STUDIO・REQ-NOTES・API-LOCAL-MATERIALS）。アプリは運営の配信の API を中継のトークンで直接呼び、管理システムは通りません。管理システムは配備のときに Parameter Store からスタジオの表・バケット・確認の Lambda の名前を読み、次を受け持ちます。資源の図は <code>docs/design/aws-diagrams.md</code>、手順は <code>docs/operations/studio.md</code> にあります。</p>
     </div>
     <div class="tw">
       <table>
@@ -757,7 +757,7 @@ td.files{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
           <tr><td>名前</td><td>AWS の名前のまま</td><td><code>yorisoi-guide.com</code> のサブドメイン（<code>channels.</code>・<code>console.</code> など、A-24）</td></tr>
           <tr><td>ルート鍵</td><td>開発者の端末（<code>~/.yorisoi-console/dev/</code>）</td><td>オフラインの端末と USB メモリ 2 本（鍵の手順書）</td></tr>
           <tr><td>アプリ</td><td>デバッグ版がつなぐ。開発用のリストを内蔵する（A-29）</td><td>リリース版がつなぐ。本番のリストを内蔵する（A-29）</td></tr>
-          <tr><td>アプリの段（<code>appStageVersions</code>）</td><td>SanpoGuide は段 0・1 = 1、CycleGuide は段 0 = 1・段 1 = 7、段 2・3 = 9999</td><td>開発用と同じ</td></tr>
+          <tr><td>アプリの段（<code>appStageVersions</code>）</td><td>SanpoGuide・TabiGuide は段 0・1 = 1、段 2・3 = 9999</td><td>開発用と同じ</td></tr>
           <tr><td>一覧のカーソルの鍵</td><td>配備のたびに作り直す（古いカーソルは使えなくなる）</td><td>Secrets Manager</td></tr>
           <tr><td>WAF・DynamoDB の復旧</td><td>なし</td><td>あり（ウェブ ACL は中継・スタジオと共用、A-28）</td></tr>
           <tr><td>ログの保持</td><td>14 日</td><td>期限なし</td></tr>

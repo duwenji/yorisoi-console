@@ -13,14 +13,14 @@ import { checkProvider } from '../../conformance/src/check.js';
 import { createKey, signPackage } from '../../web/src/publisher-crypto.js';
 
 /**
- * DES-011 on the dev environment: three channels, for walking only, for walking and cycling, and
- * for cycling only, pass the machine review with the samples of each activity's representative app
- * (SanpoGuide's for walking, CycleGuide's `ride-` ones for cycling; N-8, CycleGuide AC-23) and are
+ * DES-011 on the dev environment: three channels, for walking only, for walking and travel, and
+ * for travel only, pass the machine review with the samples of each activity's representative app
+ * (SanpoGuide's for walking, TabiGuide's `travel-` ones for travel; N-8) and are
  * approved and listed. The list must carry their activities, genres, requires and `minAppVersions`
  * (API-CHANNEL-LIST P-19・P-20). Then the conformance checks (V-27, V-29).
  *
  * `--keep` leaves them listed so the apps (the emulator) can be checked to offer only theirs
- * (CycleGuide AC-9: not the walking one); `--cleanup` removes them afterwards.
+ * (TabiGuide: not the walking-only one); `--cleanup` removes them afterwards.
  */
 const region = 'ap-northeast-1';
 const stack = 'YorisoiConsole-dev';
@@ -79,8 +79,8 @@ const publisherId = ulid();
 const now = new Date().toISOString();
 const channels = [
   { channelId: `e2e-walk-${run}`, name: '通しの確認（歩くだけ）', activities: ['walk'], genres: ['general'], requires: [] as string[] },
-  { channelId: `e2e-walk-cycle-${run}`, name: '通しの確認（歩く・自転車）', activities: ['walk', 'cycle'], genres: ['history'], requires: ['slot:guide'] },
-  { channelId: `e2e-cycle-${run}`, name: '通しの確認（自転車だけ）', activities: ['cycle'], genres: ['nature'], requires: [] as string[] },
+  { channelId: `e2e-walk-travel-${run}`, name: '通しの確認（歩く・旅行）', activities: ['walk', 'travel'], genres: ['history'], requires: ['slot:guide'] },
+  { channelId: `e2e-travel-${run}`, name: '通しの確認（旅行だけ）', activities: ['travel'], genres: ['nature'], requires: [] as string[] },
 ].map((c) => ({ ...c, sid: ulid() }));
 const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 
@@ -128,9 +128,9 @@ try {
     // 2. The samples come from each activity's representative app (N-8), and the operator approves.
     const prompts = await invoke(operatorSub, '[operator]', 'GET', `/api/admin/channels/${c.channelId}/submissions/${c.sid}/sample-prompts`);
     const ids: string[] = prompts.scenarios.map((x: { id: string }) => x.id);
-    const walkSamples = ids.some((id) => !id.startsWith('ride-'));
-    const rideSamples = ids.some((id) => id.startsWith('ride-'));
-    const samplesMatch = walkSamples === c.activities.includes('walk') && rideSamples === c.activities.includes('cycle') && !prompts.noRepresentativeApp;
+    const walkSamples = ids.some((id) => !id.startsWith('travel-'));
+    const travelSamples = ids.some((id) => id.startsWith('travel-'));
+    const samplesMatch = walkSamples === c.activities.includes('walk') && travelSamples === c.activities.includes('travel') && !prompts.noRepresentativeApp;
     ok &&= samplesMatch;
     console.log(`  ${samplesMatch ? 'PASS' : 'FAIL'} samples of ${c.channelId}: ${ids.join(', ')}`);
     const saved = await invoke(operatorSub, '[operator]', 'POST', `/api/admin/channels/${c.channelId}/submissions/${c.sid}/samples`, {
@@ -153,8 +153,8 @@ try {
   }
   const expected: Record<string, Partial<Listed>> = {
     [channels[0].channelId]: { activities: ['walk'], genres: ['general'], requires: [] },
-    [channels[1].channelId]: { activities: ['walk', 'cycle'], genres: ['history'], requires: ['slot:guide'] },
-    [channels[2].channelId]: { activities: ['cycle'], genres: ['nature'], requires: [] },
+    [channels[1].channelId]: { activities: ['walk', 'travel'], genres: ['history'], requires: ['slot:guide'] },
+    [channels[2].channelId]: { activities: ['travel'], genres: ['nature'], requires: [] },
   };
   for (const l of listed) {
     const want = expected[l.id];

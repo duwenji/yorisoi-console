@@ -64,7 +64,7 @@ class AgentSamplesTest {
         override fun read(path: String) = files[path]
     }
 
-    private fun pkg(agent: String?, activities: String = "\"walk\", \"cycle\""): StationPackage {
+    private fun pkg(agent: String?, activities: String = "\"walk\", \"travel\""): StationPackage {
         val json = """
             {
               "format": 1, "id": "fukui-seasons", "version": 2, "name": "福井の季節", "summary": "福井の暦と暮らしを話します", "lang": "ja",
@@ -113,7 +113,7 @@ class AgentSamplesTest {
         assertEquals("2026-11-23", out.getString("date"))
         assertEquals("qwen3-235b", out.getJSONObject("models").getString("agent"))
         val places = out.getJSONArray("places").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
-        assertEquals(listOf("walk" to "182010", "walk" to "999999", "cycle" to "182010", "cycle" to "999999"), places.map { it.getString("activity") to it.getString("code") })
+        assertEquals(listOf("walk" to "182010", "walk" to "999999", "travel" to "182010", "travel" to "999999"), places.map { it.getString("activity") to it.getString("code") })
 
         val city = places[0]
         assertEquals("ready", city.getString("outcome"))
@@ -129,11 +129,11 @@ class AgentSamplesTest {
         assertEquals("none", places[1].getString("outcome")); assertEquals("no_municipality", places[1].getString("reason"))
 
         val scenarios = out.getJSONObject("samplePrompts").getJSONArray("scenarios").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
-        assertEquals(listOf("agent-walk-182010-t1-1", "agent-walk-182010-t1-2", "agent-cycle-182010-t1-1", "agent-cycle-182010-t1-2"), scenarios.map { it.getString("id") })
+        assertEquals(listOf("agent-walk-182010-t1-1", "agent-walk-182010-t1-2", "agent-travel-182010-t1-1", "agent-travel-182010-t1-2"), scenarios.map { it.getString("id") })
         assertTrue(scenarios[1].getString("label").startsWith("準備役の筋 1（都市・福井県福井市）"))
         assertTrue(scenarios[1].getString("user").contains("福井地方気象台で 昨日 11月22日に初雪を観測"))
         assertTrue(scenarios[1].getString("user").contains("（出どころ: 気象庁）"))
-        assertTrue(scenarios[3].getString("label").startsWith("自転車: "))
+        assertTrue(scenarios[3].getString("label").startsWith("準備役の筋 1（都市・福井県福井市）"))
     }
 
     @Test

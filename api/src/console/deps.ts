@@ -133,7 +133,6 @@ export interface AppEntry extends KnownApp {
 /** The versions until configured: SanpoGuide shows stage 0 and 1 (text and images) from versionCode 1. */
 export const DEFAULT_STAGE_VERSIONS: Record<string, Record<number, number>> = {
   sanpoguide: { 0: 1, 1: 1, 2: NO_APP_VERSION, 3: NO_APP_VERSION },
-  cycleguide: { 0: 1, 1: NO_APP_VERSION, 2: NO_APP_VERSION, 3: NO_APP_VERSION },
   tabiguide: { 0: 1, 1: 1, 2: NO_APP_VERSION, 3: NO_APP_VERSION },
 };
 

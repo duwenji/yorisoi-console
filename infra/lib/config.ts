@@ -97,21 +97,19 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     // No sending domain in development: the notices are recorded, not sent.
     notify: { mode: 'log' },
     // SanpoGuide versionCode 1 shows stage 0 and 1 (text and images); audio and video wait.
-    // CycleGuide reads out a cue's text from versionCode 7 (1.4.0, F-32; images are passed over).
     // TabiGuide shows stage 0 and 1 from its first version, as SanpoGuide.
     appStageVersions: {
       sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
-      cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
       tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
     },
     // The first versions that read large collections (platform MATERIALS D-60, yorisoi 2.100.0).
-    appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
+    appLargeCollectionVersions: { sanpoguide: 34, tabiguide: 2 },
     // The next versions, with yorisoi 2.103.0 (platform REQ-CHANNEL-CONTROLS): tried in development before they ship.
-    appControlsVersions: { sanpoguide: 35, cycleguide: 35, tabiguide: 3 },
+    appControlsVersions: { sanpoguide: 35, tabiguide: 3 },
     // The next versions (platform REQ-AREA-MATERIALS): older apps see channels using it as needing an update.
-    appAreaMaterialVersions: { sanpoguide: 39, cycleguide: 38, tabiguide: 7 },
+    appAreaMaterialVersions: { sanpoguide: 39, tabiguide: 7 },
     // The next versions, with yorisoi 2.149.0 (platform API-CHANNEL-PACKAGE): tried in development before they ship.
-    appLongFocusVersions: { sanpoguide: 54, cycleguide: 52, tabiguide: 22 },
+    appLongFocusVersions: { sanpoguide: 54, tabiguide: 22 },
     localMaterials: true,
     spotTiles: true,
     // Development keeps cost to the minimum.
@@ -135,22 +133,20 @@ export const configs: Record<EnvConfig['name'], Omit<EnvConfig, 'rootPublicKey'>
     // The domain is verified in SES and out of the sandbox (ARCH-001 A-25, DES-006 J-12).
     notify: { mode: 'ses', from: 'noreply@yorisoi-guide.com' },
     // SanpoGuide versionCode 1 shows stage 0 and 1 (text and images); audio and video wait.
-    // CycleGuide reads out a cue's text from versionCode 7 (1.4.0, F-32; images are passed over).
     // TabiGuide shows stage 0 and 1 from its first version, as SanpoGuide.
     appStageVersions: {
       sanpoguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
-      cycleguide: { 0: 1, 1: 7, 2: 9999, 3: 9999 },
       tabiguide: { 0: 1, 1: 1, 2: 9999, 3: 9999 },
     },
     // The first versions that read large collections (platform MATERIALS D-60, yorisoi 2.100.0).
-    appLargeCollectionVersions: { sanpoguide: 34, cycleguide: 33, tabiguide: 2 },
+    appLargeCollectionVersions: { sanpoguide: 34, tabiguide: 2 },
     // The versions handed out with them (platform REQ-CHANNEL-CONTROLS). SanpoGuide and TabiGuide from the ones that also
     // say a cue passed during a talk (F-9a, yorisoi 2.103.2), which channels without the workarounds rely on.
-    appControlsVersions: { sanpoguide: 36, cycleguide: 35, tabiguide: 4 },
+    appControlsVersions: { sanpoguide: 36, tabiguide: 4 },
     // The next versions (platform REQ-AREA-MATERIALS): older apps see channels using it as needing an update.
-    appAreaMaterialVersions: { sanpoguide: 39, cycleguide: 38, tabiguide: 7 },
+    appAreaMaterialVersions: { sanpoguide: 39, tabiguide: 7 },
     // The versions that ship yorisoi 2.149.0 (platform API-CHANNEL-PACKAGE).
-    appLongFocusVersions: { sanpoguide: 54, cycleguide: 52, tabiguide: 22 },
+    appLongFocusVersions: { sanpoguide: 54, tabiguide: 22 },
     localMaterials: true,
     spotTiles: true,
     cost: { waf: true, pointInTimeRecovery: true, cursorKey: 'secret' },

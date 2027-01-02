@@ -6,6 +6,7 @@ import {
   type Draft,
   type Json,
 } from '../src/editor/draft';
+import { activityOptions } from '../src/pages/publisher/editor-vocabulary';
 
 // DES-014: the draft's form (R-3), keeping what the screens don't edit (R-11), and the screen's checks (R-9).
 
@@ -22,6 +23,13 @@ function good(): Draft {
   return withFileText(d, 'prompts/guide/focus.md', '- 由来と、関わった人物を中心に話す\n');
 }
 const where = (d: Draft, c: Parameters<typeof check>[1] = ctx) => check(d, c).map((p) => p.where);
+
+describe('the choice of activities', () => {
+  it('offers cycle only to a draft that already has it', () => {
+    expect(activityOptions([])).toEqual(['walk', 'travel']);
+    expect(activityOptions(['walk', 'cycle'])).toEqual(['walk', 'cycle', 'travel']);
+  });
+});
 
 describe('the draft', () => {
   it('round-trips through the stored ZIP, with fields the screens do not edit', () => {

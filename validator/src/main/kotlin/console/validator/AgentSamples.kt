@@ -32,9 +32,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
-import io.github.duwenji.yorisoi.cycleguide.prompt.BuiltInChannels as CycleChannels
-import io.github.duwenji.yorisoi.cycleguide.prompt.Prompts as CyclePrompts
-import io.github.duwenji.yorisoi.cycleguide.prompt.ReviewSamples as CycleSamples
 import io.github.duwenji.yorisoi.core.walk.prompts.WalkPrompts
 import io.github.duwenji.yorisoi.sanpoguide.prompt.BuiltInChannels as WalkChannels
 import io.github.duwenji.yorisoi.sanpoguide.prompt.Prompts as SanpoPrompts
@@ -171,11 +168,6 @@ class AgentSamples(
         if (Activity.WALK in activities) {
             add(App("walk", WalkChannels.standard(), SanpoPrompts.fromResources().render(WalkPrompts.Agent.SYSTEM), "散歩の途中（歩き始めて0分、0m）") { p, t, d, id, label ->
                 WalkSamples.researched(p, t, d, id, label).map { listOf(it.id, it.label, it.system, it.user) }
-            })
-        }
-        if (Activity.CYCLE in activities) {
-            add(App("cycle", CycleChannels.standard(), CyclePrompts.fromResources().render(CyclePrompts.Agent.SYSTEM), "自転車で走行中（走り始めて0分、0m）") { p, t, d, id, label ->
-                CycleSamples.researched(p, t, d, id, label).map { listOf(it.id, it.label, it.system, it.user) }
             })
         }
         if (Activity.TRAVEL in activities) {

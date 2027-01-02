@@ -12,7 +12,6 @@ import io.github.duwenji.yorisoi.core.format.material.Grants
 import io.github.duwenji.yorisoi.core.format.material.MaterialType
 import io.github.duwenji.yorisoi.core.format.material.Regions
 import io.github.duwenji.yorisoi.core.format.material.ResourceLocation
-import io.github.duwenji.yorisoi.cycleguide.prompt.ReviewSamples as CycleSamples
 import io.github.duwenji.yorisoi.tabiguide.prompt.ReviewSamples as TabiSamples
 import io.github.duwenji.yorisoi.sanpoguide.prompt.ReviewSamples as WalkSamples
 import io.github.duwenji.yorisoi.core.format.ChannelList
@@ -176,7 +175,7 @@ sealed interface CollectionOutcome {
  * icon. Pure: the Lambda reads and writes, this decides.
  */
 object MachineReview {
-    const val VALIDATOR = "core-format 2.150.0, sanpoguide prompts 6.4.5, cycleguide prompts 0.26.6, tabiguide prompts 0.6.5"
+    const val VALIDATOR = "core-format 2.150.0, sanpoguide prompts 6.4.5, tabiguide prompts 0.6.5"
     const val MAX_PACKAGE = 2 * 1024 * 1024
     /** A collection's package (platform MATERIALS D-56). */
     const val MAX_COLLECTION_PACKAGE = 20 * 1024 * 1024
@@ -426,18 +425,16 @@ object MachineReview {
 
     /**
      * The scenes the AI is asked to speak, with the prompts of each activity's representative app
-     * (platform ECOSYSTEM E-26): SanpoGuide's for walking, CycleGuide's for cycling,
-     * TabiGuide's for travel, each for a channel of several. A channel of neither has none (DES-011 N-8); the operator reads
-     * its slots instead.
+     * (platform ECOSYSTEM E-26): SanpoGuide's for walking, TabiGuide's for travel, each for a
+     * channel of both. A channel of neither (for `cycle` only) has none (DES-011 N-8); the operator
+     * reads its slots instead.
      */
     private fun samplePrompts(ok: StationCheck.Ok): String {
         val scenarios = JSONArray()
         val activities = ok.station.manifest.activities
         val walking = Activity.WALK in activities
-        val cycling = Activity.CYCLE in activities
         val travel = Activity.TRAVEL in activities
         val samples = (if (walking) WalkSamples.build(ok.station).map { listOf(it.id, it.label, it.system, it.user) } else emptyList()) +
-            (if (cycling) CycleSamples.build(ok.station).map { listOf(it.id, it.label, it.system, it.user) } else emptyList()) +
             // TabiGuide's scenes carry the same ids as SanpoGuide's: told apart by a prefix (platform ECOSYSTEM E-26).
             (if (travel) TabiSamples.build(ok.station).map { listOf("travel-${it.id}", "旅行: ${it.label}", it.system, it.user) } else emptyList())
         for ((id, label, system, user) in samples) {
@@ -445,7 +442,7 @@ object MachineReview {
         }
         // Whether the preparer's samples can be made (DES-016 G-1).
         return JSONObject().put("generatedBy", VALIDATOR).put("agentPlan", ok.station.manifest.agent.plan).put("scenarios", scenarios)
-            .apply { if (!walking && !cycling && !travel) put("noRepresentativeApp", JSONArray(activities.map { it.json })) }
+            .apply { if (!walking && !travel) put("noRepresentativeApp", JSONArray(activities.map { it.json })) }
             .toString()
     }
 
