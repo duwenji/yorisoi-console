@@ -2657,7 +2657,7 @@ export interface components {
             };
             places: {
                 /** @enum {string} */
-                activity: "walk" | "cycle";
+                activity: "walk" | "travel";
                 code: string;
                 label: string;
                 name?: string;

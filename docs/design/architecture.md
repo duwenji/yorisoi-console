@@ -7,7 +7,7 @@
 
 yorisoi-console を 9 枚の図で説明する。図 1 で「誰が何を使い、どこに何があるか」をつかみ、図 2〜3 でリポジトリと信頼の仕組み、図 4〜8 で申請から公開まで・公開の処理・データの置き場所・メールと警報・環境を追い、図 9 でその場の素材（スタジオ・一言）の管理を見る。
 
-- 何をするシステムか: SanpoGuide のアプリに第三者のチャンネルと素材集を届けるため、チャンネル提供者・素材提供者の申請を審査し、承認したものだけを署名したリスト（承認済みチャンネル・リスト）で公開する
+- 何をするシステムか: SanpoGuide・TabiGuide に第三者のチャンネルと素材集を届けるため、チャンネル提供者・素材提供者の申請を審査し、承認したものだけを署名したリスト（承認済みチャンネル・リスト）で公開する
 - アプリとの境界は [platform API-CHANNEL-LIST](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-CHANNEL-LIST.md) だけ。アプリはこのシステムの API を呼ばず、公開された静的ファイルを取りに来る
 - 規模: ソース 126 ファイル・約 15,870 行（TypeScript と Kotlin。中継・タイル・スタジオのスタックを含み、テスト・生成した型・e2e を除く）、テスト 26 ファイル・約 4,600 行。管理システムの Lambda 5 つ、画面 1 つ（運営・チャンネル提供者・素材提供者で共用）、管理 API 85 操作、DynamoDB のテーブル 1 つ、S3 のバケット 4 つ
 
@@ -25,7 +25,7 @@ flowchart LR
     OP["運営<br/>審査・取り下げ・鍵の移し替えの承認"]
     PUB["チャンネル提供者<br/>チャンネルの申請・試用チケット"]
     PROD["素材提供者<br/>素材集の申請"]
-    APPUSER["SanpoGuide のアプリ<br/>（散策者の端末）"]
+    APPUSER["SanpoGuide・TabiGuide<br/>（アプリ利用者の端末）"]
   end
 
   subgraph CONSOLE["管理の面（ログインが要る）"]
@@ -74,7 +74,7 @@ flowchart LR
 - **素材提供者** は、同じアカウントで素材提供者の役割を有効にし、素材集（チャンネルが参照する文字・画像などの素材のまとまり）の登録・申請・利用許諾の設定をし、自分の素材集を使っているチャンネルを見る。1 つのアカウントがチャンネル提供者と素材提供者の両方の役割を持てる（DM-001 1.3 M-16）。運営は素材集をチャンネルとは別に審査し、最初の承認のときに素材提供者の身元の確認を記録する
 - **アプリ** は公開の面だけを読む。リストの署名・期限・パッケージのハッシュをアプリ自身が確かめるので、CloudFront や S3 を信用する必要はない
 
-## 図 2 · リポジトリ: npm workspaces と、SanpoGuide から借りる core-format・プロンプト・パック
+## 図 2 · リポジトリ: npm workspaces と、別リポジトリから借りる core-format・プロンプト・パック
 
 ```mermaid
 flowchart TB
@@ -92,8 +92,8 @@ flowchart TB
   subgraph KT["Kotlin（Gradle）"]
     validator["validator<br/>機械審査の Lambda<br/>チャンネルと素材集"]
   end
-  subgraph SG["SanpoGuide（別リポジトリ）"]
-    sf["core-format・prompts<br/>パッケージ・素材集の形式・確認、SanpoGuide のプロンプト<br/>（GitHub Packages。core-format は yorisoi-platform、prompts は yorisoi-sanpoguide が公開）"]
+  subgraph SG["yorisoi-platform・SanpoGuide・TabiGuide（別リポジトリ）"]
+    sf["core-format・prompts<br/>パッケージ・素材集の形式・確認、各アプリのプロンプト<br/>（GitHub Packages。core-format は yorisoi-platform、prompts は yorisoi-sanpoguide・yorisoi-tabiguide が公開）"]
     app["アプリ"]
   end
 
@@ -112,7 +112,7 @@ flowchart TB
 ```
 
 - 管理 API の契約は `docs/contracts/api/console.openapi.yaml` が元で、`packages/api-types` の型を API と画面の両方が使う
-- 機械審査は、アプリと同じ `core-format` で確かめ、見本は SanpoGuide のプロンプト・パック（`prompts`）で組み立てる（審査とアプリの判定をずらさない）。`conformance` の `app-vectors.ts` が作った署名つきの文書で、アプリ側の確認（`ProviderDocuments`）をテストしている
+- 機械審査は、アプリと同じ `core-format` で確かめ、見本は SanpoGuide・TabiGuide のプロンプト・パック（`prompts`）で組み立てる（審査とアプリの判定をずらさない）。`conformance` の `app-vectors.ts` が作った署名つきの文書で、アプリ側の確認（`ProviderDocuments`）をテストしている
 
 ## 図 3 · 信頼の鎖: アプリはルート鍵だけを知っていればよい
 
@@ -180,7 +180,7 @@ sequenceDiagram
 - **取り下げ**: 運営が理由を付けて取り下げると、リストの `revoked` に 7 日載り、アプリは端末から消して理由を知らせる
 - **鍵の移し替え**: チャンネル提供者が新しい鍵を作って申し出て、運営が鍵とは別の経路で本人確認してから承認する。すべてのチャンネルと素材集が新しい鍵に移り、古い鍵の審査待ちの申請は差し戻される。新しい鍵の最初の版が承認されると、リストに `publisherChange`（素材集は `producerChange`）が 90 日載る
 - **素材集**: 素材提供者の申請も同じ流れ（受付は `intake-col/`、承認したパッケージは `col/{sha256}.zip`。アイコンと AI の見本はない）。チャンネルの承認のときに、使う素材集の版・素材を「利用の記録」に書く。素材集の取り下げ・新しい版・利用許諾の縮小のときは、使っているチャンネル提供者にメールで知らせる（DES-008）
-- **アプリの段**: 素材の種類ごとに、出せるアプリの版を決めている（`infra/lib/config.ts` の `appStageVersions`）。SanpoGuide は段 0・1（文字・画像）が versionCode 1。CycleGuide は段 0（文字）が versionCode 1、段 1 は 7（1.4.0。走っている間は画像を出さず、文字を読み上げる）。段 2（音声）・段 3（映像）は大きな仮の値で、そうした素材を使うチャンネルは、対応したアプリが出るまでどのアプリにも出ない
+- **アプリの段**: 素材の種類ごとに、出せるアプリの版を決めている（`infra/lib/config.ts` の `appStageVersions`）。SanpoGuide・TabiGuide は段 0・1（文字・画像）が versionCode 1。段 2（音声）・段 3（映像）は大きな仮の値で、そうした素材を使うチャンネルは、対応したアプリが出るまでどのアプリにも出ない
 
 ## 図 5 · 公開の Lambda: 何度呼ばれても、作るリストは 1 つずつ
 
@@ -291,7 +291,7 @@ flowchart LR
   CHK -->|通ったら写す| AUD[("配信用 S3<br/>studios/")]
   CHK -->|live・returned| SDDB
   AUD --> CDN["CloudFront"]
-  APP["アプリ<br/>（散策者・走る人の端末）"] -->|中継のトークン| SAPI["スタジオの API<br/>一言を置く・区画の一覧・反応・通報・ブロック"]
+  APP["アプリ<br/>（アプリ利用者の端末）"] -->|中継のトークン| SAPI["スタジオの API<br/>一言を置く・区画の一覧・反応・通報・ブロック"]
   SAPI --> SDDB
   APP -->|音声| CDN
   SAPI -->|通報で止めた| BUS["EventBridge<br/>Studio Reported"] --> MAIL["管理システムの通知のキュー<br/>素材提供者へのメール"]
@@ -348,7 +348,7 @@ flowchart LR
 | A-16 | 監査と監視 | 状態を変える操作（申請・承認・差し戻し・取り下げ・移し替え・鍵セットの登録）は、だれが・いつ・何を・理由を DynamoDB の操作の記録に残す。KMS の署名は CloudTrail に残る。CloudWatch で、公開の失敗と、公開中のリストの `expiresAt` まで 3 日を切ったことを運営に知らせる |
 | A-18 | 登録を開くことへの備え（D-7） | ① Cognito のユーザープールに AWS WAF を付け、登録・ログインの要求を送信元ごとに回数で制限する ② API Gateway のルートごとに流量を制限する ③ チャンネル提供者ごとの上限を Lambda で守らせる（例: チャンネル 50 つ、審査待ちの版 1 チャンネルにつき 1 つ、試用チケット 1 日 10 枚。値はデータモデルで決める） ④ 運営がチャンネル提供者を停止できる（停止中は申請・試用チケットを受け付けない。公開中のチャンネルは取り下げで別に扱う） ⑤ 機械審査に落ちた版は運営の審査待ちに入れない。チャンネル提供者が鍵を紐づける（A-5）までは申請できない |
 | A-19 | チャンネル提供者への通知 | 判定・取り下げ・鍵の移し替えの結果を、Amazon SES でメールする（API-001 C-14）。API の Lambda は、状態を変えるトランザクションのあとに通知の要求を SQS に入れ、通知の Lambda が SES で送る。送れなければ再送し、それでも失敗したらデッドレターキューに入れて運営に知らせる（操作そのものは失敗にしない）。送信元は独自ドメイン（未決事項 No.1）で DKIM・SPF・DMARC を設定する。本番のアカウントは SES のサンドボックスの解除を申請する。バウンスと苦情は SES の構成セットから EventBridge で受け取りの Lambda に渡し、操作の記録に残す（DES-006 J-13） |
-| A-20 | エコシステム（platform ECOSYSTEM E-17・E-18・E-25・E-26、DES-011） | 管理システムとリストはエコシステムで 1 つ（アプリごとに分けない）。アプリは端末で絞り込む。機械審査は共通の `core-format` だけで確かめ（一覧にない値を拒む）、アプリごとの除外はしない。リストにはアプリごとの必要な版（`minAppVersions`）を載せる。審査の見本は過ごし方ごとの代表アプリのプロンプト・パックで作り（`walk` は SanpoGuide）、代表アプリのない過ごし方は見本を作らず語り手の文章を人が読む |
+| A-20 | エコシステム（platform ECOSYSTEM E-17・E-18・E-25・E-26、DES-011） | 管理システムとリストはエコシステムで 1 つ（アプリごとに分けない）。アプリは端末で絞り込む。機械審査は共通の `core-format` だけで確かめ（一覧にない値を拒む）、アプリごとの除外はしない。リストにはアプリごとの必要な版（`minAppVersions`）を載せる。審査の見本は過ごし方ごとの代表アプリのプロンプト・パックで作り（`walk` は SanpoGuide、`travel` は TabiGuide）、代表アプリのない過ごし方は見本を作らず語り手の文章を人が読む |
 | A-17 | 配備 | AWS CDK（TypeScript）で配備する。いまは開発用も本番も手元から、SSO のプロファイルで `cdk diff` を見てから `cdk deploy` する（本番は A-2 ②）。スタックの順番は、中継 → タイル → スタジオ → 管理システム（中継 → スタジオ → 管理システムは Parameter Store で名前を読む順、DES-013 K-2。管理システムはタイルのバケットに台帳を置く、DES-015 W-12）。本番では、ルート鍵の公開鍵を渡す、タイルの Docker のイメージを作る、1 回目のタイルを動かすなど、手で確かめる操作が多い。GitHub Actions から OIDC で配備し本番は承認つきにするかは未決事項 No.7 |
 | A-21 | 運営の AI の中継（platform API-AI-RELAY） | 管理システムと同じアカウントに、別のスタック `YorisoiAiRelay-<env>`（別の CDK アプリ `infra/bin/relay.ts`）で置く。API Gateway は AWS WAF を付けられる REST API にする（HTTP API には付けられない）。Lambda（`api/src/relay/`）が Bedrock のモデルを、日本の中で処理する形（東京リージョンのモデルか jp 推論プロファイル）で、ロールで呼ぶ（Converse API）。呼べるモデルは設定の一覧（DeepSeek V3.2・Claude Haiku 4.5・Qwen3 235B A22B 2507・Kimi K2.5）に限り、どれを使うかと 1 日の上限・月の予算は Parameter Store に置く（配備し直さずに切り替える）。月の費用は中継がトークン数から足し上げ、予算に達したらその場で止める（AWS Budgets は反映が遅いため使わない）。手順は [運営の AI の手順](../operations/ai-relay.md) |
 | A-22 | 運営のスポットのタイル（platform API-SPOT-TILES） | 管理システムと同じアカウントに、別のスタック `YorisoiSpotTiles-<env>`（別の CDK アプリ `infra/bin/tiles.ts`）で置く。S3 のバケットを CloudFront（OAC、アクセスログなし）で配り、範囲外のタイルが 404 になるようバケットの一覧も許す。毎週、EventBridge Scheduler が ECS Fargate のタスク（`tiles/`。osmium-tool・pyosmium）を動かし、Geofabrik の日本の抽出からタイルを作って、中身が変わったものだけ上げる。スポットには、結び付いた Wikidata の項目の値を入れる（platform REQ-WIKIDATA。版が変わった項目だけを API で取り、取った項目はバケットの配信しない場所に残す）。前回より 1 割を超えて減ったら上げずに止め、運営に知らせる。VPC は公開サブネットだけで NAT は置かない。手順は [スポットのタイルの手順](../operations/spot-tiles.md) |
@@ -359,7 +359,7 @@ flowchart LR
 | A-27 | 監視と予算 | 本番の各スタックの警報（中継 4・タイル・スタジオ 4・管理システム 2）と予算の知らせは `alerts@yorisoi-guide.com` に送り、配備のあと SNS の確認のリンクを開く。AWS Budgets は、タグ `environment=prod` に月 60 USD、アカウント全体に月 80 USD で、実績 80%・予測 100% で知らせる（コスト配分タグ `environment`・`project` を有効にする）。運営の AI の月の予算（中継の `monthlyBudgetUsd`）は本番 30 USD から始め、日ごとの回数の分布を見て上げる。費用の見込みは [費用](../operations/cost.md) |
 | A-28 | 本番の WAF | 本番のウェブ ACL は 1 つ（東京のリージョン）にし、ユーザープール・中継・スタジオにつなぐ。中継のスタックが作って ARN を Parameter Store に置き、スタジオと管理システムがそれを読んでつなぐ（`infra/lib/waf.ts`）。送信元ごとの回数の制限は、要求の宛先（Host）で絞ったルールを用途ごとに置いて分ける（5 分 300 回、A-18・A-21・A-23）。Amazon の IP の評判のルールも付ける。費用は [費用](../operations/cost.md)「本番の WAF」 |
 | A-30 | 開発用の環境は使うときだけ動かす | 開発用は、アプリを試すときに要るものだけを、要るときに手で動かす（時間と費用を減らすため）。① 決まった時刻の実行は、承認済みのリストの公開（毎日。リストの有効期間 14 日を保つため）だけを残し、スポットのタイル（毎週）・台帳の候補（毎年）・季節の観測（毎時）・回数の分布（毎日）のスケジュールは無効にして置く（`tiles-config.ts`・`relay-config.ts` の `scheduled`）。動かし方は [スポットのタイルの手順](../operations/spot-tiles.md)「いま作る」・[運営の AI の手順](../operations/ai-relay.md)「回数の分布を見る」 ② スポットのタイルは関東の抽出を東京（島を除く）と神奈川を囲む長方形（`bbox`）に切って作り、自治体のイベント一覧・観光施設と文化財の一覧・位置参照情報（町名の読み・自治体の位置）も東京・神奈川（JIS 13・14、`prefectures`）の分だけ読む ③ タイルのタスクは 1 vCPU・4GB。長方形の外で試すときは、本番を使うリリース版で試す |
-| A-29 | アプリに内蔵するリスト | 両アプリは、デバッグ版に開発用のリスト（`https://d32t2reyxml47d.cloudfront.net`）、リリース版に本番のリスト（`https://channels.yorisoi-guide.com`）の URL とリストIDを組み込み、利用者が入力しなくても一覧に出す（[platform API-CHANNEL-LIST「内蔵のリスト」](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-CHANNEL-LIST.md#内蔵のリスト)）。本番のリストに載るのは運営が承認したものだけなので、運営以外のチャンネルを本番で受け付け始める（未決事項 No.8）までは、運営は開発者本人のチャンネル（yorisoi-channels）だけを本番で承認する |
+| A-29 | アプリに内蔵するリスト | SanpoGuide・TabiGuide は、デバッグ版に開発用のリスト（`https://d32t2reyxml47d.cloudfront.net`）、リリース版に本番のリスト（`https://channels.yorisoi-guide.com`）の URL とリストIDを組み込み、利用者が入力しなくても一覧に出す（[platform API-CHANNEL-LIST「内蔵のリスト」](https://github.com/duwenji/yorisoi-platform/blob/main/docs/contracts/API-CHANNEL-LIST.md#内蔵のリスト)）。本番のリストに載るのは運営が承認したものだけなので、運営以外のチャンネルを本番で受け付け始める（未決事項 No.8）までは、運営は開発者本人のチャンネル（yorisoi-channels）だけを本番で承認する |
 
 ```mermaid
 flowchart LR
@@ -383,7 +383,7 @@ flowchart LR
     end
     ROOT["ルート鍵<br/>（オフライン）"]
     AI["AI の API"]
-    APP["SanpoGuide アプリ"]
+    APP["SanpoGuide・TabiGuide"]
 
     PUBU --> WEB
     OPU --> WEB
@@ -429,7 +429,7 @@ flowchart LR
 リスク:
 - 開発と本番が同じアカウントにあるので、普段の作業の権限で本番に触れられる。`-c env=` の付け間違いや開発用の後片づけで本番の資源を消す・変えるおそれは、A-2 の守りで小さくするだけで、なくならない
 - Bedrock の上限・Lambda の同時実行数などのアカウントの上限を、開発と本番で分け合う
-- 本番に切り替える前の版のアプリ（SanpoGuide・CycleGuide 1.24.0 まで）は開発用のスタックを使い続ける。開発用を作り直す・消すときは、テスターが古い版を使っていないかを Play Console で確かめる
+- 本番に切り替える前の版のアプリ（SanpoGuide 1.24.0 まで）は開発用のスタックを使い続ける。開発用を作り直す・消すときは、テスターが古い版を使っていないかを Play Console で確かめる
 - 本番のルート鍵をなくすと、内蔵のリスト（A-29）を使うアプリの更新が要る。写しの 2 本が読めることは確かめた。[鍵の手順](../operations/keys.md)のとおり別々に保管する
 - 本番の中継の端末の鍵は Secrets Manager（`installKey: 'secret'`）にあり、配備しても変わらない。入れ替えると、全員のセッションと一言の持ち主の判定が切れる
 - Open-Meteo の公開サーバーは非商用の利用に限られる。たっぷりプランを売り始める前に、有料の API かほかの手段に移す（エコシステム TODO「公開サーバーの負荷」）

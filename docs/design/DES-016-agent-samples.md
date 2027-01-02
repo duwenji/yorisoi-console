@@ -56,7 +56,7 @@
 
 | No. | 判断 | 理由 |
 |---|---|---|
-| G-4 | アプリと同じ部品で準備する: kit-agent `Preparer`、kit-agent-tools `StandardTools`、プロンプトは各活動の代表のアプリの `agent/system`（歩く SanpoGuide、自転車 CycleGuide。両方のチャンネルは両方）。チャンネルの方針の絞り込み（A-7）もアプリと同じ | 審査で見た筋とアプリの筋がずれない（A-51） |
+| G-4 | アプリと同じ部品で準備する: kit-agent `Preparer`、kit-agent-tools `StandardTools`、プロンプトは各活動の代表のアプリの `agent/system`（歩く SanpoGuide、旅行 TabiGuide。両方のチャンネルは両方）。チャンネルの方針の絞り込み（A-7）もアプリと同じ | 審査で見た筋とアプリの筋がずれない（A-51） |
 | G-5 | 渡す事実は、審査の日の暦（kit-calendar）、季節の観測（タイルのバケットの `season-obs/{寒候年}.json`）、台帳（`web-sources/{pp}.json`）と除外リスト（`web-exclusion.json`）。天気・催しの一覧・周りのスポット・素材は渡さない | 天気と周りは、その場にいないと決まらない。催しは台帳のページから読める |
 | G-6 | AI は運営の Bedrock（ap-northeast-1）で、中継と同じ用途ごとのモデル（Parameter Store `model-agent`・`model-hints`）。道具の定義は core-agent `AgentTools`（中継が持つ写しと同じもの）。1 回の準備の上限は A-33 のまま（準備役 3 回・手がかり作り 2 回）、1 回のボタンで 3 か所 | 中継と同じモデルでないと、アプリと違う筋になる。利用者の 1 日の回数には数えない |
 | G-7 | ページは kit-web `PageFetcher` で、アプリと同じ作法（robots.txt・2 つずつ・同じサイトは 1 つずつ・5 秒・1 MB）で読む。User-Agent は `YorisoiConsole-review/1.0`。ページと手がかりのキャッシュはその 1 回の中だけ（Lambda の `/tmp`） | 読む先のサイトにとって、アプリと同じ振る舞いにする。運営が読んだ結果を残して配らない（A-54） |

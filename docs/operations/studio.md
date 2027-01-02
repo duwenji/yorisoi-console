@@ -65,7 +65,7 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-local-materials/dev/ter
 
 ## すぐに止める
 
-スタジオ全体を止めるときは `paused` を `true` にする。アプリには `local_paused` が返り、一言もスタジオも届かず、置けなくなる。アプリの散歩・走行はそのまま続く。
+スタジオ全体を止めるときは `paused` を `true` にする。アプリには `local_paused` が返り、一言もスタジオも届かず、置けなくなる。アプリの散歩・散策はそのまま続く。
 
 ```sh
 MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /yorisoi-local-materials/dev/paused --value true --overwrite

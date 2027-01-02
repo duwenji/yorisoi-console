@@ -3015,7 +3015,7 @@ components:
             type: object
             required: [activity, code, label, outcome]
             properties:
-              activity: { type: string, enum: [walk, cycle] }
+              activity: { type: string, enum: [walk, travel] }
               code: { type: string }
               label: { type: string }
               name: { type: string }
