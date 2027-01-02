@@ -76,7 +76,33 @@ export declare const VOCABULARY: {
     };
     materialTypes: string[];
     textChars: number;
+    agentScenes: {
+        calendar: string;
+        season: string;
+        livelihood: string;
+        events: string;
+        spot: string;
+        story: string;
+    };
+    agentSourceKinds: {
+        national: string;
+        prefecture: string;
+        municipality: string;
+        tourism: string;
+        association: string;
+    };
+    agentLimits: {
+        paths: number;
+        sources: number;
+        sourceUrls: number;
+        sourceName: number;
+        skip: number;
+        topics: number;
+        topic: number;
+    };
     apps: Record<string, string>;
 };
+/** The activities the editor offers: `cycle` has no app, so only a draft that already has it shows it. */
+export declare const activityOptions: (selected: readonly string[]) => string[];
 /** Which features each app has, as a line under the editor's choice of features. */
 export declare const KNOWN_APPS_FOR_SCREEN: string;

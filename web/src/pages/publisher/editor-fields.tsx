@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { KNOWN_APPS_FOR_SCREEN, VOCABULARY as V } from './editor-vocabulary';
+import { activityOptions, KNOWN_APPS_FOR_SCREEN, VOCABULARY as V } from './editor-vocabulary';
 import { chars, forbiddenText, slotNote } from '../../editor/check';
 import { fileText, getIn, withFileText, withManifest, type Draft, type Json } from '../../editor/draft';
 
@@ -129,7 +129,7 @@ export function ChannelBasics({ d, edit, accountId, latest }: { d: Draft; edit: 
   return (
     <div className="form-grid">
       <Header d={d} edit={edit} accountId={accountId} owner="publisher" latest={latest} />
-      <Choices label="過ごし方（このチャンネルが合うもの。合うアプリにだけ届きます）" options={V.activities} labels={ACTIVITY} value={strs(m.activities)}
+      <Choices label="過ごし方（このチャンネルが合うもの。合うアプリにだけ届きます）" options={activityOptions(strs(m.activities))} labels={ACTIVITY} value={strs(m.activities)}
         onChange={(v) => edit(withManifest(d, ['activities'], v))} />
       <Choices label="ジャンル（3 個まで）" options={V.genres} labels={GENRE} value={strs(m.genres)} onChange={(v) => edit(withManifest(d, ['genres'], v))} />
       <Choices label="必要な機能（これがないアプリには届きません。書かない機能は、ないアプリで使われないだけ）" options={V.features} labels={FEATURE}

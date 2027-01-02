@@ -79,7 +79,7 @@ class MachineReviewTest {
         val used = Regex(""""io\.github\.duwenji\.yorisoi(?:\.(\w+))?:(core-format|prompts):([\d.]+)"""").findAll(build)
             .map { m -> (if (m.groupValues[2] == "prompts") "${m.groupValues[1]} prompts" else m.groupValues[2]) + " " + m.groupValues[3] }
             .toList()
-        assertEquals(4, used.size)
+        assertEquals(3, used.size)
         assertEquals(used.joinToString(", "), MachineReview.VALIDATOR)
     }
 
@@ -179,16 +179,13 @@ class MachineReviewTest {
     }
 
     @Test
-    fun `each activity's representative app renders its samples, both for a channel of both (X-6, AC-23)`() {
-        val walk = scenarioIds(MachineReview.review(upload, pkg(forActivities("walk")), png()))
-        val cycle = scenarioIds(MachineReview.review(upload, pkg(forActivities("cycle")), png()))
-        val both = scenarioIds(MachineReview.review(upload, pkg(forActivities("walk", "cycle")), png()))
-        assertTrue(walk.isNotEmpty() && walk.none { it.startsWith("ride-") })
-        assertTrue(cycle.isNotEmpty() && cycle.all { it.startsWith("ride-") })
-        assertEquals(walk + cycle, both)
+    fun `cycle is taken but has no representative app, so no samples (N-8)`() {
+        val outcome = MachineReview.review(upload, pkg(forActivities("walk", "cycle", "travel")), png()) as Outcome.Passed
+        assertEquals(listOf("walk", "cycle", "travel"), outcome.listing.activities)
+        assertTrue(scenarioIds(outcome).none { it.startsWith("ride-") })
         val cycleOnly = JSONObject((MachineReview.review(upload, pkg(forActivities("cycle")), png()) as Outcome.Passed).samplePrompts)
-        assertTrue(!cycleOnly.has("noRepresentativeApp"))
-        assertTrue(cycleOnly.getJSONArray("scenarios").getJSONObject(0).getString("label").startsWith("自転車: "))
+        assertEquals(listOf("cycle"), cycleOnly.getJSONArray("noRepresentativeApp").toList())
+        assertEquals(0, cycleOnly.getJSONArray("scenarios").length())
     }
 
     /** TabiGuide's pack for travel (REQ-TABIGUIDE AC-6), its scenes told apart from SanpoGuide's. */

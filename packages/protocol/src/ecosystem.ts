@@ -24,9 +24,6 @@ export interface KnownApp {
 export const KNOWN_APPS: Record<string, KnownApp> = {
   // SanpoGuide's SanpoProfile: walking, every feature but recorded sound (its app stage 2).
   sanpoguide: { name: '散策ガイド', activity: 'walk', features: FEATURES.filter((f) => f !== 'present:play' && f !== 'present:ambient') },
-  // CycleGuide's CycleProfile: cycling, the channel's slots and its spot and point cues, read out
-  // only (CycleGuide requirements F-32).
-  cycleguide: { name: 'サイクルガイド', activity: 'cycle', features: ['slot:guide', 'slot:companion', 'trigger:spot', 'trigger:point', 'present:speak'] },
   // TabiGuide's TabiProfile: a traveler's walk, SanpoGuide's features (REQ-TABIGUIDE F-11).
   tabiguide: { name: '旅行ガイド', activity: 'travel', features: FEATURES.filter((f) => f !== 'present:play' && f !== 'present:ambient') },
 };
